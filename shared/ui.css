@@ -28,7 +28,13 @@ svg.i.s { width: 12px; height: 12px; }
 #toolbar { background: var(--chrome); border-bottom: 1px solid var(--edge);
   display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; padding: 0 8px; gap: 8px; }
 #toolbar .l, #toolbar .r { display: flex; align-items: center; gap: 2px; }
-#toolbar .r { justify-content: flex-end; position: relative; }
+#toolbar .r { justify-content: flex-end; position: relative; gap: 6px; }
+#toolbar .l { min-width: 0; }
+/* left: "Toolkit" link, then the tool's name; right: every action as a text button */
+#toolbar a.home { color: var(--text-dim); text-decoration: none; white-space: nowrap; }
+#toolbar a.home:hover { color: var(--text); }
+#toolbar .title { color: var(--value); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+#toolbar .ui-btn { height: 26px; padding: 0 10px; white-space: nowrap; }
 .tool { height: 26px; min-width: 28px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center;
   gap: 5px; background: transparent; border: 0; border-radius: 2px; color: var(--text); }
 .tool:hover { background: var(--button-hover); }
@@ -39,9 +45,10 @@ svg.i.s { width: 12px; height: 12px; }
 .ui-btn { height: 22px; padding: 0 10px; background: var(--button); border: 1px solid var(--edge); border-radius: 2px;
   color: var(--text); display: inline-flex; align-items: center; gap: 5px; }
 .ui-btn:hover { background: var(--button-hover); }
+.ui-btn:disabled { opacity: .38; background: var(--button); }
 .ui-btn.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .ui-btn.primary:hover { filter: brightness(1.08); }
-#toolbar .ui-btn.primary { height: 26px; padding: 0 12px; }
+#toolbar .ui-btn.primary { padding: 0 12px; }
 
 /* segmented */
 .seg { display: inline-flex; border: 1px solid var(--edge); border-radius: 2px; overflow: hidden; }

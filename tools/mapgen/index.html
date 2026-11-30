@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MapGen</title>
-<link rel="stylesheet" href="../../shared/ui.css?v=2">
+<link rel="stylesheet" href="../../shared/ui.css?v=3">
 <style>
 #brush button { justify-content: center; padding: 0 10px; }
-@media (max-width: 1000px) { #brush .lbl { display: none; } #brush button { padding: 0 9px; } }
+@media (max-width: 1250px) { #brush .lbl { display: none; } #brush button { padding: 0 9px; } }   /* room for the text buttons */
 .chipglyph { width: 12px; height: 12px; display: block; }
 #work { background: transparent; position: relative; overflow: hidden; min-width: 0; }
 #work canvas { display: block; }
@@ -35,18 +35,18 @@
 <div id="app">
   <div id="toolbar">
     <div class="l">
-      <a class="tool" href="../../index.html" title="All tools"><svg class="i"><use href="#i-home"/></svg></a>
+      <a class="home" href="../../index.html" title="All tools">Toolkit</a>
       <div class="vsep"></div>
-      <button class="tool" id="bNew" title="New map"><svg class="i"><use href="#i-new"/></svg></button>
-      <button class="tool" id="bOpen" title="Open .json or .txt"><svg class="i"><use href="#i-open"/></svg></button>
-      <div class="vsep"></div>
-      <button class="tool" id="bUndo" title="Undo (⌘Z)"><svg class="i"><use href="#i-undo"/></svg></button>
-      <button class="tool" id="bRedo" title="Redo (⇧⌘Z)"><svg class="i"><use href="#i-redo"/></svg></button>
-      <input type="file" id="file" accept=".json,.txt" hidden>
+      <div class="title" id="title">MapGen</div>
     </div>
     <div class="seg" id="brush"></div>
     <div class="r">
-      <button class="ui-btn primary" id="bExport"><svg class="i"><use href="#i-down"/></svg>Export</button>
+      <button class="ui-btn" id="bNew" title="New map">New</button>
+      <button class="ui-btn" id="bOpen" title="Import a map .json or .txt">Import</button>
+      <input type="file" id="file" accept=".json,.txt" hidden>
+      <button class="ui-btn" id="bUndo" title="Undo (⌘Z)">Undo</button>
+      <button class="ui-btn" id="bRedo" title="Redo (⇧⌘Z)">Redo</button>
+      <button class="ui-btn primary" id="bExport">Export</button>
       <div class="menu" id="mExport">
         <button data-x="copy">Copy text</button>
         <button data-x="txt">Download .txt</button>

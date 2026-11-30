@@ -4,14 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Soul Moulder</title>
-<link rel="stylesheet" href="../../shared/ui.css?v=2">
+<link rel="stylesheet" href="../../shared/ui.css?v=3">
 <style>
 #main { grid-template-columns: minmax(0, 1fr) minmax(0, 44%); }
 #form { overflow-y: auto; border-right: 1px solid var(--edge); }
 #preview { overflow: auto; padding: 12px 14px; }
 #md { margin: 0; font: 11px/1.5 var(--mono); color: var(--ink); white-space: pre-wrap; word-break: break-word; user-select: text; }
 #md .hd { color: var(--value); }
-#toolbar .title { color: var(--value); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row { grid-template-columns: 110px minmax(0, 1fr); align-items: start; }
 .row > label { padding-top: 4px; }
 .row.slider { grid-template-columns: 110px 1fr 52px; align-items: center; }
@@ -82,17 +81,18 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
 <div id="app">
   <div id="toolbar">
     <div class="l">
-      <a class="tool" href="../../index.html" title="All tools"><svg class="i"><use href="#i-home"/></svg></a>
+      <a class="home" href="../../index.html" title="All tools">Toolkit</a>
       <div class="vsep"></div>
-      <button class="tool" id="bNew" title="New soul"><svg class="i"><use href="#i-new"/></svg></button>
-      <button class="tool" id="bOpen" title="Import a soul .md file"><svg class="i"><use href="#i-open"/></svg></button>
-      <input type="file" id="file" accept=".md,.markdown,.txt" hidden>
+      <div class="title" id="title">Soul Moulder</div>
     </div>
-    <div class="title" id="title">Soul Moulder</div>
+    <div></div>
     <div class="r">
+      <button class="ui-btn" id="bNew" title="Start a new soul">New</button>
+      <button class="ui-btn" id="bOpen" title="Import a soul .md file">Import</button>
+      <input type="file" id="file" accept=".md,.markdown,.txt" hidden>
       <button class="ui-btn" id="bGallery" title="Browse and open everyone's saved souls">Gallery</button>
       <button class="ui-btn" id="bSave" title="Save this soul for everyone (⌘S)">Save</button>
-      <button class="ui-btn primary" id="bExport"><svg class="i"><use href="#i-down"/></svg>Export</button>
+      <button class="ui-btn primary" id="bExport">Export</button>
       <div class="menu" id="mExport">
         <button data-x="copy">Copy markdown</button>
         <button data-x="md">Download .md</button>
