@@ -24,7 +24,7 @@ World (World Eater):
        {"op": "replace", "facts": ["...", ...]}              (title/intro only honoured for key holders)
 
 Souls (Soul Moulder): one shared library of character souls, open to everyone like the world.
-  GET  /souls            -> {"souls": [{"slug", "id", "role", "rev", "updated"}]}
+  GET  /souls            -> {"souls": [{"slug", "id", "role", "mask", "rev", "updated"}]}
   GET  /souls/SLUG       -> {"slug", "rev", "updated", "data"}   (data = the Soul Moulder form fields)
   GET  /souls/SLUG.md    -> the soul's .md file
   GET  /souls?session=ID -> each soul also gets "open": how many OTHER pages have it open right now
@@ -210,6 +210,16 @@ SOUL_TEXT = ['id', 'role', 'objective', 'origin', 'worldview', 'tone', 'include'
 SOUL_LISTS = {'modifiers': ['amt', 'trigger'], 'relations': ['target', 'attitude'], 'secrets': ['secret', 'reveal'],
               'memories': ['kind', 'text'], 'actions': ['act'], 'negatives': ['rule']}
 MAX_SOUL_ITEMS = 40
+# A soul's mask is a picture from Are.na. Only links to Are.na's image host are kept, so a soul can't point
+# visitors' browsers at any other site.
+MASK_RE = re.compile(r'https://images\.are\.na/[A-Za-z0-9+/=_-]{1,1500}(\?[A-Za-z0-9=&_-]{0,100})?')
+
+
+def clean_mask(v):
+    v = (v or '').strip() if isinstance(v, str) else ''
+    if v and not MASK_RE.fullmatch(v):
+        raise Bad('the mask must be an Are.na image')
+    return v
 
 
 SLUG_RE = re.compile(r'[a-z0-9_-]{1,60}')
@@ -258,6 +268,7 @@ def read_soul(slug):
 def parse_soul_markdown(text):
     """Same rules as Soul Moulder's fromMarkdown(): reads the soul template back into form fields."""
     out = {k: '' for k in SOUL_TEXT}
+    out['mask'] = ''
     out['status'] = 5
     out.update({k: [] for k in SOUL_LISTS})
     fields, cur, last_sub = [], None, False
@@ -277,6 +288,7 @@ def parse_soul_markdown(text):
     for fd in fields:
         label, v, subs = fd['label'], fd['value'].strip(), fd['subs']
         if label == 'Entity ID': out['id'] = v
+        elif label == 'Mask': out['mask'] = v if MASK_RE.fullmatch(v) else ''   # a hand-edited bad link is ignored
         elif label == 'System Role': out['role'] = v
         elif label == 'Primary Objective Vector': out['objective'] = v
         elif label.startswith('Base Status Level'):
@@ -314,6 +326,7 @@ def clean_soul(d):
     out = {}
     for k in SOUL_TEXT:
         out[k] = text_of(d.get(k, '') if d.get(k) is not None else '', 120 if k == 'id' else MAX_PUBLIC_TEXT)
+    out['mask'] = clean_mask(d.get('mask'))
     try:
         out['status'] = min(10, max(1, int(d.get('status', 5))))
     except (TypeError, ValueError):
@@ -342,7 +355,7 @@ def soul_markdown(d):
     f = lambda label, v: L.append(f'*   **{label}:**' + (' ' + ml(v) if str(v if v is not None else '').strip() else ''))
     sub = lambda x: L.append('    *   ' + ml(x))
     L += [f"# SOUL TEMPLATE: {d['id'].strip() or '[Character_Name]'}", '', '## 1. Core Identity Definition']
-    f('Entity ID', d['id']); f('System Role', d['role']); f('Primary Objective Vector', d['objective'])
+    f('Entity ID', d['id']); f('Mask', d.get('mask', '')); f('System Role', d['role']); f('Primary Objective Vector', d['objective'])
     L += ['', '## 2. Improvisational Matrix & Status']
     f('Base Status Level (1-10)', d['status'])
     f('Status Modifiers', '')
@@ -401,7 +414,7 @@ def open_counts(exclude=None):
 
 
 def soul_summary(slug, e):
-    return {'slug': slug, 'id': e['data']['id'], 'role': e['data']['role'], 'rev': e['rev'], 'updated': e['updated']}
+    return {'slug': slug, 'id': e['data']['id'], 'role': e['data']['role'], 'mask': e['data'].get('mask', ''), 'rev': e['rev'], 'updated': e['updated']}
 
 
 def apply_soul(op):
