@@ -10,7 +10,7 @@
     {
       "name": "world-api",
       "runtimeExecutable": "env",
-      "runtimeArgs": ["WORLD_KEY=", "WORLD_DATA=server/data/world-dev.json", "python3", "server/worldeater_api.py"],
+      "runtimeArgs": ["OD_KEY=", "OD_DATA=server/data", "python3", "server/od_api.py"],
       "port": 8787
     }
   ]

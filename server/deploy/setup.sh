@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sets up a fresh Ubuntu 24.04 server for the World Eater API. Run as root:  bash setup.sh
+# Sets up a fresh Ubuntu 24.04 server for the Obscure Detritus API (World Eater, Soul Moulder). Run as root:  bash setup.sh
 # Safe to run again (that is also how you update the API code).
 #
 # What it does, in order (no SSH key yet? password login stays on, guarded by fail2ban):
@@ -9,9 +9,9 @@
 #   4. runs the API as its own locked-down user, listening only inside the server (127.0.0.1:8787)
 #   5. Caddy in front of it: the only public web server, with an automatic HTTPS certificate
 #
-# Editing is open to everyone (rate-limited). To require a passphrase instead, put WORLD_KEY=... in
-# /etc/worldeater.env (readable by root only) and restart, or run this with WORLD_KEY='...' set.
-# Hourly backups of the world go to /var/backups/worldeater (kept 14 days).
+# Editing is open to everyone (rate-limited). To require a passphrase instead, put OD_KEY=... in
+# /etc/obscuredetritus.env (readable by root only) and restart, or run this with OD_KEY='...' set.
+# Hourly backups of the world go to /var/backups/obscuredetritus (kept 14 days).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 export DEBIAN_FRONTEND=noninteractive
@@ -59,25 +59,25 @@ ufw --force enable
 ufw status | sed -n '1,12p'
 
 # ---------------------------------------------------------------- 4. the API
-say "4/5 World Eater API"
-if [ -z "${WORLD_KEY+x}" ]; then   # not given: keep whatever the server already has (empty = open editing)
-  WORLD_KEY="$(grep -s '^WORLD_KEY=' /etc/worldeater.env | cut -d= -f2- || true)"
+say "4/5 Obscure Detritus API"
+if [ -z "${OD_KEY+x}" ]; then   # not given: keep whatever the server already has (empty = open editing)
+  OD_KEY="$(grep -s '^OD_KEY=' /etc/obscuredetritus.env | cut -d= -f2- || true)"
 fi
-id worldeater >/dev/null 2>&1 || useradd --system --home /opt/worldeater --shell /usr/sbin/nologin worldeater
-install -d -o root -g root -m 755 /opt/worldeater
-install -d -o worldeater -g worldeater -m 700 /opt/worldeater/data
-install -o root -g root -m 644 "$here/../worldeater_api.py" /opt/worldeater/worldeater_api.py   # the app can't rewrite its own code
-( umask 077; cat > /etc/worldeater.env <<ENV
-WORLD_KEY=$WORLD_KEY
-WORLD_DATA=/opt/worldeater/data/world.json
-WORLD_ORIGINS=https://od.declino.systems,http://od.declino.systems
+id obscuredetritus >/dev/null 2>&1 || useradd --system --home /opt/obscuredetritus --shell /usr/sbin/nologin obscuredetritus
+install -d -o root -g root -m 755 /opt/obscuredetritus
+install -d -o obscuredetritus -g obscuredetritus -m 700 /opt/obscuredetritus/world /opt/obscuredetritus/souls
+install -o root -g root -m 644 "$here/../od_api.py" /opt/obscuredetritus/od_api.py   # the app can't rewrite its own code
+( umask 077; cat > /etc/obscuredetritus.env <<ENV
+OD_KEY=$OD_KEY
+OD_DATA=/opt/obscuredetritus
+OD_ORIGINS=https://od.declino.systems,http://od.declino.systems
 ENV
 )
-install -m 644 "$here/worldeater.service" /etc/systemd/system/worldeater.service
-install -m 755 "$here/worldeater-backup" /etc/cron.hourly/worldeater-backup
+install -m 644 "$here/obscuredetritus.service" /etc/systemd/system/obscuredetritus.service
+install -m 755 "$here/od-backup" /etc/cron.hourly/od-backup
 systemctl daemon-reload
-systemctl enable worldeater >/dev/null 2>&1
-systemctl restart worldeater
+systemctl enable obscuredetritus >/dev/null 2>&1
+systemctl restart obscuredetritus
 
 # ---------------------------------------------------------------- 5. caddy
 say "5/5 Caddy (HTTPS)"
@@ -96,4 +96,4 @@ sleep 2
 say "check"
 curl -fsS http://127.0.0.1:8787/health && echo
 echo "Public address: https://api.declino.systems/health  (HTTPS works once the api DNS record points here)"
-echo "Editing: $( [ -n "$WORLD_KEY" ] && echo 'needs the passphrase in /etc/worldeater.env' || echo 'open to everyone, rate-limited')"
+echo "Editing: $( [ -n "$OD_KEY" ] && echo 'needs the passphrase in /etc/obscuredetritus.env' || echo 'open to everyone, rate-limited')"

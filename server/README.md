@@ -1,16 +1,32 @@
-# World Eater API
+# Obscure Detritus API
 
-Keeps one shared world (heading, intro, numbered facts) that every visitor to World Eater sees.
-Anyone can read it; editing needs the passphrase set in `WORLD_KEY`.
-Python standard library only, one file: `worldeater_api.py`.
+The shared data behind the toolkit: World Eater's world and Soul Moulder's souls.
+Python standard library only, one file: `od_api.py`. Anyone can read and edit; every visitor is
+rate-limited and each text is capped at 1000 characters. Setting `OD_KEY` locks world editing behind a passphrase.
 
-- Read by agents: `https://api.declino.systems/world.md`
-- Used by the page: `GET /world`, `POST /world/ops` (see the top of `worldeater_api.py`)
+On the server everything lives in one folder:
+
+```
+/opt/obscuredetritus/
+├── od_api.py          the program
+├── world/
+│   ├── world.json     working copy (each entry has an id so simultaneous edits don't clash)
+│   └── world.md       readable copy, rewritten after every change
+└── souls/
+    └── <name>.md      one file per soul, in the Soul Moulder template
+```
+
+- Read by agents: `https://api.declino.systems/world.md` and `https://api.declino.systems/souls/<name>.md`
+- Used by the pages: see the top of `od_api.py`
+- Hourly backups: `/var/backups/obscuredetritus/od-DATE.tar.gz`, kept 14 days
+- Settings: `/etc/obscuredetritus.env` (root only) · service: `obscuredetritus`
+
+A soul file can be edited by hand on the server as long as it keeps the template's `*   **Label:**` layout.
 
 ## Run locally
 
-Start the "world-api" preview (or `python3 server/worldeater_api.py`).
-World Eater on `localhost:8000` talks to `127.0.0.1:8787` automatically.
+Start the "world-api" preview (or `OD_DATA=server/data python3 server/od_api.py`).
+World Eater and Soul Moulder on `localhost:8000` talk to `127.0.0.1:8787` automatically.
 
 ## Deploy on Contabo
 
@@ -18,15 +34,14 @@ World Eater on `localhost:8000` talks to `127.0.0.1:8787` automatically.
 2. Copy this folder to the server and run the setup once as root:
 
 ```bash
-scp -r server root@SERVER_IP:/root/worldeater
-ssh root@SERVER_IP "bash /root/worldeater/deploy/setup.sh"
+scp -r server root@SERVER_IP:/root/od
+ssh root@SERVER_IP "bash /root/od/deploy/setup.sh"
 ```
 
-It installs Caddy (HTTPS) and a `worldeater` service and stores the world in
-`/opt/worldeater/data/world.json`. To restore a backup:
+It installs Caddy (HTTPS) and the `obscuredetritus` service. To restore a backup:
 
 ```bash
-ssh root@SERVER_IP "cp /var/backups/worldeater/world-YYYY-MM-DD_HH00.json /opt/worldeater/data/world.json && systemctl restart worldeater"
+ssh root@SERVER_IP "systemctl stop obscuredetritus && tar -xzf /var/backups/obscuredetritus/od-YYYY-MM-DD_HH00.tar.gz -C /opt/obscuredetritus && systemctl start obscuredetritus"
 ```
 
-To update the code later: copy `worldeater_api.py` to `/opt/worldeater/` and restart the service.
+To update the code later: copy `od_api.py` to `/opt/obscuredetritus/` and run `systemctl restart obscuredetritus`.

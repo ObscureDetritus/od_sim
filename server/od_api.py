@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""World Eater shared store: one world (heading, intro, numbered facts) that every visitor sees.
+"""Obscure Detritus API: the shared data behind the toolkit (World Eater's world, Soul Moulder's souls).
 
 Python standard library only. Run it behind an HTTPS proxy (Caddy) on the Contabo server.
 
+Data layout (OD_DATA, default: the folder this file is in):
+  world/world.json   the world, with an id per entry so simultaneous edits don't clash (the working copy)
+  world/world.md     the same world as markdown, rewritten after every change
+  souls/SLUG.md      one file per soul, in the Soul Moulder template; SLUG = Entity ID, lowercase, [a-z0-9_-]
+
+World (World Eater):
   GET  /world            -> {"rev", "title", "intro", "facts": [{"id", "text"}]}
   GET  /world?since=REV  -> 204 if nothing changed since REV, else the world as above
   GET  /world.md         -> the world as markdown (what agents read)
-  GET  /health           -> {"ok", "rev", "locked", "public_add"}
-  GET  /auth             -> 200 if header X-World-Key is right (or no key is set), else 401
   POST /world/ops        -> apply one edit, returns the new world.
-                            With no WORLD_KEY anyone may make any edit. Without the key every edit is
+                            With no OD_KEY anyone may make any edit. Without the key every edit is
                             rate-limited per visitor and each text is capped at 1000 characters.
-                            With WORLD_KEY set, only "add" stays open (if WORLD_PUBLIC_ADD), the rest need the key.
+                            With OD_KEY set, only "add" stays open (if OD_PUBLIC_ADD), the rest need the key.
        {"op": "add",     "text": "..."}
        {"op": "edit",    "id": "...", "text": "..."}
        {"op": "remove",  "id": "..."}
@@ -22,40 +26,48 @@ Python standard library only. Run it behind an HTTPS proxy (Caddy) on the Contab
 Souls (Soul Moulder): one shared library of character souls, open to everyone like the world.
   GET  /souls            -> {"souls": [{"slug", "id", "role", "rev", "updated"}]}
   GET  /souls/SLUG       -> {"slug", "rev", "updated", "data"}   (data = the Soul Moulder form fields)
-  GET  /souls/SLUG.md    -> that soul as markdown (generated here, same template as Soul Moulder)
+  GET  /souls/SLUG.md    -> the soul's .md file
   POST /souls/ops        -> {"op": "save", "data": {...}, "base_rev": REV or null, "force": false}
                             {"op": "delete", "slug": "...", "base_rev": REV or null}
-                            409 {"error", "conflict": true, "current"} when someone else saved it meanwhile
-                            (base_rev must match the stored rev; null means "this is a new soul"); force overwrites.
+                            409 {"error", "conflict": true, "current"} when someone else saved it meanwhile.
+                            REV is a fingerprint of the file's contents; null means "this is a new soul";
+                            force overwrites.
+
+  GET  /health           -> {"ok", "rev", "locked", "public_add"}
+  GET  /auth             -> 200 if header X-World-Key is right (or no key is set), else 401
 
 Environment:
-  WORLD_KEY        passphrase for editing (unset = anyone can edit)
-  WORLD_PUBLIC_ADD 1 (default) = anyone may add facts; 0 = adding needs the key too
-  WORLD_ADD_LIMIT  adds allowed per visitor without the key: "per_minute,per_day" (default 6,60)
-  WORLD_EDIT_LIMIT other edits allowed per visitor without the key (default 90,1500)
-  WORLD_SOUL_LIMIT soul saves/deletes allowed per visitor (default 20,300)
+  OD_DATA          data folder (see above)
+  OD_KEY           passphrase for editing the world (unset = anyone can edit)
+  OD_PUBLIC_ADD    1 (default) = anyone may add world entries; 0 = adding needs the key too
+  OD_ADD_LIMIT     world adds allowed per visitor without the key: "per_minute,per_day" (default 6,60)
+  OD_EDIT_LIMIT    other world edits allowed per visitor without the key (default 90,1500)
+  OD_SOUL_LIMIT    soul saves/deletes allowed per visitor (default 20,300)
+  OD_ORIGINS       comma-separated origins allowed by CORS
+  OD_HOST/OD_PORT  listen address (default 127.0.0.1:8787)
 
-Safety: nothing a visitor sends is ever executed, evaluated, used in a file path or passed to a shell.
-Text is only stored as JSON strings and returned as JSON or plain markdown.
-  WORLD_DATA       path of the JSON store (default ./data/world.json); souls go in souls.json next to it
-  WORLD_ORIGINS    comma-separated origins allowed by CORS
-  WORLD_HOST/PORT  listen address (default 127.0.0.1:8787)
+Safety: nothing a visitor sends is ever executed, evaluated or passed to a shell. File names come only
+from the slug pattern above, so a visitor can't reach any other path. Text is stored as plain text and
+returned as JSON or markdown.
 """
-import hmac, json, os, re, secrets, tempfile, threading, time
+import hashlib, hmac, json, os, re, secrets, tempfile, threading, time
 from collections import defaultdict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs
 
-KEY = os.environ.get('WORLD_KEY', '')
-DATA = os.environ.get('WORLD_DATA', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'world.json'))
-ORIGINS = {o.strip() for o in os.environ.get(
-    'WORLD_ORIGINS', 'https://od.declino.systems,http://od.declino.systems,http://localhost:8000,http://127.0.0.1:8000').split(',') if o.strip()}
-HOST, PORT = os.environ.get('WORLD_HOST', '127.0.0.1'), int(os.environ.get('WORLD_PORT', '8787'))
-PUBLIC_ADD = os.environ.get('WORLD_PUBLIC_ADD', '1') != '0'
-LIMITS = {'add': tuple(int(x) for x in os.environ.get('WORLD_ADD_LIMIT', '6,60').split(',')),
-          'edit': tuple(int(x) for x in os.environ.get('WORLD_EDIT_LIMIT', '90,1500').split(',')),
-          'soul': tuple(int(x) for x in os.environ.get('WORLD_SOUL_LIMIT', '20,300').split(','))}
-SOULS_PATH = os.path.join(os.path.dirname(DATA), 'souls.json')
+ENV = lambda name, default: os.environ.get('OD_' + name, default)
+KEY = ENV('KEY', '')
+ROOT = ENV('DATA', os.path.dirname(os.path.abspath(__file__)))
+WORLD_DIR, SOULS_DIR = os.path.join(ROOT, 'world'), os.path.join(ROOT, 'souls')
+DATA = os.path.join(WORLD_DIR, 'world.json')
+WORLD_MD = os.path.join(WORLD_DIR, 'world.md')
+ORIGINS = {o.strip() for o in ENV(
+    'ORIGINS', 'https://od.declino.systems,http://od.declino.systems,http://localhost:8000,http://127.0.0.1:8000').split(',') if o.strip()}
+HOST, PORT = ENV('HOST', '127.0.0.1'), int(ENV('PORT', '8787'))
+PUBLIC_ADD = ENV('PUBLIC_ADD', '1') != '0'
+LIMITS = {'add': tuple(int(x) for x in ENV('ADD_LIMIT', '6,60').split(',')),
+          'edit': tuple(int(x) for x in ENV('EDIT_LIMIT', '90,1500').split(',')),
+          'soul': tuple(int(x) for x in ENV('SOUL_LIMIT', '20,300').split(','))}
 MAX_SOULS = 500
 MAX_PUBLIC_TEXT = 1000
 
@@ -99,12 +111,17 @@ def load():
     return {'rev': 0, 'title': 'WORLD', 'intro': DEFAULT_INTRO, 'facts': []}
 
 
-def save(w, path=DATA):
+def write_file(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix='.tmp')
     with os.fdopen(fd, 'w', encoding='utf-8') as f:
-        json.dump(w, f, ensure_ascii=False, indent=1)
+        f.write(text)
     os.replace(tmp, path)   # atomic: a crash never leaves a half-written file
+
+
+def save(w):
+    write_file(DATA, json.dumps(w, ensure_ascii=False, indent=1))
+    write_file(WORLD_MD, to_markdown(w))   # readable copy next to the working copy
 
 
 WORLD = load()
@@ -190,18 +207,96 @@ SOUL_LISTS = {'modifiers': ['amt', 'trigger'], 'relations': ['target', 'attitude
 MAX_SOUL_ITEMS = 40
 
 
-def load_souls():
+SLUG_RE = re.compile(r'[a-z0-9_-]{1,60}')
+_soul_cache = {}   # slug -> (mtime_ns, size, entry): parsing is skipped while a file is unchanged
+
+
+def soul_path(slug):
+    if not SLUG_RE.fullmatch(slug or ''):
+        raise Bad('invalid soul name')
+    return os.path.join(SOULS_DIR, slug + '.md')   # slug can only be [a-z0-9_-], so this stays inside souls/
+
+
+def soul_slugs():
     try:
-        with open(SOULS_PATH, encoding='utf-8') as f:
-            d = json.load(f)
-        if isinstance(d, dict):
-            return d
-    except (OSError, ValueError):
-        pass
-    return {}
+        names = os.listdir(SOULS_DIR)
+    except OSError:
+        return []
+    return sorted(n[:-3] for n in names if n.endswith('.md') and SLUG_RE.fullmatch(n[:-3]))
 
 
-SOULS = load_souls()
+def fingerprint(text):
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()[:16]
+
+
+def read_soul(slug):
+    """The soul stored in souls/SLUG.md as {rev, updated, data, md}, or None."""
+    path = soul_path(slug)
+    try:
+        st = os.stat(path)
+    except OSError:
+        _soul_cache.pop(slug, None)
+        return None
+    hit = _soul_cache.get(slug)
+    if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
+        return hit[2]
+    with open(path, encoding='utf-8') as f:
+        md = f.read()
+    data = parse_soul_markdown(md)
+    if not data['id'].strip():
+        data['id'] = slug   # a hand-made file without an Entity ID still gets a name
+    entry = {'rev': fingerprint(md), 'updated': int(st.st_mtime), 'data': data, 'md': md}
+    _soul_cache[slug] = (st.st_mtime_ns, st.st_size, entry)
+    return entry
+
+
+def parse_soul_markdown(text):
+    """Same rules as Soul Moulder's fromMarkdown(): reads the soul template back into form fields."""
+    out = {k: '' for k in SOUL_TEXT}
+    out['status'] = 5
+    out.update({k: [] for k in SOUL_LISTS})
+    fields, cur, last_sub = [], None, False
+    for raw in text.replace('\r', '').split('\n'):
+        m = re.match(r'^\*\s+\*\*(.+?):\*\*\s?(.*)$', raw)
+        if m:
+            cur = {'label': m.group(1), 'value': m.group(2), 'subs': []}; fields.append(cur); last_sub = False
+        elif cur and (m := re.match(r'^ {4}\*\s+(.*)$', raw)):
+            cur['subs'].append(m.group(1)); last_sub = True
+        elif cur and raw.startswith('    '):   # continuation of a value or sub-item (may itself start with spaces or be blank)
+            if last_sub:
+                cur['subs'][-1] += '\n' + raw[4:]
+            else:
+                cur['value'] += '\n' + raw[4:]
+        elif raw.startswith('#'):
+            cur = None
+    for fd in fields:
+        label, v, subs = fd['label'], fd['value'].strip(), fd['subs']
+        if label == 'Entity ID': out['id'] = v
+        elif label == 'System Role': out['role'] = v
+        elif label == 'Primary Objective Vector': out['objective'] = v
+        elif label.startswith('Base Status Level'):
+            m = re.match(r'\s*([+-]?\d+)', v)
+            out['status'] = min(10, max(1, int(m.group(1)) if m and int(m.group(1)) else 5))
+        elif label == 'Status Modifiers':
+            out['modifiers'] = [{'amt': m.group(1), 'trigger': m.group(2)} if (m := re.match(r'^([+\-\u2212]?\d+)\s+(?:when\s+)?(.*)$', x, re.S))
+                                else {'amt': '', 'trigger': x} for x in subs]
+        elif label == 'Relational Dynamics':
+            out['relations'] = [{'target': m.group(1), 'attitude': m.group(2)} if (m := re.match(r'^\*Target (.+?):\*\s*(.*)$', x, re.S))
+                                else {'target': x, 'attitude': ''} for x in subs]
+        elif label == 'Origin/Prior State': out['origin'] = v
+        elif label == 'Worldview/Bias': out['worldview'] = v
+        elif label == 'Hidden State (Secrets)':
+            out['secrets'] = [dict(zip(('secret', 'reveal'), (re.split(r'\s+\u2014\s+\*reveal when:\*\s*', x, maxsplit=1) + [''])[:2])) for x in subs]
+        elif label == 'Syntax/Tone': out['tone'] = v
+        elif label == 'Lexical Constraints':
+            for x in subs:
+                if (m := re.match(r'^\*Always use:\*\s*(.*)$', x)): out['include'] = m.group(1)
+                if (m := re.match(r'^\*Never use:\*\s*(.*)$', x)): out['exclude'] = m.group(1)
+        elif label == 'Output Formatting': out['format'] = v
+        elif (m := re.match(r'^Memory_\d+ \((.*)\)$', label)): out['memories'].append({'kind': m.group(1), 'text': v})
+        elif label == 'Permitted Interactions': out['actions'] = [{'act': x} for x in subs]
+        elif label == 'Negative Constraints': out['negatives'] = [{'rule': x} for x in subs]
+    return out
 
 
 def slug_of(name):
@@ -281,35 +376,36 @@ def soul_summary(slug, e):
     return {'slug': slug, 'id': e['data']['id'], 'role': e['data']['role'], 'rev': e['rev'], 'updated': e['updated']}
 
 
-def apply_soul(souls, op):
-    """Returns (status, body). Raises Bad for invalid input."""
+def apply_soul(op):
+    """Saves or deletes one soul file. Returns (status, body). Raises Bad for invalid input. Call with lock held."""
     kind = op.get('op')
     base = op.get('base_rev')
-    if base is not None and not isinstance(base, int):
-        raise Bad('base_rev must be a number or null')
+    if base is not None and not isinstance(base, str):
+        raise Bad('base_rev must be a string or null')
     if kind == 'save':
         data = clean_soul(op.get('data'))
         slug = slug_of(data['id'])
-        cur = souls.get(slug)
+        cur = read_soul(slug)
         if cur and not op.get('force') and base != cur['rev']:
             return 409, {'error': 'someone else saved this soul since you opened it' if base is not None else 'a soul with this Entity ID already exists',
                          'conflict': True, 'current': {**soul_summary(slug, cur), 'data': cur['data']}}
-        if not cur and len(souls) >= MAX_SOULS:
+        if not cur and len(soul_slugs()) >= MAX_SOULS:
             raise Bad('the soul library is full')
-        souls[slug] = {'rev': (cur['rev'] + 1) if cur else 1, 'updated': int(time.time()), 'data': data}
-        return 200, {'slug': slug, 'rev': souls[slug]['rev'], 'updated': souls[slug]['updated']}
+        md = soul_markdown(data)
+        write_file(soul_path(slug), md)
+        return 200, {'slug': slug, 'rev': fingerprint(md), 'updated': int(time.time())}
     if kind == 'delete':
         slug = op.get('slug')
-        if not isinstance(slug, str) or slug not in souls:
+        cur = read_soul(slug) if isinstance(slug, str) and SLUG_RE.fullmatch(slug) else None
+        if not cur:
             raise Bad('no such soul')   # already deleted by someone else
-        cur = souls[slug]
         if not op.get('force') and base is not None and base != cur['rev']:
             return 409, {'error': 'someone else changed this soul since you opened it', 'conflict': True,
                          'current': {**soul_summary(slug, cur), 'data': cur['data']}}
-        del souls[slug]
+        os.remove(soul_path(slug))
+        _soul_cache.pop(slug, None)
         return 200, {'deleted': slug}
     raise Bad('unknown op')
-
 
 class Handler(BaseHTTPRequestHandler):
     server_version = 'ODToolkit/1'
@@ -357,17 +453,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, to_markdown(w), 'text/markdown; charset=utf-8')
         if url.path == '/souls':
             with lock:
-                lst = sorted((soul_summary(k, e) for k, e in SOULS.items()), key=lambda x: x['id'].lower())
-            return self.reply(200, {'souls': lst})
+                lst = [soul_summary(k, e) for k in soul_slugs() if (e := read_soul(k))]
+            return self.reply(200, {'souls': sorted(lst, key=lambda x: x['id'].lower())})
         m = re.fullmatch(r'/souls/([a-z0-9_-]{1,60})(\.md)?', url.path)
         if m:
             with lock:
-                e = SOULS.get(m.group(1))
-                e = json.loads(json.dumps(e)) if e else None
+                e = read_soul(m.group(1))
             if not e:
                 return self.reply(404, {'error': 'no such soul'})
             if m.group(2):
-                return self.reply(200, soul_markdown(e['data']), 'text/markdown; charset=utf-8')
+                return self.reply(200, e['md'], 'text/markdown; charset=utf-8')
             return self.reply(200, {'slug': m.group(1), 'rev': e['rev'], 'updated': e['updated'], 'data': e['data']})
         if url.path == '/health':
             return self.reply(200, {'ok': True, 'rev': w['rev'], 'locked': bool(KEY), 'public_add': PUBLIC_ADD})
@@ -424,12 +519,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(429, {'error': 'Too many saves at once. Try again in a minute.'})
         try:
             with lock:
-                trial = json.loads(json.dumps(SOULS))
-                code, body = apply_soul(trial, op)
-                if code == 200:
-                    save(trial, SOULS_PATH)
-                    SOULS.clear()
-                    SOULS.update(trial)
+                code, body = apply_soul(op)
         except Bad as e:
             return self.reply(400, {'error': str(e)})
         return self.reply(code, body)
@@ -446,5 +536,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    print(f'World Eater API on http://{HOST}:{PORT}  key={"set" if KEY else "OFF (open editing)"}  data={DATA}', flush=True)
+    os.makedirs(SOULS_DIR, exist_ok=True)
+    if not os.path.exists(WORLD_MD):
+        write_file(WORLD_MD, to_markdown(WORLD))
+    print(f'Obscure Detritus API on http://{HOST}:{PORT}  key={"set" if KEY else "OFF (open editing)"}  data={ROOT}', flush=True)
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()

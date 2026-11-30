@@ -1,19 +1,19 @@
-# /etc/systemd/system/worldeater.service
+# /etc/systemd/system/obscuredetritus.service
 [Unit]
-Description=World Eater shared world API
+Description=Obscure Detritus API (world and souls)
 After=network.target
 
 [Service]
-User=worldeater
-WorkingDirectory=/opt/worldeater
-EnvironmentFile=/etc/worldeater.env
-ExecStart=/usr/bin/python3 /opt/worldeater/worldeater_api.py
+User=obscuredetritus
+WorkingDirectory=/opt/obscuredetritus
+EnvironmentFile=/etc/obscuredetritus.env
+ExecStart=/usr/bin/python3 /opt/obscuredetritus/od_api.py
 Restart=always
-# sandbox: it can only write its own data folder and can't see the rest of the system
+# sandbox: it can only write the world and souls folders and can't see the rest of the system
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/opt/worldeater/data
+ReadWritePaths=/opt/obscuredetritus/world /opt/obscuredetritus/souls
 PrivateTmp=true
 PrivateDevices=true
 ProtectKernelTunables=true

@@ -242,7 +242,7 @@ function fromMarkdown(text) {
     let m;
     if ((m = raw.match(/^\*\s+\*\*(.+?):\*\*\s?(.*)$/))) { cur = { label: m[1], value: m[2], subs: [] }; fields.push(cur); lastSub = false; }
     else if (cur && (m = raw.match(/^ {4}\*\s+(.*)$/))) { cur.subs.push(m[1]); lastSub = true; }
-    else if (cur && /^ {4}\S/.test(raw)) {             // continuation of a value or sub-item
+    else if (cur && raw.startsWith('    ')) {          // continuation of a value or sub-item (may itself start with spaces or be blank)
       if (lastSub) cur.subs[cur.subs.length - 1] += '\n' + raw.slice(4); else cur.value += '\n' + raw.slice(4);
     } else if (/^#/.test(raw)) cur = null;
   }

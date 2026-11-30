@@ -1,0 +1,13 @@
+#!/bin/sh
+# /etc/cron.hourly/od-backup — hourly snapshot of the world and souls folders, kept 14 days.
+# Restore everything from one snapshot:
+#   systemctl stop obscuredetritus
+#   tar -xzf /var/backups/obscuredetritus/od-DATE.tar.gz -C /opt/obscuredetritus
+#   systemctl start obscuredetritus
+# (or extract a single file, e.g. souls/corvo.md, by naming it after the archive)
+set -e
+d=/var/backups/obscuredetritus
+install -d -m 700 "$d"
+tar -czf "$d/od-$(date +%Y-%m-%d_%H00).tar.gz" -C /opt/obscuredetritus world souls
+find "$d" -name 'od-*.tar.gz' -mtime +14 -delete
+exit 0
