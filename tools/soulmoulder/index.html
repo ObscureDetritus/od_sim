@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Soul Moulder</title>
-<link rel="stylesheet" href="../../shared/ui.css?v=3">
+<link rel="stylesheet" href="../../shared/ui.css?v=4">
 <style>
 #main { grid-template-columns: minmax(0, 1fr) minmax(0, 44%); }
 #form { overflow-y: auto; border-right: 1px solid var(--edge); }
@@ -44,7 +44,9 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
 #soulList .x { width: 22px; height: 22px; padding: 0; background: transparent; border: 0; color: var(--text-dim); display: inline-flex; align-items: center; justify-content: center; }
 #soulList .x:hover { background: var(--button-hover); color: var(--text); }
 #soulList .empty { padding: 10px 8px; color: var(--text-dim); }
-#sSave.dirty { color: var(--value); }
+/* save status: green when saved for everyone, yellow while it's a draft */
+#status .saved, #status .saved b { color: var(--ok); } #status .saved .led { background: var(--ok); }
+#status .draft { color: var(--draft); } #status .draft .led { background: var(--draft); }
 @media (max-width: 760px) { #main { grid-template-columns: 1fr; grid-template-rows: 1fr 40%; } #form { border-right: 0; border-bottom: 1px solid var(--edge); } }
 </style>
 </head>
@@ -92,7 +94,7 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
       <input type="file" id="file" accept=".md,.markdown,.txt" hidden>
       <button class="ui-btn" id="bGallery" title="Browse and open everyone's saved souls">Gallery</button>
       <button class="ui-btn" id="bSave" title="Save this soul for everyone (⌘S)">Save</button>
-      <button class="ui-btn primary" id="bExport">Export</button>
+      <button class="ui-btn" id="bExport">Export</button>
       <div class="menu" id="mExport">
         <button data-x="copy">Copy markdown</button>
         <button data-x="md">Download .md</button>
@@ -351,11 +353,11 @@ bNew.onclick = async () => {
 let flashTimer = 0;
 function flash(t) { sMsg.textContent = t; clearTimeout(flashTimer); flashTimer = setTimeout(() => sMsg.textContent = '', 6000); }
 function saveState() {
-  const slug = slugOf(S.id);
-  const onServer = shared && shared.slug === slug;
-  sSave.textContent = !slug ? 'not saved' : onServer ? (dirty ? 'unsaved changes' : 'saved for everyone') : 'not saved yet';
-  sSave.classList.toggle('dirty', !!slug && (dirty || !onServer));
-  sLed.classList.toggle('on', !!onServer && !dirty);
+  const saved = !!shared && shared.slug === slugOf(S.id) && !dirty;   // matches what's in the gallery
+  sSave.textContent = saved ? 'saved for everyone' : 'draft';
+  sSave.title = saved ? 'This soul matches the saved version in the gallery' : 'Being worked on: not saved for everyone yet';
+  document.getElementById('sSave').parentElement.classList.toggle('saved', saved);
+  document.getElementById('sSave').parentElement.classList.toggle('draft', !saved);
 }
 
 // yes/no dialog; the text goes in as plain text, never as HTML

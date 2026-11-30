@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MapGen</title>
-<link rel="stylesheet" href="../../shared/ui.css?v=3">
+<link rel="stylesheet" href="../../shared/ui.css?v=4">
 <style>
 #brush button { justify-content: center; padding: 0 10px; }
 @media (max-width: 1250px) { #brush .lbl { display: none; } #brush button { padding: 0 9px; } }   /* room for the text buttons */
@@ -46,7 +46,7 @@
       <input type="file" id="file" accept=".json,.txt" hidden>
       <button class="ui-btn" id="bUndo" title="Undo (⌘Z)">Undo</button>
       <button class="ui-btn" id="bRedo" title="Redo (⇧⌘Z)">Redo</button>
-      <button class="ui-btn primary" id="bExport">Export</button>
+      <button class="ui-btn" id="bExport">Export</button>
       <div class="menu" id="mExport">
         <button data-x="copy">Copy text</button>
         <button data-x="txt">Download .txt</button>

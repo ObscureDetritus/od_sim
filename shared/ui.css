@@ -2,6 +2,7 @@
    The tool shell is #app > #toolbar, #main (> #work + #side), #status. */
 :root {
   color-scheme: dark;
+  --ok: #55ff55; --draft: #ffff55;   /* CGA green and yellow: saved / draft */
   --bg: #000000; --chrome: #000000; --panel: #000000; --canvas: transparent;
   --button: #121212; --button-hover: #1e1e1e; --rack: #0c0c0c; --rack-head: #121212;
   --well: #070707; --well-hover: #141414; --well-border: #333333; --edge: #242424;
@@ -35,6 +36,7 @@ svg.i.s { width: 12px; height: 12px; }
 #toolbar a.home:hover { color: var(--text); }
 #toolbar .title { color: var(--value); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
 #toolbar .ui-btn { height: 26px; padding: 0 10px; white-space: nowrap; }
+#toolbar .ui-btn:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }   /* every button turns white on hover */
 .tool { height: 26px; min-width: 28px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center;
   gap: 5px; background: transparent; border: 0; border-radius: 2px; color: var(--text); }
 .tool:hover { background: var(--button-hover); }
@@ -48,7 +50,6 @@ svg.i.s { width: 12px; height: 12px; }
 .ui-btn:disabled { opacity: .38; background: var(--button); }
 .ui-btn.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .ui-btn.primary:hover { filter: brightness(1.08); }
-#toolbar .ui-btn.primary { padding: 0 12px; }
 
 /* segmented */
 .seg { display: inline-flex; border: 1px solid var(--edge); border-radius: 2px; overflow: hidden; }
