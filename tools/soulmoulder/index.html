@@ -65,10 +65,10 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
 <datalist id="dl-mem"><option>Core Belief</option><option>Event Record</option><option>Spatial Awareness</option></datalist>
 
 <dialog class="dlg" id="dOpen">
-  <h2>Open a soul</h2>
+  <h2>Soul gallery</h2>
   <p>Souls everyone has saved. Click one to open it.</p>
   <div id="soulList"></div>
-  <div class="btns"><button class="ui-btn" id="bFromFile">From a .md file…</button><button class="ui-btn" id="bCloseOpen">Cancel</button></div>
+  <div class="btns"><button class="ui-btn" id="bCloseOpen">Close</button></div>
 </dialog>
 
 <dialog class="dlg" id="dAsk">
@@ -85,11 +85,12 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
       <a class="tool" href="../../index.html" title="All tools"><svg class="i"><use href="#i-home"/></svg></a>
       <div class="vsep"></div>
       <button class="tool" id="bNew" title="New soul"><svg class="i"><use href="#i-new"/></svg></button>
-      <button class="tool" id="bOpen" title="Open a shared soul or a .md file"><svg class="i"><use href="#i-open"/></svg></button>
+      <button class="tool" id="bOpen" title="Import a soul .md file"><svg class="i"><use href="#i-open"/></svg></button>
       <input type="file" id="file" accept=".md,.markdown,.txt" hidden>
     </div>
     <div class="title" id="title">Soul Moulder</div>
     <div class="r">
+      <button class="ui-btn" id="bGallery" title="Browse and open everyone's saved souls">Soul gallery</button>
       <button class="ui-btn" id="bSave" title="Save this soul for everyone (⌘S)">Save</button>
       <button class="ui-btn primary" id="bExport"><svg class="i"><use href="#i-down"/></svg>Export</button>
       <div class="menu" id="mExport">
@@ -398,7 +399,7 @@ async function showLibrary() {
   if (!dOpen.open) dOpen.showModal();
   let souls;
   try { souls = (await (await fetch(API + '/souls', { cache: 'no-store' })).json()).souls; }
-  catch { soulList.firstChild.textContent = "Can't reach the server. You can still open a .md file."; return; }
+  catch { soulList.firstChild.textContent = "Can't reach the server. You can still import a .md file with the open icon."; return; }
   soulList.replaceChildren();
   if (!souls.length) soulList.append(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'No souls saved yet.' }));
   for (const it of souls) {
@@ -437,9 +438,9 @@ async function deleteShared(it) {
   showLibrary();
 }
 
-bOpen.onclick = () => showLibrary();
+bGallery.onclick = () => showLibrary();
 bCloseOpen.onclick = () => dOpen.close();
-bFromFile.onclick = () => { dOpen.close(); file.click(); };
+bOpen.onclick = () => file.click();
 file.onchange = async () => {
   const f = file.files[0]; file.value = ''; if (!f) return;
   if (dirty && !(await ask('Open this file?', 'Your unsaved changes to this soul will be lost.', 'Discard'))) return;
