@@ -247,7 +247,7 @@ function toMarkdown() {
   const sub = (s) => L.push(`    *   ${ml(s)}`);
   L.push(`# SOUL TEMPLATE: ${S.id.trim() || '[Character_Name]'}`, '');
   L.push('## 1. Core Identity Definition');
-  f('Entity ID', S.id); f('Mask', S.mask); f('System Role', S.role); f('Primary Objective Vector', S.objective);
+  f('Entity ID', S.id); f('System Role', S.role); f('Primary Objective Vector', S.objective);
   L.push('', '## 2. Improvisational Matrix & Status');
   f('Base Status Level (1-10)', S.status);
   f('Status Modifiers', ''); rows('modifiers').forEach(r => sub(r.amt.trim() ? `${r.amt.trim()} when ${r.trigger.trim()}` : r.trigger.trim()));
@@ -266,6 +266,8 @@ function toMarkdown() {
   L.push('', '## 6. Action Space & Hard Constraints');
   f('Permitted Interactions', ''); rows('actions').forEach(r => sub(r.act.trim()));
   f('Negative Constraints', ''); rows('negatives').forEach(r => sub(r.rule.trim()));
+  L.push('', '## 7. Mask');   // last, because the link is long
+  f('Mask', S.mask);
   return L.join('\n') + '\n';
 }
 

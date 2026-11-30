@@ -355,7 +355,7 @@ def soul_markdown(d):
     f = lambda label, v: L.append(f'*   **{label}:**' + (' ' + ml(v) if str(v if v is not None else '').strip() else ''))
     sub = lambda x: L.append('    *   ' + ml(x))
     L += [f"# SOUL TEMPLATE: {d['id'].strip() or '[Character_Name]'}", '', '## 1. Core Identity Definition']
-    f('Entity ID', d['id']); f('Mask', d.get('mask', '')); f('System Role', d['role']); f('Primary Objective Vector', d['objective'])
+    f('Entity ID', d['id']); f('System Role', d['role']); f('Primary Objective Vector', d['objective'])
     L += ['', '## 2. Improvisational Matrix & Status']
     f('Base Status Level (1-10)', d['status'])
     f('Status Modifiers', '')
@@ -387,6 +387,8 @@ def soul_markdown(d):
     f('Negative Constraints', '')
     for r in rows('negatives'):
         sub(r['rule'].strip())
+    L += ['', '## 7. Mask']   # last, because the link is long
+    f('Mask', d.get('mask', ''))
     return '\n'.join(L) + '\n'
 
 
