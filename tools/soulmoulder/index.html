@@ -40,6 +40,7 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
 #soulList .pick { all: unset; display: flex; gap: 8px; min-width: 0; padding: 6px 8px; cursor: pointer; }
 #soulList .pick:hover, #soulList .pick:focus-visible { background: var(--well-hover); }
 #soulList .name { color: var(--value); white-space: nowrap; }
+#soulList .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--error); flex: none; align-self: center; }   /* open by someone else */
 #soulList .role { color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #soulList .x { width: 22px; height: 22px; padding: 0; background: transparent; border: 0; color: var(--text-dim); display: inline-flex; align-items: center; justify-content: center; }
 #soulList .x:hover { background: var(--button-hover); color: var(--text); }
@@ -342,7 +343,7 @@ function changed() {
 const fileName = () => (S.id.trim().replace(/[^\w.-]+/g, '_') || 'soul') + '.md';
 
 // ---------------------------------------------------------------- toolbar
-function load(data, from) { loading = true; S = { ...blank(), ...data }; shared = from; dirty = false; renderAll(); loading = false; persist(); saveState(); }
+function load(data, from) { loading = true; S = { ...blank(), ...data }; shared = from; dirty = false; renderAll(); loading = false; persist(); saveState(); heartbeat(); }
 
 bNew.onclick = async () => {
   if (dirty && !(await ask('Start a new soul?', 'Your unsaved changes to this soul will be lost.', 'Discard'))) return;
@@ -370,6 +371,19 @@ function ask(title, text, okLabel) {
   });
 }
 
+// ---------------------------------------------------------------- presence: tell the server which saved soul this tab has open
+// Anonymous: a random id per tab, kept in server memory only, forgotten ~40 s after the tab goes quiet.
+const SESSION = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+const openSlug = () => (shared ? shared.slug : null);
+function heartbeat() {
+  fetch(API + '/souls/presence', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ session: SESSION, slug: openSlug() }) }).catch(() => {});
+}
+setInterval(heartbeat, 15000);
+addEventListener('pagehide', () => {   // closing the tab: say so right away (text/plain needs no extra CORS round trip)
+  navigator.sendBeacon?.(API + '/souls/presence', new Blob([JSON.stringify({ session: SESSION, slug: null })], { type: 'text/plain' }));
+});
+
 async function post(op) {
   const r = await fetch(API + '/souls/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(op) });
   return { status: r.status, body: await r.json().catch(() => ({})) };
@@ -382,7 +396,7 @@ async function saveShared(force = false) {
   let res;
   try { res = await post({ op: 'save', data: S, base_rev: base, force }); }
   catch { flash("Can't reach the server. Your soul is kept in this browser; try saving again later."); return; }
-  if (res.status === 200) { shared = { slug: res.body.slug, rev: res.body.rev }; dirty = false; persist(); saveState(); flash(`Saved ${S.id.trim()} for everyone.`); return; }
+  if (res.status === 200) { shared = { slug: res.body.slug, rev: res.body.rev }; dirty = false; persist(); saveState(); heartbeat(); flash(`Saved ${S.id.trim()} for everyone.`); return; }
   if (res.status === 409 && res.body.conflict) {
     const who = res.body.current?.id || S.id.trim();
     const msg = base === null
@@ -400,13 +414,15 @@ async function showLibrary() {
   soulList.replaceChildren(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Loading…' }));
   if (!dOpen.open) dOpen.showModal();
   let souls;
-  try { souls = (await (await fetch(API + '/souls', { cache: 'no-store' })).json()).souls; }
+  try { souls = (await (await fetch(`${API}/souls?session=${SESSION}`, { cache: 'no-store' })).json()).souls; }
   catch { soulList.firstChild.textContent = "Can't reach the server. You can still import a .md file with the open icon."; return; }
   soulList.replaceChildren();
   if (!souls.length) soulList.append(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'No souls saved yet.' }));
   for (const it of souls) {
     const row = document.createElement('div'); row.className = 'soul';
     const pick = document.createElement('button'); pick.className = 'pick'; pick.title = `Open ${it.id}`;
+    if (it.open > 0) pick.append(Object.assign(document.createElement('span'), { className: 'dot',
+      title: it.open === 1 ? 'Someone else has this soul open right now' : `${it.open} other people have this soul open right now` }));
     pick.append(Object.assign(document.createElement('span'), { className: 'name', textContent: it.id }),
                 Object.assign(document.createElement('span'), { className: 'role', textContent: it.role }));
     pick.onclick = () => openShared(it.slug);
@@ -460,7 +476,7 @@ mExport.onclick = async e => {
   }
 };
 
-loading = true; renderAll(); loading = false; saveState();
+loading = true; renderAll(); loading = false; saveState(); heartbeat();
 </script>
 </body>
 </html>

@@ -27,6 +27,9 @@ Souls (Soul Moulder): one shared library of character souls, open to everyone li
   GET  /souls            -> {"souls": [{"slug", "id", "role", "rev", "updated"}]}
   GET  /souls/SLUG       -> {"slug", "rev", "updated", "data"}   (data = the Soul Moulder form fields)
   GET  /souls/SLUG.md    -> the soul's .md file
+  GET  /souls?session=ID -> each soul also gets "open": how many OTHER pages have it open right now
+  POST /souls/presence   -> {"session": ID, "slug": SLUG or null}: "this page has SLUG open" (heartbeat,
+                            every ~15 s). Anonymous random ids, memory only, forgotten after 40 s of silence.
   POST /souls/ops        -> {"op": "save", "data": {...}, "base_rev": REV or null, "force": false}
                             {"op": "delete", "slug": "...", "base_rev": REV or null}
                             409 {"error", "conflict": true, "current"} when someone else saved it meanwhile.
@@ -67,7 +70,9 @@ HOST, PORT = ENV('HOST', '127.0.0.1'), int(ENV('PORT', '8787'))
 PUBLIC_ADD = ENV('PUBLIC_ADD', '1') != '0'
 LIMITS = {'add': tuple(int(x) for x in ENV('ADD_LIMIT', '6,60').split(',')),
           'edit': tuple(int(x) for x in ENV('EDIT_LIMIT', '90,1500').split(',')),
-          'soul': tuple(int(x) for x in ENV('SOUL_LIMIT', '20,300').split(','))}
+          'soul': tuple(int(x) for x in ENV('SOUL_LIMIT', '20,300').split(',')),
+          'presence': (30, 20000)}
+PRESENCE_TTL, MAX_SESSIONS = 40, 5000
 MAX_SOULS = 500
 MAX_PUBLIC_TEXT = 1000
 
@@ -372,6 +377,29 @@ def soul_markdown(d):
     return '\n'.join(L) + '\n'
 
 
+# ---------------------------------------------------------------- presence: who has which soul open (memory only)
+presence = {}   # session id -> (slug, last heartbeat time)
+SESSION_RE = re.compile(r'[a-z0-9]{8,32}')
+
+
+def set_presence(session, slug):
+    now = time.time()
+    for k in [k for k, (_, t) in presence.items() if t < now - PRESENCE_TTL]:
+        del presence[k]
+    if slug is None:
+        presence.pop(session, None)
+    elif session in presence or len(presence) < MAX_SESSIONS:
+        presence[session] = (slug, now)
+
+
+def open_counts(exclude=None):
+    now, counts = time.time(), {}
+    for k, (slug, t) in presence.items():
+        if k != exclude and t >= now - PRESENCE_TTL:
+            counts[slug] = counts.get(slug, 0) + 1
+    return counts
+
+
 def soul_summary(slug, e):
     return {'slug': slug, 'id': e['data']['id'], 'role': e['data']['role'], 'rev': e['rev'], 'updated': e['updated']}
 
@@ -452,8 +480,10 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == '/world.md':
             return self.reply(200, to_markdown(w), 'text/markdown; charset=utf-8')
         if url.path == '/souls':
+            me = parse_qs(url.query).get('session', [''])[0]
             with lock:
-                lst = [soul_summary(k, e) for k in soul_slugs() if (e := read_soul(k))]
+                counts = open_counts(exclude=me)
+                lst = [{**soul_summary(k, e), 'open': counts.get(k, 0)} for k in soul_slugs() if (e := read_soul(k))]
             return self.reply(200, {'souls': sorted(lst, key=lambda x: x['id'].lower())})
         m = re.fullmatch(r'/souls/([a-z0-9_-]{1,60})(\.md)?', url.path)
         if m:
@@ -473,7 +503,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        if path not in ('/world/ops', '/souls/ops'):
+        if path not in ('/world/ops', '/souls/ops', '/souls/presence'):
             return self.reply(404, {'error': 'not found'})
         try:
             n = int(self.headers.get('Content-Length') or 0)
@@ -487,6 +517,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise Bad('body must be an object')
             if path == '/souls/ops':
                 return self.souls_op(op)
+            if path == '/souls/presence':
+                return self.presence_op(op)
             keyed = bool(KEY) and hmac.compare_digest(self.headers.get('X-World-Key', '').encode(), KEY.encode())
             if not keyed:   # everyone without a key: open edits, but capped and rate-limited
                 kind = 'add' if op.get('op') == 'add' else 'edit'
@@ -513,6 +545,18 @@ class Handler(BaseHTTPRequestHandler):
                 w = json.loads(json.dumps(WORLD))
             return self.reply(409, {'error': str(e), 'world': w})
         self.reply(200, w)
+
+    def presence_op(self, op):
+        session, slug = op.get('session'), op.get('slug')
+        if not (isinstance(session, str) and SESSION_RE.fullmatch(session)):
+            return self.reply(400, {'error': 'invalid session'})
+        if slug is not None and not (isinstance(slug, str) and SLUG_RE.fullmatch(slug)):
+            return self.reply(400, {'error': 'invalid soul name'})
+        if not allow(self.visitor(), 'presence'):
+            return self.reply(429, {'error': 'too many heartbeats'})
+        with lock:
+            set_presence(session, slug)
+        return self.reply(204)
 
     def souls_op(self, op):
         if not allow(self.visitor(), 'soul'):
