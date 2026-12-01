@@ -70,7 +70,7 @@ install -o root -g root -m 644 "$here/../od_api.py" /opt/obscuredetritus/od_api.
 ( umask 077; cat > /etc/obscuredetritus.env <<ENV
 OD_KEY=$OD_KEY
 OD_DATA=/opt/obscuredetritus
-OD_ORIGINS=https://toolkit.obscuredetritus.online,https://od.declino.systems,http://od.declino.systems
+OD_ORIGINS=https://toolkit.obscuredetritus.online
 ENV
 )
 install -m 644 "$here/obscuredetritus.service" /etc/systemd/system/obscuredetritus.service
