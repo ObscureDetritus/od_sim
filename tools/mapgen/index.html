@@ -140,7 +140,7 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
     </div>
     <div id="work"><canvas id="cv"></canvas>
       <div id="wEdit"><div class="hd"><span id="wWhere"></span><span>Enter writes · Esc cancels</span></div>
-        <input class="ui-field" id="wText" maxlength="60" placeholder="spray on the wall (empty wipes it)" autocomplete="off">
+        <input class="ui-field" id="wText" maxlength="40" placeholder="spray on the wall (empty wipes it)" autocomplete="off">
         <div class="ft"><span id="wCount"></span><span id="wShare"></span></div></div>
     </div>
     <div id="side">
@@ -217,7 +217,7 @@ const API = (new URLSearchParams(location.search).get('api')
   || (['localhost', '127.0.0.1', ''].includes(location.hostname) ? 'http://127.0.0.1:8787' : 'https://api.obscuredetritus.online')).replace(/\/$/, '');
 const slugOf = n => String(n || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
 const IDX = Object.fromEntries(Object.entries(CANON).map(([t, ch]) => [ch, TYPES.indexOf(t)]));
-const MAXW = 60;
+const MAXW = 40;
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
 const at = (x, y) => (x < 0 || y < 0 || x >= S.w || y >= S.h) ? 0 : S.cells[y * S.w + x];
@@ -536,7 +536,7 @@ function buildBrush() {
     box.appendChild(b);
   });
   const g = document.createElement('button'); g.id = 'bGraffiti'; g.className = S.tool === 'write' ? 'on' : '';
-  g.title = 'Graffiti (W) · click a wall to spray up to 60 characters on it';
+  g.title = 'Graffiti (W) · click a wall to spray up to 40 characters on it';
   g.innerHTML = '<svg class="i"><use href="#i-spray"/></svg>';
   g.onclick = () => { S.tool = 'write'; buildTools(); persist(); };
   box.appendChild(g);

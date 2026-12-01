@@ -43,7 +43,7 @@ Maps (MapGen): a shared library of maps whose walls can be written on. The writi
   GET  /maps/SLUG.json   -> the map file itself (tiles + inscriptions), for other tools
   POST /maps/ops         -> {"op": "save", "data": {"name", "width", "height", "tiles": [...]}, "base_rev", "force"}
                               saves the drawing; the walls' writing is never changed by a save
-                            {"op": "write", "slug", "x", "y", "text"}   write on a wall (60 characters, one line;
+                            {"op": "write", "slug", "x", "y", "text"}   write on a wall (40 characters, one line;
                               "" wipes it). Only wall tiles ("#") can be written on.
                             {"op": "delete", "slug", "base_rev"}
                             REV is a fingerprint of the drawing only, so wall writes never block a save.
@@ -473,7 +473,7 @@ def apply_soul(op):
 MAP_LEGEND = {'empty': ' ', 'wall': '#', 'floor': '.', 'door': '+', 'corridor': ':', 'stairs': '%'}
 MAP_CHARS = set(MAP_LEGEND.values())
 COORD_RE = re.compile(r'(\d{1,2}),(\d{1,2})')
-MAX_INSCRIPTION, MAX_INSCRIPTIONS = 60, 1000
+MAX_INSCRIPTION, MAX_INSCRIPTIONS = 40, 1000
 _map_cache = {}
 
 
