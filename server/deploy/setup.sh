@@ -81,7 +81,7 @@ systemctl restart obscuredetritus
 
 # ---------------------------------------------------------------- 5. caddy
 say "5/5 Caddy (HTTPS)"
-if ! grep -q 'api.declino.systems' /etc/caddy/Caddyfile 2>/dev/null; then
+if ! grep -q 'api.obscuredetritus.online' /etc/caddy/Caddyfile 2>/dev/null; then
   if grep -q '/usr/share/caddy' /etc/caddy/Caddyfile 2>/dev/null || [ ! -s /etc/caddy/Caddyfile ]; then
     install -m 644 "$here/Caddyfile" /etc/caddy/Caddyfile        # replace the stock welcome page
   else
@@ -95,5 +95,5 @@ systemctl restart caddy
 sleep 2
 say "check"
 curl -fsS http://127.0.0.1:8787/health && echo
-echo "Public address: https://api.declino.systems/health  (HTTPS works once the api DNS record points here)"
+echo "Public address: https://api.obscuredetritus.online/health  (HTTPS works once the api DNS record points here)"
 echo "Editing: $( [ -n "$OD_KEY" ] && echo 'needs the passphrase in /etc/obscuredetritus.env' || echo 'open to everyone, rate-limited')"

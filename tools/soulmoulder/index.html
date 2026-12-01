@@ -224,7 +224,7 @@ const LISTS = {
 
 // The shared soul library lives on the toolkit API (server/worldeater_api.py). ?api=URL overrides the address.
 const API = (new URLSearchParams(location.search).get('api')
-  || (['localhost', '127.0.0.1', ''].includes(location.hostname) ? 'http://127.0.0.1:8787' : 'https://api.declino.systems')).replace(/\/$/, '');
+  || (['localhost', '127.0.0.1', ''].includes(location.hostname) ? 'http://127.0.0.1:8787' : 'https://api.obscuredetritus.online')).replace(/\/$/, '');
 
 let S = blank();
 // Which shared soul the form came from: { slug, rev } (null = not saved yet). dirty = edits since the last open/save.

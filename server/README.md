@@ -16,7 +16,7 @@ On the server everything lives in one folder:
     └── <name>.md      one file per soul, in the Soul Moulder template
 ```
 
-- Read by agents: `https://api.declino.systems/world.md` and `https://api.declino.systems/souls/<name>.md`
+- Read by agents: `https://api.obscuredetritus.online/world.md` and `https://api.obscuredetritus.online/souls/<name>.md`
 - Used by the pages: see the top of `od_api.py`
 - Hourly backups: `/var/backups/obscuredetritus/od-DATE.tar.gz`, kept 14 days
 - Settings: `/etc/obscuredetritus.env` (root only) · service: `obscuredetritus`
@@ -30,7 +30,7 @@ World Eater and Soul Moulder on `localhost:8000` talk to `127.0.0.1:8787` automa
 
 ## Deploy on Contabo
 
-1. In Spaceship DNS for declino.systems add an **A** record: host `api`, value = the server's IP.
+1. In Spaceship DNS for obscuredetritus.online add an **A** record: host `api`, value = the server's IP.
 2. Copy this folder to the server and run the setup once as root:
 
 ```bash

@@ -10,7 +10,7 @@
 	}
 }
 
-api.declino.systems {
+api.obscuredetritus.online {
 	# refuse oversized uploads before they reach the API
 	request_body {
 		max_size 64KB
