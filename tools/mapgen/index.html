@@ -115,9 +115,10 @@ const LOOK = { paper: '#000000', ink: '#aaaaaa', void: '#3a3a3a',
   fg: { empty: '#000000', wall: '#aa5500', floor: '#55ff55', door: '#aa5500', corridor: '#aaaaaa', stairs: '#000000' },
   bg: { stairs: '#00aa00' } };
 const KEY = 'od.mapeditor.v3';
+const SIZE = 32;   // default grid: 32 x 32
 
 let S = {
-  w: 16, h: 16, cells: new Array(256).fill(0),
+  w: SIZE, h: SIZE, cells: new Array(SIZE * SIZE).fill(0),
   brush: 1, tool: 'pencil', grid: true, double: true, zoom: 1,
 };
 try {
@@ -156,8 +157,17 @@ function cellLook(x, y) {
 
 // ---------------------------------------------------------------- undo
 const undo = [], redo = [];
-function checkpoint() { undo.push(S.cells.slice()); if (undo.length > 200) undo.shift(); redo.length = 0; syncUndo(); }
-function restore(from, to) { if (!from.length) return; to.push(S.cells.slice()); S.cells = from.pop(); changed(); syncUndo(); }
+// snapshots keep the size too, so undoing a resize or New gives back the exact map
+const snap = () => ({ w: S.w, h: S.h, cells: S.cells.slice() });
+function checkpoint() { undo.push(snap()); if (undo.length > 200) undo.shift(); redo.length = 0; syncUndo(); }
+function restore(from, to) {
+  if (!from.length) return;
+  to.push(snap());
+  const m = from.pop(), resized = m.w !== S.w || m.h !== S.h;
+  S.w = m.w; S.h = m.h; S.cells = m.cells;
+  if (resized) { syncControls(); layout(); }
+  changed(); syncUndo();
+}
 function syncUndo() { bUndo.disabled = !undo.length; bRedo.disabled = !redo.length; }
 
 // ---------------------------------------------------------------- tile drawing
@@ -436,7 +446,7 @@ function syncControls() {
 }
 for (const [r, n, k] of [[rW, nW, 'w'], [rH, nH, 'h']]) {
   r.oninput = () => resize(k === 'w' ? +r.value : S.w, k === 'h' ? +r.value : S.h);
-  r.ondblclick = () => resize(k === 'w' ? 16 : S.w, k === 'h' ? 16 : S.h);
+  r.ondblclick = () => resize(k === 'w' ? SIZE : S.w, k === 'h' ? SIZE : S.h);
   n.onchange = () => resize(k === 'w' ? +n.value : S.w, k === 'h' ? +n.value : S.h);
   n.onkeydown = e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault();
     const d = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1);
@@ -447,7 +457,7 @@ document.querySelector('#secText .sec-head').onclick = () => secText.classList.t
 // ---------------------------------------------------------------- toolbar, status, keys
 bUndo.onclick = () => restore(undo, redo);
 bRedo.onclick = () => restore(redo, undo);
-bNew.onclick = () => { checkpoint(); S.cells = new Array(S.w * S.h).fill(0); changed(); };
+bNew.onclick = () => { checkpoint(); S.w = S.h = SIZE; S.cells = new Array(SIZE * SIZE).fill(0); syncControls(); layout(); changed(); };   // a new map starts at the default size
 bOpen.onclick = () => file.click();
 file.onchange = async () => { if (file.files[0]) importText(await file.files[0].text()); file.value = ''; };
 bExport.onclick = e => { e.stopPropagation(); mExport.classList.toggle('open'); };
