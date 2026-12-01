@@ -6,9 +6,18 @@
 <title>MapGen</title>
 <link rel="stylesheet" href="../../shared/ui.css?v=4">
 <style>
-#brush button { justify-content: center; padding: 0 10px; }
-@media (max-width: 1250px) { #brush .lbl { display: none; } #brush button { padding: 0 9px; } }   /* room for the text buttons */
-.chipglyph { width: 12px; height: 12px; display: block; }
+/* left tool strip, like an image editor: drawing tools on top, the tiles you paint with below */
+#main { grid-template-columns: 40px 1fr 320px; }
+#strip { border-right: 1px solid var(--edge); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; overflow-y: auto; }
+#strip .grp { display: flex; flex-direction: column; gap: 2px; }
+#strip button { width: 30px; height: 30px; padding: 0; display: flex; align-items: center; justify-content: center;
+  background: transparent; border: 1px solid transparent; border-radius: 2px; color: var(--text); }
+#strip button:hover { background: var(--button-hover); }
+#strip button.on { background: var(--accent); color: var(--on-accent); }
+#strip #brush button.on { background: transparent; border-color: var(--value); }   /* keep the tile visible when chosen */
+#strip .lbl { display: none; }
+#strip hr { width: 22px; border: 0; border-top: 1px solid var(--edge); margin: 4px 0; }
+.chipglyph { width: 18px; height: 18px; display: block; }
 #work { background: transparent; position: relative; overflow: hidden; min-width: 0; }
 #work canvas { display: block; }
 #text { margin: 0; padding: 6px 8px; background: var(--well); border: 1px solid var(--well-border); border-radius: 2px;
@@ -39,7 +48,7 @@
       <div class="vsep"></div>
       <div class="title" id="title">MapGen</div>
     </div>
-    <div class="seg" id="brush"></div>
+    <div></div>
     <div class="r">
       <button class="ui-btn" id="bNew" title="New map">New</button>
       <button class="ui-btn" id="bOpen" title="Import a map .json or .txt">Import</button>
@@ -56,20 +65,18 @@
   </div>
 
   <div id="main">
+    <div id="strip">
+      <div class="grp" id="tools">
+        <button data-t="pencil" title="Pencil (B) · right-drag erases"><svg class="i"><use href="#i-pencil"/></svg></button>
+        <button data-t="rect" title="Rectangle (R) · fills with the tile"><svg class="i"><use href="#i-rect"/></svg></button>
+        <button data-t="room" title="Room (M) · wall outline with floor inside"><svg class="i"><use href="#i-room"/></svg></button>
+        <button data-t="fill" title="Fill (F)"><svg class="i"><use href="#i-fill"/></svg></button>
+      </div>
+      <hr>
+      <div class="grp" id="brush"></div>
+    </div>
     <div id="work"><canvas id="cv"></canvas></div>
     <div id="side">
-      <div class="section">
-        <div class="sec-head">Tool</div>
-        <div class="sec-body">
-          <div class="seg wide" id="tools">
-            <button data-t="pencil" title="Pencil (B) · right-drag erases"><svg class="i"><use href="#i-pencil"/></svg></button>
-            <button data-t="rect" title="Rectangle (R) · fills with the brush"><svg class="i"><use href="#i-rect"/></svg></button>
-            <button data-t="room" title="Room (M) · wall outline with floor inside"><svg class="i"><use href="#i-room"/></svg></button>
-            <button data-t="fill" title="Fill (F)"><svg class="i"><use href="#i-fill"/></svg></button>
-          </div>
-        </div>
-      </div>
-
       <div class="section">
         <div class="sec-head">Grid</div>
         <div class="sec-body">
@@ -412,7 +419,7 @@ function buildBrush() {
   const box = document.getElementById('brush'); box.innerHTML = '';
   TYPES.forEach((t, i) => {
     const b = document.createElement('button'); b.className = i === S.brush ? 'on' : ''; b.title = `${LABEL[t]} (${i + 1})`;
-    const c = glyphCanvas([t], 12); c.className = 'chipglyph';
+    const c = glyphCanvas([t], 18); c.className = 'chipglyph';
     const l = document.createElement('span'); l.className = 'lbl'; l.textContent = LABEL[t];
     b.append(c, l);
     b.onclick = () => { S.brush = i; buildBrush(); persist(); };
