@@ -420,7 +420,9 @@ cv.addEventListener('pointerdown', e => {
     drag = { pan: true, sx: e.clientX, sy: e.clientY, px: panX, py: panY }; cv.style.cursor = 'grabbing'; return;
   }
   const c = cellAt(e); if (!c) return;
-  if (S.tool === 'write') { if (e.button === 0) openWrite(c[0], c[1]); return; }
+  if (S.tool === 'write') {   // keep the click from taking focus away from the editor it opens
+    e.preventDefault(); if (e.button === 0) openWrite(c[0], c[1]); return;
+  }
   cv.setPointerCapture(e.pointerId);
   const v = e.button === 2 ? 0 : S.brush;
   checkpoint();
@@ -696,14 +698,15 @@ function refreshCounts() { const nw = shownWriting().length; sWritten.textConten
 const cleanWrite = t => String(t).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAXW);
 let writing = null;   // [x, y] of the wall being written on
 function openWrite(x, y) {
-  if (at(x, y) !== 1 || !exposed(x, y)) { flash('Only walls can be written on.'); return; }
+  if (at(x, y) !== 1 || !exposed(x, y)) { closeWrite(); flash('Only walls can be written on.'); return; }
   writing = [x, y];
   wWhere.textContent = `wall ${x}, ${y}`;
   wShare.textContent = S.shared ? 'saved for everyone at once' : 'kept with the map until you save it';
   wText.value = S.ins[`${x},${y}`] || ''; countWrite();
   const left = Math.max(4, Math.min(ox + (x + 1) * cell + 6, CW - 266)), top = Math.max(4, Math.min(oy + y * cell, CH - 90));
   wEdit.style.left = left + 'px'; wEdit.style.top = top + 'px';
-  wEdit.classList.add('open'); wText.focus(); wText.select();
+  wEdit.classList.add('open');
+  setTimeout(() => { wText.focus(); wText.select(); }, 0);   // after the click has finished
 }
 function closeWrite() { wEdit.classList.remove('open'); writing = null; }
 function countWrite() { wCount.textContent = `${wText.value.length} / ${MAXW}`; }
@@ -712,7 +715,7 @@ wText.onkeydown = e => {
   if (e.key === 'Escape') { e.preventDefault(); closeWrite(); }
   if (e.key === 'Enter') { e.preventDefault(); commitWrite(); }
 };
-wText.onblur = () => setTimeout(() => { if (document.activeElement !== wText) closeWrite(); }, 0);
+wText.onblur = () => setTimeout(() => { if (document.activeElement !== wText && !wEdit.contains(document.activeElement)) closeWrite(); }, 150);
 async function commitWrite() {
   if (!writing) return;
   const [x, y] = writing, text = cleanWrite(wText.value), k = `${x},${y}`;
