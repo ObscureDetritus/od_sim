@@ -65,7 +65,7 @@ WORLD_DIR, SOULS_DIR = os.path.join(ROOT, 'world'), os.path.join(ROOT, 'souls')
 DATA = os.path.join(WORLD_DIR, 'world.json')
 WORLD_MD = os.path.join(WORLD_DIR, 'world.md')
 ORIGINS = {o.strip() for o in ENV(
-    'ORIGINS', 'https://od.declino.systems,http://od.declino.systems,http://localhost:8000,http://127.0.0.1:8000').split(',') if o.strip()}
+    'ORIGINS', 'https://toolkit.obscuredetritus.online,https://od.declino.systems,http://od.declino.systems,http://localhost:8000,http://127.0.0.1:8000').split(',') if o.strip()}
 HOST, PORT = ENV('HOST', '127.0.0.1'), int(ENV('PORT', '8787'))
 PUBLIC_ADD = ENV('PUBLIC_ADD', '1') != '0'
 LIMITS = {'add': tuple(int(x) for x in ENV('ADD_LIMIT', '6,60').split(',')),
