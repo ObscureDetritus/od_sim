@@ -21,6 +21,8 @@
 #strip button:hover { background: var(--button-hover); }
 #strip button.on { background: var(--accent); color: var(--on-accent); }
 #strip #brush button.on { background: transparent; border-color: var(--value); }   /* keep the tile visible when chosen */
+#strip #brush #bGraffiti { margin-top: 4px; color: var(--draft); }
+#strip #brush #bGraffiti.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 #strip .lbl { display: none; }
 #strip hr { width: 22px; border: 0; border-top: 1px solid var(--edge); margin: 4px 0; }
 .chipglyph { width: 18px; height: 18px; display: block; }
@@ -80,7 +82,7 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
   <symbol id="i-rect" viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="9"/></symbol>
   <symbol id="i-room" viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="9"/><rect x="5" y="6" width="6" height="4"/></symbol>
   <symbol id="i-cog" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2 M8 12.5v2 M1.5 8h2 M12.5 8h2 M3.4 3.4l1.4 1.4 M11.2 11.2l1.4 1.4 M3.4 12.6l1.4-1.4 M11.2 4.8l1.4-1.4"/><circle cx="8" cy="8" r="4.6"/></symbol>
-  <symbol id="i-write" viewBox="0 0 16 16"><path d="M3 3.5h10 M8 3.5v9.5 M6 13h4"/></symbol>
+  <symbol id="i-spray" viewBox="0 0 16 16"><rect x="3.5" y="6.5" width="6" height="8" rx="1"/><path d="M5 6.5V4.5h3v2 M8 4.5h1.5"/><g stroke-width="1.6"><path d="M11.5 3.2h0 M13.6 2.2h0 M13.2 4.6h0 M14.8 5.8h0 M12.2 6.6h0"/></g></symbol>
   <symbol id="i-x" viewBox="0 0 12 12"><path d="M3.5 3.5l5 5 M8.5 3.5l-5 5"/></symbol>
   <symbol id="i-fill" viewBox="0 0 16 16"><path d="M3 8.5L8 3.5l5 5-5 5z M12.5 11.5c0 1 .7 1.6 1 2"/></symbol>
 </svg>
@@ -131,7 +133,6 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
         <button data-t="rect" title="Rectangle (R) · fills with the tile"><svg class="i"><use href="#i-rect"/></svg></button>
         <button data-t="room" title="Room (M) · wall outline with floor inside"><svg class="i"><use href="#i-room"/></svg></button>
         <button data-t="fill" title="Fill (F)"><svg class="i"><use href="#i-fill"/></svg></button>
-        <button data-t="write" title="Write (W) · click a wall to write on it, 60 characters"><svg class="i"><use href="#i-write"/></svg></button>
       </div>
       <hr>
       <div class="grp" id="brush"></div>
@@ -139,7 +140,7 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
     </div>
     <div id="work"><canvas id="cv"></canvas>
       <div id="wEdit"><div class="hd"><span id="wWhere"></span><span>Enter writes · Esc cancels</span></div>
-        <input class="ui-field" id="wText" maxlength="60" placeholder="write on the wall (empty wipes it)" autocomplete="off">
+        <input class="ui-field" id="wText" maxlength="60" placeholder="spray on the wall (empty wipes it)" autocomplete="off">
         <div class="ft"><span id="wCount"></span><span id="wShare"></span></div></div>
     </div>
     <div id="side">
@@ -147,7 +148,7 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
         <div class="sec-head">Map</div>
         <div class="sec-body">
           <div class="row"><label title="The map's name in the Gallery">Name</label><input class="ui-field" id="fName" placeholder="The Red Abbey" maxlength="80"></div>
-          <div class="row"><label title="Walls with writing on them">Writing</label><span id="sWritten" style="color:var(--text-dim)"></span></div>
+          <div class="row"><label title="Walls with graffiti on them">Graffiti</label><span id="sWritten" style="color:var(--text-dim)"></span></div>
         </div>
       </div>
       <div class="section">
@@ -471,7 +472,7 @@ function asText(double = S.double) {
     rows.push(r);
   }
   const said = shownWriting().map(([x, y, t]) => `(${x},${y}) ${t}`);   // what's written on the walls, under the map
-  return rows.join('\n') + (said.length ? '\n\nWritten on the walls:\n' + said.join('\n') : '');
+  return rows.join('\n') + (said.length ? '\n\nGraffiti:\n' + said.join('\n') : '');
 }
 function tileRows() {
   const rows = [];
@@ -491,7 +492,7 @@ function download(name, text) {
 function importText(txt) {
   let rows, lookup = {}, json = false, meta = {};
   try { meta = JSON.parse(txt); rows = meta.tiles; json = true; }
-  catch { rows = txt.replace(/\r/g, '').split('\n\nWritten on the walls:')[0].split('\n').filter(r => r.length); }
+  catch { rows = txt.replace(/\r/g, '').split(/\n\n(?:Graffiti|Written on the walls):/)[0].split('\n').filter(r => r.length); }
   if (!json) {                                  // text: read it in the current glyphs first, canonical chars as fallback
     for (const ch of Object.values(BOX)) lookup[ch] = 1;
     for (const t of TYPES) if (t !== 'wall') lookup[G[t]] = TYPES.indexOf(t);   // ╬ reads as a door
@@ -527,13 +528,18 @@ function glyphCanvas(types, s) {
 function buildBrush() {
   const box = document.getElementById('brush'); box.innerHTML = '';
   TYPES.forEach((t, i) => {
-    const b = document.createElement('button'); b.className = i === S.brush ? 'on' : ''; b.title = `${LABEL[t]} (${i + 1})`;
+    const b = document.createElement('button'); b.className = i === S.brush && S.tool !== 'write' ? 'on' : ''; b.title = `${LABEL[t]} (${i + 1})`;
     const c = glyphCanvas([t], 18); c.className = 'chipglyph';
     const l = document.createElement('span'); l.className = 'lbl'; l.textContent = LABEL[t];
     b.append(c, l);
-    b.onclick = () => { S.brush = i; buildBrush(); persist(); };
+    b.onclick = () => { S.brush = i; if (S.tool === 'write') S.tool = 'pencil'; buildTools(); persist(); };   // a tile means painting again
     box.appendChild(b);
   });
+  const g = document.createElement('button'); g.id = 'bGraffiti'; g.className = S.tool === 'write' ? 'on' : '';
+  g.title = 'Graffiti (W) · click a wall to spray up to 60 characters on it';
+  g.innerHTML = '<svg class="i"><use href="#i-spray"/></svg>';
+  g.onclick = () => { S.tool = 'write'; buildTools(); persist(); };
+  box.appendChild(g);
 }
 function syncPanel() {
   document.getElementById('main').classList.toggle('nopanel', !S.panel);
@@ -546,6 +552,7 @@ function buildTools() {
     b.classList.toggle('on', b.dataset.t === S.tool);
     b.onclick = () => { S.tool = b.dataset.t; buildTools(); persist(); };
   });
+  buildBrush();   // graffiti lives with the tiles, so their highlight follows the tool too
 }
 function bindSwitch(id, key, after) {
   const el = document.getElementById(id);
@@ -617,8 +624,8 @@ async function saveMap(force = false) {
   }
   if (res.status === 409 && res.body.conflict) {
     const msg = base === null
-      ? `A map called ${res.body.current?.name || S.name.trim()} is already saved. Saving will replace its drawing for everyone (what's written on its walls stays).`
-      : `Someone else saved ${S.name.trim()} after you opened it. Saving will replace their drawing for everyone (what's written on its walls stays).`;
+      ? `A map called ${res.body.current?.name || S.name.trim()} is already saved. Saving will replace its drawing for everyone (its graffiti stays).`
+      : `Someone else saved ${S.name.trim()} after you opened it. Saving will replace their drawing for everyone (its graffiti stays).`;
     if (await ask('Replace the saved map?', msg, 'Replace')) return saveMap(true);
     return;
   }
@@ -647,7 +654,7 @@ async function showLibrary() {
     const pick = document.createElement('button'); pick.className = 'pick'; pick.title = `Open ${it.name}`;
     pick.append(Object.assign(document.createElement('span'), { className: 'name', textContent: it.name }),
                 Object.assign(document.createElement('span'), { className: 'meta',
-                  textContent: `${it.width} × ${it.height}${it.written ? ` · ${it.written} written wall${it.written === 1 ? '' : 's'}` : ''}` }));
+                  textContent: `${it.width} × ${it.height}${it.written ? ` · graffiti on ${it.written} wall${it.written === 1 ? '' : 's'}` : ''}` }));
     pick.onclick = () => openMap(it.slug);
     const x = document.createElement('button'); x.className = 'x'; x.title = `Delete ${it.name}`;
     x.innerHTML = '<svg class="i s"><use href="#i-x"/></svg>';
@@ -665,7 +672,7 @@ async function openMap(slug) {
 }
 async function deleteMap(it) {
   dOpen.close();
-  if (await ask(`Delete ${it.name} for everyone?`, "The map and everything written on its walls are removed. Server backups every 12 hours keep a copy for 14 days.", 'Delete')) {
+  if (await ask(`Delete ${it.name} for everyone?`, "The map and all its graffiti are removed. Server backups every 12 hours keep a copy for 14 days.", 'Delete')) {
     try {
       const res = await post({ op: 'delete', slug: it.slug, base_rev: it.rev });
       if (res.status === 409 && res.body.conflict && !(await ask(`${it.name} was just changed`, 'Someone saved a newer drawing a moment ago. Delete it anyway?', 'Delete'))) return showLibrary();
@@ -692,13 +699,13 @@ async function refreshShared() {
   } catch {}
 }
 setInterval(refreshShared, 10000);
-function refreshCounts() { const nw = shownWriting().length; sWritten.textContent = nw ? `${nw} wall${nw === 1 ? '' : 's'}` : 'none yet · use the Write tool (W)'; document.getElementById('text').textContent = asText(); }
+function refreshCounts() { const nw = shownWriting().length; sWritten.textContent = nw ? `${nw} wall${nw === 1 ? '' : 's'}` : 'none yet · use Graffiti (W)'; document.getElementById('text').textContent = asText(); }
 
 // ---------------------------------------------------------------- writing on walls
 const cleanWrite = t => String(t).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAXW);
 let writing = null;   // [x, y] of the wall being written on
 function openWrite(x, y) {
-  if (at(x, y) !== 1 || !exposed(x, y)) { closeWrite(); flash('Only walls can be written on.'); return; }
+  if (at(x, y) !== 1 || !exposed(x, y)) { closeWrite(); flash('Graffiti only goes on walls.'); return; }
   writing = [x, y];
   wWhere.textContent = `wall ${x}, ${y}`;
   wShare.textContent = S.shared ? 'saved for everyone at once' : 'kept with the map until you save it';
@@ -722,13 +729,13 @@ async function commitWrite() {
   closeWrite();
   if (!S.shared) {   // a draft keeps its writing until the map is saved
     if (text) S.ins[k] = text; else delete S.ins[k];
-    changed(); flash(text ? 'Written. Save the map to share it.' : 'Wall wiped.'); return;
+    changed(); flash(text ? 'Sprayed. Save the map to share it.' : 'Graffiti wiped.'); return;
   }
   try {
     const res = await post({ op: 'write', slug: S.shared.slug, x, y, text });
-    if (res.status === 200) { S.ins = res.body.inscriptions; draw(); persist(); refreshCounts(); flash(text ? `Written on wall ${x}, ${y} for everyone.` : `Wall ${x}, ${y} wiped for everyone.`); }
+    if (res.status === 200) { S.ins = res.body.inscriptions; draw(); persist(); refreshCounts(); flash(text ? `Sprayed on wall ${x}, ${y} for everyone.` : `Graffiti on wall ${x}, ${y} wiped for everyone.`); }
     else if (res.body.error === 'only walls can be written on') flash('That spot is not a wall in the saved map yet. Save the map first.');
-    else flash(res.body.error || 'Writing failed.');
+    else flash(res.body.error || 'Spraying failed.');
   } catch { flash("Can't reach the server. Try again in a moment."); }
 }
 
@@ -766,7 +773,7 @@ document.addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveMap(); return; }
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? restore(redo, undo) : restore(undo, redo); return; }
   if (mod) return;
-  if ('123456'.includes(e.key)) { S.brush = +e.key - 1; buildBrush(); persist(); }
+  if ('123456'.includes(e.key)) { S.brush = +e.key - 1; if (S.tool === 'write') S.tool = 'pencil'; buildTools(); persist(); }
   const tk = { b: 'pencil', r: 'rect', m: 'room', f: 'fill', w: 'write' }[e.key.toLowerCase()];
   if (tk) { S.tool = tk; buildTools(); persist(); }
   if (e.key.toLowerCase() === 'g') { S.grid = !S.grid; syncGrid(); changed(); }
@@ -782,7 +789,7 @@ function changed() {
   sCounts.innerHTML = `<b>${n[1]}</b>&nbsp;wall <b>${n[2]}</b>&nbsp;floor <b>${n[3]}</b>&nbsp;door <b>${n[4]}</b>&nbsp;corridor <b>${n[5]}</b>&nbsp;stairs`;
   sSize.textContent = `${S.w} × ${S.h}`;
   const nw = shownWriting().length;
-  sWritten.textContent = nw ? `${nw} wall${nw === 1 ? '' : 's'}` : 'none yet · use the Write tool (W)';
+  sWritten.textContent = nw ? `${nw} wall${nw === 1 ? '' : 's'}` : 'none yet · use Graffiti (W)';
   persist();
 }
 
