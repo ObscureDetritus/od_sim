@@ -65,7 +65,7 @@ if [ -z "${OD_KEY+x}" ]; then   # not given: keep whatever the server already ha
 fi
 id obscuredetritus >/dev/null 2>&1 || useradd --system --home /opt/obscuredetritus --shell /usr/sbin/nologin obscuredetritus
 install -d -o root -g root -m 755 /opt/obscuredetritus
-install -d -o obscuredetritus -g obscuredetritus -m 700 /opt/obscuredetritus/world /opt/obscuredetritus/souls
+install -d -o obscuredetritus -g obscuredetritus -m 700 /opt/obscuredetritus/world /opt/obscuredetritus/souls /opt/obscuredetritus/maps
 install -o root -g root -m 644 "$here/../od_api.py" /opt/obscuredetritus/od_api.py   # the app can't rewrite its own code
 ( umask 077; cat > /etc/obscuredetritus.env <<ENV
 OD_KEY=$OD_KEY

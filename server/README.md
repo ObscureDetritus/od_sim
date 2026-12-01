@@ -12,11 +12,13 @@ On the server everything lives in one folder:
 ├── world/
 │   ├── world.json     working copy (each entry has an id so simultaneous edits don't clash)
 │   └── world.md       readable copy, rewritten after every change
-└── souls/
-    └── <name>.md      one file per soul, in the Soul Moulder template
+├── souls/
+│   └── <name>.md      one file per soul, in the Soul Moulder template
+└── maps/
+    └── <name>.json    one file per map: tiles + what's written on its walls (persists between runs)
 ```
 
-- Read by agents: `https://api.obscuredetritus.online/world.md` and `https://api.obscuredetritus.online/souls/<name>.md`
+- Read by agents: `https://api.obscuredetritus.online/world.md`, `…/souls/<name>.md` and `…/maps/<name>.json`
 - Used by the pages: see the top of `od_api.py`
 - Backups every 12 hours (00:00 and 12:00): `/var/backups/obscuredetritus/od-DATE.tar.gz`, kept 14 days
 - Settings: `/etc/obscuredetritus.env` (root only) · service: `obscuredetritus`

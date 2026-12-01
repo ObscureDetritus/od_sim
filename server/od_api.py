@@ -7,6 +7,7 @@ Data layout (OD_DATA, default: the folder this file is in):
   world/world.json   the world, with an id per entry so simultaneous edits don't clash (the working copy)
   world/world.md     the same world as markdown, rewritten after every change
   souls/SLUG.md      one file per soul, in the Soul Moulder template; SLUG = Entity ID, lowercase, [a-z0-9_-]
+  maps/SLUG.json     one file per map: {name, width, height, legend, tiles, inscriptions}
 
 World (World Eater):
   GET  /world            -> {"rev", "title", "intro", "facts": [{"id", "text"}]}
@@ -36,6 +37,17 @@ Souls (Soul Moulder): one shared library of character souls, open to everyone li
                             REV is a fingerprint of the file's contents; null means "this is a new soul";
                             force overwrites.
 
+Maps (MapGen): a shared library of maps whose walls can be written on. The writing persists between runs.
+  GET  /maps             -> {"maps": [{"slug", "name", "width", "height", "written", "rev", "updated"}]}
+  GET  /maps/SLUG        -> {"slug", "rev", "updated", "map": {...}}
+  GET  /maps/SLUG.json   -> the map file itself (tiles + inscriptions), for other tools
+  POST /maps/ops         -> {"op": "save", "data": {"name", "width", "height", "tiles": [...]}, "base_rev", "force"}
+                              saves the drawing; the walls' writing is never changed by a save
+                            {"op": "write", "slug", "x", "y", "text"}   write on a wall (60 characters, one line;
+                              "" wipes it). Only wall tiles ("#") can be written on.
+                            {"op": "delete", "slug", "base_rev"}
+                            REV is a fingerprint of the drawing only, so wall writes never block a save.
+
   GET  /health           -> {"ok", "rev", "locked", "public_add"}
   GET  /auth             -> 200 if header X-World-Key is right (or no key is set), else 401
 
@@ -46,6 +58,8 @@ Environment:
   OD_ADD_LIMIT     world adds allowed per visitor without the key: "per_minute,per_day" (default 6,60)
   OD_EDIT_LIMIT    other world edits allowed per visitor without the key (default 90,1500)
   OD_SOUL_LIMIT    soul saves/deletes allowed per visitor (default 20,300)
+  OD_MAP_LIMIT     map saves/deletes allowed per visitor (default 20,300)
+  OD_WALL_LIMIT    wall writes allowed per visitor (default 60,2000)
   OD_ORIGINS       comma-separated origins allowed by CORS
   OD_HOST/OD_PORT  listen address (default 127.0.0.1:8787)
 
@@ -61,7 +75,7 @@ from urllib.parse import urlsplit, parse_qs
 ENV = lambda name, default: os.environ.get('OD_' + name, default)
 KEY = ENV('KEY', '')
 ROOT = ENV('DATA', os.path.dirname(os.path.abspath(__file__)))
-WORLD_DIR, SOULS_DIR = os.path.join(ROOT, 'world'), os.path.join(ROOT, 'souls')
+WORLD_DIR, SOULS_DIR, MAPS_DIR = os.path.join(ROOT, 'world'), os.path.join(ROOT, 'souls'), os.path.join(ROOT, 'maps')
 DATA = os.path.join(WORLD_DIR, 'world.json')
 WORLD_MD = os.path.join(WORLD_DIR, 'world.md')
 ORIGINS = {o.strip() for o in ENV(
@@ -71,9 +85,11 @@ PUBLIC_ADD = ENV('PUBLIC_ADD', '1') != '0'
 LIMITS = {'add': tuple(int(x) for x in ENV('ADD_LIMIT', '6,60').split(',')),
           'edit': tuple(int(x) for x in ENV('EDIT_LIMIT', '90,1500').split(',')),
           'soul': tuple(int(x) for x in ENV('SOUL_LIMIT', '20,300').split(',')),
+          'map': tuple(int(x) for x in ENV('MAP_LIMIT', '20,300').split(',')),
+          'wall': tuple(int(x) for x in ENV('WALL_LIMIT', '60,2000').split(',')),
           'presence': (30, 20000)}
 PRESENCE_TTL, MAX_SESSIONS = 40, 5000
-MAX_SOULS = 500
+MAX_SOULS, MAX_MAPS = 500, 200
 MAX_PUBLIC_TEXT = 1000
 
 MAX_BODY, MAX_TEXT, MAX_FACTS = 64 * 1024, 4000, 2000
@@ -450,6 +466,160 @@ def apply_soul(op):
         return 200, {'deleted': slug}
     raise Bad('unknown op')
 
+# ---------------------------------------------------------------- maps (MapGen's shared library, with writing on the walls)
+# One file per map: maps/SLUG.json = {name, width, height, legend, tiles, inscriptions}.
+# inscriptions = {"x,y": "text"}: what is written on each wall. Saving the tiles never changes it; only wall
+# writes do, so writing persists from run to run. Text on a spot that is no longer a wall is kept but not shown.
+MAP_LEGEND = {'empty': ' ', 'wall': '#', 'floor': '.', 'door': '+', 'corridor': ':', 'stairs': '%'}
+MAP_CHARS = set(MAP_LEGEND.values())
+COORD_RE = re.compile(r'(\d{1,2}),(\d{1,2})')
+MAX_INSCRIPTION, MAX_INSCRIPTIONS = 60, 1000
+_map_cache = {}
+
+
+def map_path(slug):
+    if not SLUG_RE.fullmatch(slug or ''):
+        raise Bad('invalid map name')
+    return os.path.join(MAPS_DIR, slug + '.json')   # slug can only be [a-z0-9_-], so this stays inside maps/
+
+
+def map_slugs():
+    try:
+        names = os.listdir(MAPS_DIR)
+    except OSError:
+        return []
+    return sorted(n[:-5] for n in names if n.endswith('.json') and SLUG_RE.fullmatch(n[:-5]))
+
+
+def tiles_rev(m):
+    """Fingerprint of the drawing only: wall writing doesn't count, so it never blocks a MapGen save."""
+    return fingerprint(json.dumps([m['width'], m['height'], m['tiles']]))
+
+
+def read_map(slug):
+    path = map_path(slug)
+    try:
+        st = os.stat(path)
+    except OSError:
+        _map_cache.pop(slug, None)
+        return None
+    hit = _map_cache.get(slug)
+    if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
+        return hit[2]
+    try:
+        with open(path, encoding='utf-8') as f:
+            m = json.load(f)
+        clean_tiles(m)
+    except (OSError, ValueError, Bad):
+        return None   # a damaged file is skipped rather than crashing the list
+    m.setdefault('inscriptions', {})
+    entry = {'rev': tiles_rev(m), 'updated': int(st.st_mtime), 'map': m}
+    _map_cache[slug] = (st.st_mtime_ns, st.st_size, entry)
+    return entry
+
+
+def clean_tiles(d):
+    if not isinstance(d, dict):
+        raise Bad('map must be an object')
+    w, h, tiles = d.get('width'), d.get('height'), d.get('tiles')
+    if not (isinstance(w, int) and isinstance(h, int) and 4 <= w <= 64 and 4 <= h <= 64):
+        raise Bad('map size must be 4 to 64')
+    if not (isinstance(tiles, list) and len(tiles) == h and all(isinstance(r, str) and len(r) == w for r in tiles)):
+        raise Bad('tiles must be one row of text per line, each as wide as the map')
+    if any(c not in MAP_CHARS for r in tiles for c in r):
+        raise Bad('tiles contain unknown characters')
+    return w, h, tiles
+
+
+def clean_inscription(t):
+    if not isinstance(t, str):
+        raise Bad('writing must be text')
+    t = re.sub(r'\s+', ' ', ''.join(c for c in t if c.isprintable() or c.isspace())).strip()   # one plain line
+    if len(t) > MAX_INSCRIPTION:
+        raise Bad(f'writing is limited to {MAX_INSCRIPTION} characters')
+    return t
+
+
+def clean_inscriptions(d):
+    out = {}
+    if not isinstance(d, dict):
+        return out
+    for k, v in list(d.items())[:MAX_INSCRIPTIONS]:
+        if isinstance(k, str) and COORD_RE.fullmatch(k):
+            t = clean_inscription(v)
+            if t:
+                out[k] = t
+    return out
+
+
+def is_wall(m, x, y):
+    return 0 <= y < m['height'] and 0 <= x < m['width'] and m['tiles'][y][x] == '#'
+
+
+def map_summary(slug, e):
+    m = e['map']
+    shown = sum(1 for k in m['inscriptions'] if (c := COORD_RE.fullmatch(k)) and is_wall(m, int(c.group(1)), int(c.group(2))))
+    return {'slug': slug, 'name': m.get('name') or slug, 'width': m['width'], 'height': m['height'],
+            'written': shown, 'rev': e['rev'], 'updated': e['updated']}
+
+
+def write_map(slug, m):
+    write_file(map_path(slug), json.dumps(m, ensure_ascii=False, indent=1))
+
+
+def apply_map(op):
+    """Save a drawing, write on a wall, or delete a map. Returns (status, body). Call with lock held."""
+    kind = op.get('op')
+    base = op.get('base_rev')
+    if base is not None and not isinstance(base, str):
+        raise Bad('base_rev must be a string or null')
+    if kind == 'save':
+        d = op.get('data')
+        name = text_of((d or {}).get('name', '') if isinstance(d, dict) else '', 80).strip()
+        slug = slug_of(name)
+        if not slug:
+            raise Bad('the map needs a name')
+        w, h, tiles = clean_tiles(d)
+        cur = read_map(slug)
+        if cur and not op.get('force') and base != cur['rev']:
+            return 409, {'error': 'someone else saved this map since you opened it' if base is not None else 'a map with this name already exists',
+                         'conflict': True, 'current': map_summary(slug, cur)}
+        if not cur and len(map_slugs()) >= MAX_MAPS:
+            raise Bad('the map library is full')
+        # the drawing comes from MapGen; the writing stays as it is (a new map may bring its own)
+        ins = cur['map']['inscriptions'] if cur else clean_inscriptions(d.get('inscriptions'))
+        m = {'name': name, 'width': w, 'height': h, 'legend': MAP_LEGEND, 'tiles': tiles, 'inscriptions': ins}
+        write_map(slug, m)
+        return 200, {'slug': slug, 'rev': tiles_rev(m), 'inscriptions': ins}
+    if kind == 'write':
+        slug, x, y = op.get('slug'), op.get('x'), op.get('y')
+        cur = read_map(slug) if isinstance(slug, str) and SLUG_RE.fullmatch(slug) else None
+        if not cur:
+            raise Bad('no such map')
+        if not (isinstance(x, int) and isinstance(y, int) and is_wall(cur['map'], x, y)):
+            raise Bad('only walls can be written on')
+        text = clean_inscription(op.get('text', ''))
+        m = json.loads(json.dumps(cur['map']))
+        if text:
+            if f'{x},{y}' not in m['inscriptions'] and len(m['inscriptions']) >= MAX_INSCRIPTIONS:
+                raise Bad('this map has no room for more writing')
+            m['inscriptions'][f'{x},{y}'] = text
+        else:
+            m['inscriptions'].pop(f'{x},{y}', None)   # writing nothing wipes the wall
+        write_map(slug, m)
+        return 200, {'slug': slug, 'x': x, 'y': y, 'text': text, 'inscriptions': m['inscriptions']}
+    if kind == 'delete':
+        slug = op.get('slug')
+        cur = read_map(slug) if isinstance(slug, str) and SLUG_RE.fullmatch(slug) else None
+        if not cur:
+            raise Bad('no such map')
+        if not op.get('force') and base is not None and base != cur['rev']:
+            return 409, {'error': 'someone else changed this map since you opened it', 'conflict': True, 'current': map_summary(slug, cur)}
+        os.remove(map_path(slug))
+        _map_cache.pop(slug, None)
+        return 200, {'deleted': slug}
+    raise Bad('unknown op')
+
 class Handler(BaseHTTPRequestHandler):
     server_version = 'ODToolkit/1'
     timeout = 15   # drop connections that stall
@@ -509,6 +679,20 @@ class Handler(BaseHTTPRequestHandler):
             if m.group(2):
                 return self.reply(200, e['md'], 'text/markdown; charset=utf-8')
             return self.reply(200, {'slug': m.group(1), 'rev': e['rev'], 'updated': e['updated'], 'data': e['data']})
+        if url.path == '/maps':
+            with lock:
+                lst = [map_summary(k, e) for k in map_slugs() if (e := read_map(k))]
+            return self.reply(200, {'maps': sorted(lst, key=lambda x: x['name'].lower())})
+        m = re.fullmatch(r'/maps/([a-z0-9_-]{1,60})(\.json)?', url.path)
+        if m:
+            with lock:
+                e = read_map(m.group(1))
+                e = json.loads(json.dumps(e)) if e else None
+            if not e:
+                return self.reply(404, {'error': 'no such map'})
+            if m.group(2):
+                return self.reply(200, e['map'])
+            return self.reply(200, {'slug': m.group(1), 'rev': e['rev'], 'updated': e['updated'], 'map': e['map']})
         if url.path == '/health':
             return self.reply(200, {'ok': True, 'rev': w['rev'], 'locked': bool(KEY), 'public_add': PUBLIC_ADD})
         if url.path == '/auth':   # lets the page check a key before showing edit controls
@@ -518,7 +702,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        if path not in ('/world/ops', '/souls/ops', '/souls/presence'):
+        if path not in ('/world/ops', '/souls/ops', '/souls/presence', '/maps/ops'):
             return self.reply(404, {'error': 'not found'})
         try:
             n = int(self.headers.get('Content-Length') or 0)
@@ -532,6 +716,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise Bad('body must be an object')
             if path == '/souls/ops':
                 return self.souls_op(op)
+            if path == '/maps/ops':
+                return self.maps_op(op)
             if path == '/souls/presence':
                 return self.presence_op(op)
             keyed = bool(KEY) and hmac.compare_digest(self.headers.get('X-World-Key', '').encode(), KEY.encode())
@@ -573,6 +759,16 @@ class Handler(BaseHTTPRequestHandler):
             set_presence(session, slug)
         return self.reply(204)
 
+    def maps_op(self, op):
+        if not allow(self.visitor(), 'wall' if op.get('op') == 'write' else 'map'):
+            return self.reply(429, {'error': 'Too many changes at once. Try again in a minute.'})
+        try:
+            with lock:
+                code, body = apply_map(op)
+        except Bad as e:
+            return self.reply(400, {'error': str(e)})
+        return self.reply(code, body)
+
     def souls_op(self, op):
         if not allow(self.visitor(), 'soul'):
             return self.reply(429, {'error': 'Too many saves at once. Try again in a minute.'})
@@ -596,6 +792,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     os.makedirs(SOULS_DIR, exist_ok=True)
+    os.makedirs(MAPS_DIR, exist_ok=True)
     if not os.path.exists(WORLD_MD):
         write_file(WORLD_MD, to_markdown(WORLD))
     print(f'Obscure Detritus API on http://{HOST}:{PORT}  key={"set" if KEY else "OFF (open editing)"}  data={ROOT}', flush=True)

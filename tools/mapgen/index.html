@@ -26,6 +26,41 @@
 .chipglyph { width: 18px; height: 18px; display: block; }
 #work { background: transparent; position: relative; overflow: hidden; min-width: 0; }
 #work canvas { display: block; }
+/* writing on walls */
+#wEdit { position: absolute; z-index: 5; display: none; background: #0a0a0a; border: 1px solid var(--edge); border-radius: 2px;
+  padding: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.6); width: 260px; }
+#wEdit.open { display: block; }
+#wEdit .hd { display: flex; justify-content: space-between; gap: 8px; color: var(--text-dim); font-size: 11px; margin-bottom: 4px; white-space: nowrap; }
+#wEdit input { width: 100%; }
+#wEdit .ft { display: flex; justify-content: space-between; margin-top: 5px; color: var(--text-dim); font-size: 11px; }
+/* save status: green when saved for everyone, yellow while it's a draft */
+#status .saved, #status .saved b { color: var(--ok); } #status .saved .led { background: var(--ok); }
+#status .draft { color: var(--draft); } #status .draft .led { background: var(--draft); }
+#sWall { color: var(--draft); }
+#toolbar { grid-template-columns: auto 0 minmax(0, 1fr); }   /* nothing in the middle: buttons get all the room */
+#app { grid-template-columns: minmax(0, 1fr); } #status { overflow: hidden; }   /* the page never grows wider than the window */
+#status .cell { white-space: nowrap; }
+#sMsg, #sWall { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#sWall { max-width: 30%; }
+@media (max-width: 1000px) { #toolbar .r { gap: 3px; } #toolbar .ui-btn { padding: 0 7px; } #sCounts { display: none; } }   /* seven buttons fit */
+@media (max-width: 760px) { #toolbar .ui-btn { padding: 0 5px; font-size: 11px; } #toolbar .title { display: none; } }
+/* dialogs: gallery, confirmations */
+dialog.dlg { background: #0a0a0a; color: var(--text); border: 1px solid var(--edge); border-radius: 2px; padding: 14px 16px 12px;
+  width: min(440px, calc(100vw - 32px)); box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+dialog.dlg::backdrop { background: rgba(0,0,0,.6); }
+dialog.dlg h2 { margin: 0 0 8px; font-size: inherit; color: var(--value); font-weight: 600; }
+dialog.dlg p { margin: 0 0 12px; color: var(--text-dim); line-height: 1.35; }
+dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; margin-top: 12px; }
+#mapList { max-height: min(50vh, 360px); overflow-y: auto; display: flex; flex-direction: column; border: 1px solid var(--edge); }
+#mapList .map { display: grid; grid-template-columns: minmax(0, 1fr) 22px; align-items: center; border-bottom: 1px solid #161616; }
+#mapList .map:last-child { border-bottom: 0; }
+#mapList .pick { all: unset; display: flex; gap: 8px; min-width: 0; padding: 6px 8px; cursor: pointer; }
+#mapList .pick:hover, #mapList .pick:focus-visible { background: var(--well-hover); }
+#mapList .name { color: var(--value); white-space: nowrap; }
+#mapList .meta { color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mapList .x { width: 22px; height: 22px; padding: 0; background: transparent; border: 0; color: var(--text-dim); display: inline-flex; align-items: center; justify-content: center; }
+#mapList .x:hover { background: var(--button-hover); color: var(--text); }
+#mapList .empty { padding: 10px 8px; color: var(--text-dim); }
 #text { margin: 0; padding: 6px 8px; background: var(--well); border: 1px solid var(--well-border); border-radius: 2px;
   font: 11px/1 var(--mono); color: var(--ink); white-space: pre; overflow-x: auto; user-select: text; }
 </style>
@@ -45,8 +80,24 @@
   <symbol id="i-rect" viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="9"/></symbol>
   <symbol id="i-room" viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="9"/><rect x="5" y="6" width="6" height="4"/></symbol>
   <symbol id="i-cog" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2 M8 12.5v2 M1.5 8h2 M12.5 8h2 M3.4 3.4l1.4 1.4 M11.2 11.2l1.4 1.4 M3.4 12.6l1.4-1.4 M11.2 4.8l1.4-1.4"/><circle cx="8" cy="8" r="4.6"/></symbol>
+  <symbol id="i-write" viewBox="0 0 16 16"><path d="M3 3.5h10 M8 3.5v9.5 M6 13h4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 12 12"><path d="M3.5 3.5l5 5 M8.5 3.5l-5 5"/></symbol>
   <symbol id="i-fill" viewBox="0 0 16 16"><path d="M3 8.5L8 3.5l5 5-5 5z M12.5 11.5c0 1 .7 1.6 1 2"/></symbol>
 </svg>
+
+<dialog class="dlg" id="dOpen">
+  <h2>Gallery</h2>
+  <p>Maps everyone has saved. Click one to open it.</p>
+  <div id="mapList"></div>
+  <div class="btns"><span></span><button class="ui-btn" id="bCloseOpen">Close</button></div>
+</dialog>
+<dialog class="dlg" id="dAsk">
+  <form method="dialog">
+    <h2 id="askTitle"></h2>
+    <p id="askText"></p>
+    <div class="btns"><button class="ui-btn" value="cancel">Cancel</button><button class="ui-btn" value="ok" id="askOk"></button></div>
+  </form>
+</dialog>
 
 <div id="app">
   <div id="toolbar">
@@ -60,6 +111,8 @@
       <button class="ui-btn" id="bNew" title="New map">New</button>
       <button class="ui-btn" id="bOpen" title="Import a map .json or .txt">Import</button>
       <input type="file" id="file" accept=".json,.txt" hidden>
+      <button class="ui-btn" id="bGallery" title="Browse and open everyone's saved maps">Gallery</button>
+      <button class="ui-btn" id="bSave" title="Save this map for everyone (⌘S)">Save</button>
       <button class="ui-btn" id="bUndo" title="Undo (⌘Z)">Undo</button>
       <button class="ui-btn" id="bRedo" title="Redo (⇧⌘Z)">Redo</button>
       <button class="ui-btn" id="bExport">Export</button>
@@ -78,13 +131,25 @@
         <button data-t="rect" title="Rectangle (R) · fills with the tile"><svg class="i"><use href="#i-rect"/></svg></button>
         <button data-t="room" title="Room (M) · wall outline with floor inside"><svg class="i"><use href="#i-room"/></svg></button>
         <button data-t="fill" title="Fill (F)"><svg class="i"><use href="#i-fill"/></svg></button>
+        <button data-t="write" title="Write (W) · click a wall to write on it, 60 characters"><svg class="i"><use href="#i-write"/></svg></button>
       </div>
       <hr>
       <div class="grp" id="brush"></div>
       <button id="bPanel" title="Settings: show or hide the side panel"><svg class="i"><use href="#i-cog"/></svg></button>
     </div>
-    <div id="work"><canvas id="cv"></canvas></div>
+    <div id="work"><canvas id="cv"></canvas>
+      <div id="wEdit"><div class="hd"><span id="wWhere"></span><span>Enter writes · Esc cancels</span></div>
+        <input class="ui-field" id="wText" maxlength="60" placeholder="write on the wall (empty wipes it)" autocomplete="off">
+        <div class="ft"><span id="wCount"></span><span id="wShare"></span></div></div>
+    </div>
     <div id="side">
+      <div class="section">
+        <div class="sec-head">Map</div>
+        <div class="sec-body">
+          <div class="row"><label title="The map's name in the Gallery">Name</label><input class="ui-field" id="fName" placeholder="The Red Abbey" maxlength="80"></div>
+          <div class="row"><label title="Walls with writing on them">Writing</label><span id="sWritten" style="color:var(--text-dim)"></span></div>
+        </div>
+      </div>
       <div class="section">
         <div class="sec-head">Grid</div>
         <div class="sec-body">
@@ -107,7 +172,9 @@
   <div id="status">
     <div class="cell"><i class="led" id="led"></i><span id="sPos">–</span></div>
     <div class="cell" id="sCounts"></div>
-    <div class="cell grow"></div>
+    <div class="cell grow" id="sMsg"></div>
+    <div class="cell" id="sWall"></div>
+    <div class="cell"><i class="led" id="sLed"></i><span id="sSave"></span></div>
     <div class="cell" id="sSize"></div>
     <div class="cell zoom">
       <button id="zOut" title="Zoom out"><svg class="i s"><use href="#i-minus"/></svg></button>
@@ -132,15 +199,24 @@ const LOOK = { paper: '#000000', ink: '#aaaaaa', void: '#3a3a3a',
 const KEY = 'od.mapeditor.v3';
 const SIZE = 32;   // default grid: 32 x 32
 
+// name, ins (writing on walls, {"x,y": text}), shared ({slug, rev} of the Gallery map this came from), dirty
 let S = {
   w: SIZE, h: SIZE, cells: new Array(SIZE * SIZE).fill(0),
   brush: 1, tool: 'pencil', grid: true, double: true, zoom: 1, panel: true,
+  name: '', ins: {}, shared: null, dirty: false,
 };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY)) || JSON.parse(localStorage.getItem('od.mapeditor.v2'));
   if (saved && saved.cells) S = { ...S, w: saved.w, h: saved.h, cells: saved.cells, brush: saved.brush ?? 1,
-    tool: saved.tool ?? 'pencil', grid: saved.grid ?? true, double: saved.double ?? true, zoom: saved.zoom ?? 1, panel: saved.panel ?? true };
+    tool: saved.tool ?? 'pencil', grid: saved.grid ?? true, double: saved.double ?? true, zoom: saved.zoom ?? 1, panel: saved.panel ?? true,
+    name: saved.name ?? '', ins: saved.ins ?? {}, shared: saved.shared ?? null, dirty: !!saved.dirty };
 } catch {}
+// The shared map library lives on the toolkit API (server/od_api.py). ?api=URL overrides the address.
+const API = (new URLSearchParams(location.search).get('api')
+  || (['localhost', '127.0.0.1', ''].includes(location.hostname) ? 'http://127.0.0.1:8787' : 'https://api.obscuredetritus.online')).replace(/\/$/, '');
+const slugOf = n => String(n || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+const IDX = Object.fromEntries(Object.entries(CANON).map(([t, ch]) => [ch, TYPES.indexOf(t)]));
+const MAXW = 60;
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
 const at = (x, y) => (x < 0 || y < 0 || x >= S.w || y >= S.h) ? 0 : S.cells[y * S.w + x];
@@ -283,6 +359,14 @@ function draw() {
     drawTile(ctx, t, t === 'wall' ? wallMask(x, y) : 15, gx(x), gy(y), gx(x + 1) - gx(x), gy(y + 1) - gy(y));
   }
 
+  // written walls: a small yellow mark in the corner
+  const ms = Math.max(2, Math.round(cell * .2));
+  ctx.fillStyle = css('--draft');
+  for (const k of Object.keys(S.ins)) {
+    const [x, y] = k.split(',').map(Number);
+    if (at(x, y) === 1 && exposed(x, y)) ctx.fillRect(gx(x + 1) - ms - 1, gy(y) + 1, ms, ms);
+  }
+
   if (S.grid && cell >= 5) {
     ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 1; ctx.beginPath();
     for (let x = x0; x <= x1; x++) { const px = gx(x) + .5; ctx.moveTo(px, 0); ctx.lineTo(px, CH); }
@@ -336,6 +420,7 @@ cv.addEventListener('pointerdown', e => {
     drag = { pan: true, sx: e.clientX, sy: e.clientY, px: panX, py: panY }; cv.style.cursor = 'grabbing'; return;
   }
   const c = cellAt(e); if (!c) return;
+  if (S.tool === 'write') { if (e.button === 0) openWrite(c[0], c[1]); return; }
   cv.setPointerCapture(e.pointerId);
   const v = e.button === 2 ? 0 : S.brush;
   checkpoint();
@@ -347,6 +432,8 @@ cv.addEventListener('pointermove', e => {
   if (drag && drag.pan) { panX = drag.px + e.clientX - drag.sx; panY = drag.py + e.clientY - drag.sy; place(); return; }
   const c = cellAt(e);
   hover = c; sPos.textContent = c ? `${c[0]}, ${c[1]}` : '–';
+  const said = c && at(c[0], c[1]) === 1 && exposed(c[0], c[1]) ? S.ins[`${c[0]},${c[1]}`] : '';
+  sWall.textContent = said ? `“${said}”` : ''; cv.title = said || '';
   if (drag && c) {
     drag.cur = c;
     if (S.tool === 'pencil') { line(drag.last, c, drag.v); drag.last = c; changed(); return; }
@@ -381,20 +468,28 @@ function asText(double = S.double) {
     }
     rows.push(r);
   }
-  return rows.join('\n');
+  const said = shownWriting().map(([x, y, t]) => `(${x},${y}) ${t}`);   // what's written on the walls, under the map
+  return rows.join('\n') + (said.length ? '\n\nWritten on the walls:\n' + said.join('\n') : '');
 }
-function asJSON() {
+function tileRows() {
   const rows = [];
   for (let y = 0; y < S.h; y++) { let r = ''; for (let x = 0; x < S.w; x++) r += CANON[TYPES[at(x, y)]]; rows.push(r); }
-  return JSON.stringify({ width: S.w, height: S.h, legend: CANON, tiles: rows }, null, 1);
+  return rows;
 }
+function asJSON() {
+  return JSON.stringify({ name: S.name.trim(), width: S.w, height: S.h, legend: CANON, tiles: tileRows(), inscriptions: S.ins }, null, 1);
+}
+// [x, y, text] for writing on walls that are currently drawn (writing on other spots is kept but hidden)
+const shownWriting = () => Object.entries(S.ins).map(([k, t]) => [...k.split(',').map(Number), t])
+  .filter(([x, y]) => at(x, y) === 1 && exposed(x, y)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
 function download(name, text) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 function importText(txt) {
-  let rows, lookup = {}, json = false;
-  try { rows = JSON.parse(txt).tiles; json = true; } catch { rows = txt.replace(/\r/g, '').split('\n').filter(r => r.length); }
+  let rows, lookup = {}, json = false, meta = {};
+  try { meta = JSON.parse(txt); rows = meta.tiles; json = true; }
+  catch { rows = txt.replace(/\r/g, '').split('\n\nWritten on the walls:')[0].split('\n').filter(r => r.length); }
   if (!json) {                                  // text: read it in the current glyphs first, canonical chars as fallback
     for (const ch of Object.values(BOX)) lookup[ch] = 1;
     for (const t of TYPES) if (t !== 'wall') lookup[G[t]] = TYPES.indexOf(t);   // ╬ reads as a door
@@ -409,7 +504,11 @@ function importText(txt) {
   S.h = Math.min(64, grid.length); S.w = Math.min(64, Math.max(...grid.map(r => r.length)));
   S.cells = new Array(S.w * S.h).fill(0);
   grid.slice(0, S.h).forEach((r, y) => r.slice(0, S.w).forEach((c, x) => set(x, y, lookup[c] ?? 0)));
-  syncControls(); layout(); changed();
+  S.name = typeof meta.name === 'string' ? meta.name : ''; S.ins = {};
+  if (meta.inscriptions && typeof meta.inscriptions === 'object')
+    for (const [k, t] of Object.entries(meta.inscriptions)) if (/^\d{1,2},\d{1,2}$/.test(k) && typeof t === 'string' && cleanWrite(t)) S.ins[k] = cleanWrite(t);
+  S.shared = null;   // an imported file is a new, unsaved map
+  syncControls(); syncName(); layout(); changed();
 }
 
 // ---------------------------------------------------------------- side panel
@@ -475,10 +574,170 @@ for (const [r, n, k] of [[rW, nW, 'w'], [rH, nH, 'h']]) {
 }
 document.querySelector('#secText .sec-head').onclick = () => secText.classList.toggle('open');
 
+// ---------------------------------------------------------------- shared library: name, save, gallery
+let flashTimer = 0;
+function flash(t) { sMsg.textContent = t; clearTimeout(flashTimer); flashTimer = setTimeout(() => sMsg.textContent = '', 6000); }
+function saveState() {
+  const saved = !!S.shared && S.shared.slug === slugOf(S.name) && !S.dirty;   // matches what's in the Gallery
+  sSave.textContent = saved ? 'saved for everyone' : 'draft';
+  sSave.title = saved ? 'This map matches the saved version in the Gallery' : 'Being worked on: not saved for everyone yet';
+  sSave.parentElement.classList.toggle('saved', saved);
+  sSave.parentElement.classList.toggle('draft', !saved);
+}
+function syncName() { if (document.activeElement !== fName) fName.value = S.name; }
+fName.oninput = () => { S.name = fName.value; changed(); };
+
+// yes/no dialog; the text goes in as plain text, never as HTML
+function ask(title, text, okLabel) {
+  askTitle.textContent = title; askText.textContent = text; askOk.textContent = okLabel;
+  return new Promise(resolve => {
+    dAsk.returnValue = 'cancel';
+    dAsk.addEventListener('close', () => resolve(dAsk.returnValue === 'ok'), { once: true });
+    dAsk.showModal(); dAsk.querySelector('button[value="cancel"]').focus();
+  });
+}
+async function post(op) {
+  const r = await fetch(API + '/maps/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(op) });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+}
+
+async function saveMap(force = false) {
+  const slug = slugOf(S.name);
+  if (!slug) { flash('Give the map a name before saving.'); if (!S.panel) { S.panel = true; syncPanel(); } fName.focus(); return; }
+  const base = S.shared && S.shared.slug === slug ? S.shared.rev : null;   // renamed or new = not the map we opened
+  let res;
+  try { res = await post({ op: 'save', data: { name: S.name.trim(), width: S.w, height: S.h, tiles: tileRows(), inscriptions: S.ins }, base_rev: base, force }); }
+  catch { flash("Can't reach the server. Your map is kept in this browser; try saving again later."); return; }
+  if (res.status === 200) {
+    S.shared = { slug: res.body.slug, rev: res.body.rev }; S.ins = res.body.inscriptions || {};   // the walls' writing lives on the server
+    S.dirty = false; saveState(); draw(); changed(); S.dirty = false; saveState(); persist();
+    flash(`Saved ${S.name.trim()} for everyone.`); return;
+  }
+  if (res.status === 409 && res.body.conflict) {
+    const msg = base === null
+      ? `A map called ${res.body.current?.name || S.name.trim()} is already saved. Saving will replace its drawing for everyone (what's written on its walls stays).`
+      : `Someone else saved ${S.name.trim()} after you opened it. Saving will replace their drawing for everyone (what's written on its walls stays).`;
+    if (await ask('Replace the saved map?', msg, 'Replace')) return saveMap(true);
+    return;
+  }
+  flash(res.body.error || 'Saving failed.');
+}
+bSave.onclick = () => saveMap();
+
+function loadMap(e) {   // e = {slug, rev, map}
+  const m = e.map;
+  undo.length = redo.length = 0; syncUndo();
+  S.w = m.width; S.h = m.height; S.cells = new Array(S.w * S.h).fill(0);
+  m.tiles.forEach((r, y) => [...r].forEach((c, x) => set(x, y, IDX[c] ?? 0)));
+  S.name = m.name || e.slug; S.ins = m.inscriptions || {}; S.shared = { slug: e.slug, rev: e.rev };
+  loading = true; panX = panY = 0; syncControls(); syncName(); layout(); changed(); loading = false; S.dirty = false; saveState(); persist();
+}
+async function showLibrary() {
+  mapList.replaceChildren(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Loading…' }));
+  if (!dOpen.open) dOpen.showModal();
+  let maps;
+  try { maps = (await (await fetch(API + '/maps', { cache: 'no-store' })).json()).maps; }
+  catch { mapList.firstChild.textContent = "Can't reach the server. You can still import a map file."; return; }
+  mapList.replaceChildren();
+  if (!maps.length) mapList.append(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'No maps saved yet.' }));
+  for (const it of maps) {
+    const row = document.createElement('div'); row.className = 'map';
+    const pick = document.createElement('button'); pick.className = 'pick'; pick.title = `Open ${it.name}`;
+    pick.append(Object.assign(document.createElement('span'), { className: 'name', textContent: it.name }),
+                Object.assign(document.createElement('span'), { className: 'meta',
+                  textContent: `${it.width} × ${it.height}${it.written ? ` · ${it.written} written wall${it.written === 1 ? '' : 's'}` : ''}` }));
+    pick.onclick = () => openMap(it.slug);
+    const x = document.createElement('button'); x.className = 'x'; x.title = `Delete ${it.name}`;
+    x.innerHTML = '<svg class="i s"><use href="#i-x"/></svg>';
+    x.onclick = () => deleteMap(it);
+    row.append(pick, x); mapList.append(row);
+  }
+}
+async function openMap(slug) {
+  if (S.dirty && !(await ask('Open another map?', 'Your unsaved changes to this map will be lost.', 'Discard'))) { dOpen.showModal(); return; }
+  try {
+    const r = await fetch(`${API}/maps/${encodeURIComponent(slug)}`, { cache: 'no-store' });
+    if (!r.ok) { flash('That map was deleted.'); return showLibrary(); }
+    const e = await r.json(); dOpen.close(); loadMap(e); flash(`Opened ${S.name}.`);
+  } catch { flash("Can't reach the server."); }
+}
+async function deleteMap(it) {
+  dOpen.close();
+  if (await ask(`Delete ${it.name} for everyone?`, "The map and everything written on its walls are removed. Server backups every 12 hours keep a copy for 14 days.", 'Delete')) {
+    try {
+      const res = await post({ op: 'delete', slug: it.slug, base_rev: it.rev });
+      if (res.status === 409 && res.body.conflict && !(await ask(`${it.name} was just changed`, 'Someone saved a newer drawing a moment ago. Delete it anyway?', 'Delete'))) return showLibrary();
+      if (res.status === 409) await post({ op: 'delete', slug: it.slug, force: true });
+      else if (res.status !== 200) { flash(res.body.error === 'no such map' ? `${it.name} was already deleted.` : (res.body.error || 'Deleting failed.')); return showLibrary(); }
+      if (S.shared && S.shared.slug === it.slug) { S.shared = null; saveState(); persist(); }
+      flash(`Deleted ${it.name}.`);
+    } catch { flash("Can't reach the server."); }
+  }
+  showLibrary();
+}
+bGallery.onclick = () => showLibrary();
+bCloseOpen.onclick = () => dOpen.close();
+
+// Keep the walls' writing current while a saved map is open (agents may write on it during a run).
+async function refreshShared() {
+  if (!S.shared || document.hidden || wEdit.classList.contains('open')) return;
+  try {
+    const r = await fetch(`${API}/maps/${encodeURIComponent(S.shared.slug)}`, { cache: 'no-store' });
+    if (r.status === 404) { S.shared = null; saveState(); persist(); flash('This map was deleted from the Gallery; it is now a draft.'); return; }
+    const e = await r.json();
+    if (e.rev !== S.shared.rev && !S.dirty) { loadMap(e); return; }   // someone saved a new drawing and you have no edits
+    if (JSON.stringify(e.map.inscriptions) !== JSON.stringify(S.ins)) { S.ins = e.map.inscriptions; draw(); persist(); refreshCounts(); }
+  } catch {}
+}
+setInterval(refreshShared, 10000);
+function refreshCounts() { const nw = shownWriting().length; sWritten.textContent = nw ? `${nw} wall${nw === 1 ? '' : 's'}` : 'none yet · use the Write tool (W)'; document.getElementById('text').textContent = asText(); }
+
+// ---------------------------------------------------------------- writing on walls
+const cleanWrite = t => String(t).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAXW);
+let writing = null;   // [x, y] of the wall being written on
+function openWrite(x, y) {
+  if (at(x, y) !== 1 || !exposed(x, y)) { flash('Only walls can be written on.'); return; }
+  writing = [x, y];
+  wWhere.textContent = `wall ${x}, ${y}`;
+  wShare.textContent = S.shared ? 'saved for everyone at once' : 'kept with the map until you save it';
+  wText.value = S.ins[`${x},${y}`] || ''; countWrite();
+  const left = Math.max(4, Math.min(ox + (x + 1) * cell + 6, CW - 266)), top = Math.max(4, Math.min(oy + y * cell, CH - 90));
+  wEdit.style.left = left + 'px'; wEdit.style.top = top + 'px';
+  wEdit.classList.add('open'); wText.focus(); wText.select();
+}
+function closeWrite() { wEdit.classList.remove('open'); writing = null; }
+function countWrite() { wCount.textContent = `${wText.value.length} / ${MAXW}`; }
+wText.oninput = countWrite;
+wText.onkeydown = e => {
+  if (e.key === 'Escape') { e.preventDefault(); closeWrite(); }
+  if (e.key === 'Enter') { e.preventDefault(); commitWrite(); }
+};
+wText.onblur = () => setTimeout(() => { if (document.activeElement !== wText) closeWrite(); }, 0);
+async function commitWrite() {
+  if (!writing) return;
+  const [x, y] = writing, text = cleanWrite(wText.value), k = `${x},${y}`;
+  closeWrite();
+  if (!S.shared) {   // a draft keeps its writing until the map is saved
+    if (text) S.ins[k] = text; else delete S.ins[k];
+    changed(); flash(text ? 'Written. Save the map to share it.' : 'Wall wiped.'); return;
+  }
+  try {
+    const res = await post({ op: 'write', slug: S.shared.slug, x, y, text });
+    if (res.status === 200) { S.ins = res.body.inscriptions; draw(); persist(); refreshCounts(); flash(text ? `Written on wall ${x}, ${y} for everyone.` : `Wall ${x}, ${y} wiped for everyone.`); }
+    else if (res.body.error === 'only walls can be written on') flash('That spot is not a wall in the saved map yet. Save the map first.');
+    else flash(res.body.error || 'Writing failed.');
+  } catch { flash("Can't reach the server. Try again in a moment."); }
+}
+
 // ---------------------------------------------------------------- toolbar, status, keys
 bUndo.onclick = () => restore(undo, redo);
 bRedo.onclick = () => restore(redo, undo);
-bNew.onclick = () => { checkpoint(); S.w = S.h = SIZE; S.cells = new Array(SIZE * SIZE).fill(0); syncControls(); layout(); changed(); };   // a new map starts at the default size
+bNew.onclick = async () => {   // a new map starts at the default size, unnamed and unsaved
+  if (S.dirty && !(await ask('Start a new map?', 'Your unsaved changes to this map will be lost.', 'Discard'))) return;
+  checkpoint(); S.w = S.h = SIZE; S.cells = new Array(SIZE * SIZE).fill(0);
+  S.name = ''; S.ins = {}; S.shared = null;
+  loading = true; syncControls(); syncName(); layout(); changed(); loading = false; S.dirty = false; saveState(); persist();
+};
 bOpen.onclick = () => file.click();
 file.onchange = async () => { if (file.files[0]) importText(await file.files[0].text()); file.value = ''; };
 bExport.onclick = e => { e.stopPropagation(); mExport.classList.toggle('open'); };
@@ -501,20 +760,26 @@ document.addEventListener('keydown', e => {
   if ((e.key === '=' || e.key === '+') && !e.metaKey) { zoomTo(S.zoom * 1.25); return; }
   if (e.key === '-' && !e.metaKey) { zoomTo(S.zoom / 1.25); return; }
   const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveMap(); return; }
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? restore(redo, undo) : restore(undo, redo); return; }
   if (mod) return;
   if ('123456'.includes(e.key)) { S.brush = +e.key - 1; buildBrush(); persist(); }
-  const tk = { b: 'pencil', r: 'rect', m: 'room', f: 'fill' }[e.key.toLowerCase()];
+  const tk = { b: 'pencil', r: 'rect', m: 'room', f: 'fill', w: 'write' }[e.key.toLowerCase()];
   if (tk) { S.tool = tk; buildTools(); persist(); }
   if (e.key.toLowerCase() === 'g') { S.grid = !S.grid; syncGrid(); changed(); }
 });
 
+let loading = false;   // true while a map is being opened, so it doesn't count as an edit
 function changed() {
+  if (!loading) S.dirty = true;
+  saveState();
   draw();
   document.getElementById('text').textContent = asText();
   const n = [0, 0, 0, 0, 0, 0]; S.cells.forEach(v => n[v]++);
   sCounts.innerHTML = `<b>${n[1]}</b>&nbsp;wall <b>${n[2]}</b>&nbsp;floor <b>${n[3]}</b>&nbsp;door <b>${n[4]}</b>&nbsp;corridor <b>${n[5]}</b>&nbsp;stairs`;
   sSize.textContent = `${S.w} × ${S.h}`;
+  const nw = shownWriting().length;
+  sWritten.textContent = nw ? `${nw} wall${nw === 1 ? '' : 's'}` : 'none yet · use the Write tool (W)';
   persist();
 }
 
@@ -527,7 +792,8 @@ document.fonts.ready.then(() => {
   requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('main').classList.add('anim')));
   sZoom.textContent = Math.round(S.zoom * 100) + '%';
   new ResizeObserver(layout).observe(work);
-  layout(); changed();
+  syncName(); loading = true; layout(); changed(); loading = false; saveState();
+  if (S.shared) refreshShared();
 });
 </script>
 </body>
