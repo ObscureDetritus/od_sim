@@ -561,7 +561,7 @@ async function openShared(slug) {
 }
 async function deleteShared(it) {
   dOpen.close();
-  if (await ask(`Delete ${it.id} for everyone?`, 'It is removed from the shared library. Hourly server backups keep a copy for 14 days.', 'Delete')) {
+  if (await ask(`Delete ${it.id} for everyone?`, 'It is removed from the shared library. Server backups every 12 hours keep a copy for 14 days.', 'Delete')) {
     try {
       const res = await post({ op: 'delete', slug: it.slug, base_rev: it.rev });
       if (res.status === 409 && res.body.conflict && !(await ask(`${it.id} was just changed`, 'Someone saved a newer version a moment ago. Delete it anyway?', 'Delete'))) return showLibrary();

@@ -1,0 +1,4 @@
+# /etc/cron.d/od-backup — back up the world and souls every 12 hours (00:00 and 12:00 server time)
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+0 0,12 * * * root /usr/local/sbin/od-backup

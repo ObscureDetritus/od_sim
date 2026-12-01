@@ -11,7 +11,7 @@
 #
 # Editing is open to everyone (rate-limited). To require a passphrase instead, put OD_KEY=... in
 # /etc/obscuredetritus.env (readable by root only) and restart, or run this with OD_KEY='...' set.
-# Hourly backups of the world go to /var/backups/obscuredetritus (kept 14 days).
+# Backups of the world and souls go to /var/backups/obscuredetritus every 12 hours (kept 14 days).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 export DEBIAN_FRONTEND=noninteractive
@@ -74,7 +74,9 @@ OD_ORIGINS=https://toolkit.obscuredetritus.online
 ENV
 )
 install -m 644 "$here/obscuredetritus.service" /etc/systemd/system/obscuredetritus.service
-install -m 755 "$here/od-backup" /etc/cron.hourly/od-backup
+install -m 755 "$here/od-backup" /usr/local/sbin/od-backup
+install -m 644 "$here/od-backup.cron" /etc/cron.d/od-backup
+rm -f /etc/cron.hourly/od-backup   # older installs ran it every hour
 systemctl daemon-reload
 systemctl enable obscuredetritus >/dev/null 2>&1
 systemctl restart obscuredetritus

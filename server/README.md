@@ -18,7 +18,7 @@ On the server everything lives in one folder:
 
 - Read by agents: `https://api.obscuredetritus.online/world.md` and `https://api.obscuredetritus.online/souls/<name>.md`
 - Used by the pages: see the top of `od_api.py`
-- Hourly backups: `/var/backups/obscuredetritus/od-DATE.tar.gz`, kept 14 days
+- Backups every 12 hours (00:00 and 12:00): `/var/backups/obscuredetritus/od-DATE.tar.gz`, kept 14 days
 - Settings: `/etc/obscuredetritus.env` (root only) · service: `obscuredetritus`
 
 A soul file can be edited by hand on the server as long as it keeps the template's `*   **Label:**` layout.
