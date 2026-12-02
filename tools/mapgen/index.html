@@ -159,7 +159,7 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
         <div class="sec-body">
           <div class="row slider"><label title="Columns">Width</label><input type="range" id="rW" min="4" max="64"><input class="ui-field num" id="nW"></div>
           <div class="row slider"><label title="Rows">Height</label><input type="range" id="rH" min="4" max="64"><input class="ui-field num" id="nH"></div>
-          <div class="row"><label title="Show a dot at every grid intersection (G)">Grid</label><div><button class="switch" id="swGrid"></button></div></div>
+          <div class="row"><label title="Show cell lines (G)">Lines</label><div><button class="switch" id="swGrid"></button></div></div>
         </div>
       </div>
 
@@ -194,10 +194,11 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 const TYPES = ['empty', 'wall', 'floor', 'door', 'corridor', 'stairs'];
 const LABEL = { empty: 'Empty', wall: 'Wall', floor: 'Floor', door: 'Door', corridor: 'Corridor', stairs: 'Stairs' };
 const CANON = { empty: ' ', wall: '#', floor: '.', door: '+', corridor: ':', stairs: '%' };   // glyph-independent save format
-// The look: white line drawing on black (Ron Herron / Archizoom). Objects stay yellow, graffiti white.
+// The PC Rogue look (1985) in grey only: double-line walls, ╬ doors, · floor, ▒ corridors, stairs as a black ≡ on a grey cell.
 const G = { empty: ' ', wall: '╬', floor: '·', door: '╬', corridor: '▒', stairs: '≡' };
-const LOOK = { paper: '#000000', ink: '#aaaaaa', void: '#3a3a3a',
-  fg: { empty: '#000000', wall: '#ffffff', floor: '#ffffff', door: '#ffffff', corridor: '#ffffff', stairs: '#ffffff' } };
+const LOOK = { paper: '#000000', ink: '#aaaaaa',
+  fg: { empty: '#000000', wall: '#bbbbbb', floor: '#bbbbbb', door: '#bbbbbb', corridor: '#999999', stairs: '#000000' },
+  bg: { stairs: '#bbbbbb' } };
 const KEY = 'od.mapeditor.v3';
 const SIZE = 32;   // default grid: 32 x 32
 
@@ -266,50 +267,50 @@ function restore(from, to) {
 function syncUndo() { bUndo.disabled = !undo.length; bRedo.disabled = !redo.length; }
 
 // ---------------------------------------------------------------- tile drawing
-// Thin white line drawing on black, after Ron Herron and Archizoom: walls are one straight line, doors a small
-// open box in the line, floors an outlined square, corridors a dot, stairs three bars. Everything is drawn with
-// whole-pixel rectangles so it stays crisp at any zoom. The text export still uses the CP437 characters.
+// Tiles are drawn as exact shapes on the pixel grid (like a bitmap tileset), so every tile sits dead
+// centre in its cell whatever fonts are installed. The text export still uses the CP437 characters.
 const FONT = getComputedStyle(document.documentElement).getPropertyValue('--mono');
 function drawTile(c, t, mask, x, y, w, h) {
   if (t === 'empty') return;
-  const r = Math.round, s = Math.min(w, h), lw = Math.max(1, r(s / 18));
-  c.fillStyle = LOOK.fg[t];
-  const box = (bx, by, bw, bh) => {             // 1-line outlined rectangle
-    c.fillRect(bx, by, bw, lw); c.fillRect(bx, by + bh - lw, bw, lw);
-    c.fillRect(bx, by, lw, bh); c.fillRect(bx + bw - lw, by, lw, bh);
+  const col = LOOK.fg[t], r = (v) => Math.round(v);
+  if (t === 'stairs') {                                   // ≡ : three black bars on a green cell
+    c.fillStyle = LOOK.bg.stairs; c.fillRect(x, y, w, h);
+    const bw = r(w * .6), bh = Math.max(1, r(h * .1)), gap = Math.max(1, r(h * .12));
+    const bx = x + r((w - bw) / 2), by = y + r((h - (3 * bh + 2 * gap)) / 2);
+    c.fillStyle = col; for (let i = 0; i < 3; i++) c.fillRect(bx, by + i * (bh + gap), bw, bh);
+    return;
+  }
+  if (t === 'floor') {                                    // · : one centred square dot
+    const d = Math.max(1, r(Math.min(w, h) * .16));
+    c.fillStyle = col; c.fillRect(x + r((w - d) / 2), y + r((h - d) / 2), d, d);
+    return;
+  }
+  if (t === 'corridor') {                                 // ▒ : 50% checker dither
+    const n = Math.min(w, h) >= 24 ? 8 : 4;
+    c.fillStyle = col;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if ((i + j) % 2 === 0) {
+      const x0 = x + r(i * w / n), x1 = x + r((i + 1) * w / n), y0 = y + r(j * h / n), y1 = y + r((j + 1) * h / n);
+      c.fillRect(x0, y0, x1 - x0, y1 - y0);
+    }
+    return;
+  }
+  // wall / door: a double line drawn as a hollow "pipe" from the centre to each connected edge.
+  // Doors are a full cross (╬).
+  const m = t === 'door' ? 15 : mask, cx = x + w / 2, cy = y + h / 2, s = Math.min(w, h);
+  const lw = Math.max(1, r(s / 9)), gap = Math.max(2, r(s * .3));
+  const path = () => {
+    c.beginPath();
+    if (m === 0) { c.moveTo(cx - .01, cy); c.lineTo(cx + .01, cy); }   // lone pillar
+    if (m & 1) { c.moveTo(cx, cy); c.lineTo(cx, y - 1); }
+    if (m & 2) { c.moveTo(cx, cy); c.lineTo(x + w + 1, cy); }
+    if (m & 4) { c.moveTo(cx, cy); c.lineTo(cx, y + h + 1); }
+    if (m & 8) { c.moveTo(cx, cy); c.lineTo(x - 1, cy); }
   };
-  if (t === 'floor') {                                    // □ : an outlined square nearly filling the cell, like Herron's grid of cells
-    const i = Math.max(1, r(s * .09)), fw = Math.max(1, r(s / 10));
-    const b2 = (bx, by, bw, bh) => { c.fillRect(bx, by, bw, fw); c.fillRect(bx, by + bh - fw, bw, fw); c.fillRect(bx, by, fw, bh); c.fillRect(bx + bw - fw, by, fw, bh); };
-    b2(x + i, y + i, w - 2 * i, h - 2 * i);
-    return;
-  }
-  if (t === 'corridor') {                                 // · : one small centred dot
-    const d = Math.max(1, r(s * .12));
-    c.fillRect(x + r((w - d) / 2), y + r((h - d) / 2), d, d);
-    return;
-  }
-  if (t === 'stairs') {                                   // ≡ : three thin bars
-    const bw = r(w * .6), gap = Math.max(2, r(h * .16));
-    const bx = x + r((w - bw) / 2), by = y + r(h / 2) - gap - (lw >> 1);
-    for (let k = 0; k < 3; k++) c.fillRect(bx, by + k * gap, bw, lw);
-    return;
-  }
-  // wall / door: one straight line from the centre to each connected edge
-  const cx = x + r((w - lw) / 2), cy = y + r((h - lw) / 2);
-  const arms = (cut) => {                                 // cut = how far from the centre the line starts
-    if (mask & 1) c.fillRect(cx, y, lw, Math.max(0, cy - cut - y + lw));
-    if (mask & 4) c.fillRect(cx, cy + cut, lw, y + h - cy - cut);
-    if (mask & 8) c.fillRect(x, cy, Math.max(0, cx - cut - x + lw), lw);
-    if (mask & 2) c.fillRect(cx + cut, cy, x + w - cx - cut, lw);
-  };
-  if (t === 'door') {                                     // the line runs into a small open box
-    const b = Math.max(4, r(s * .42)) | 1, half = b >> 1;
-    arms(half); box(cx + (lw >> 1) - half, cy + (lw >> 1) - half, b, b);
-    return;
-  }
-  if (mask === 0) { const d = Math.max(2, r(s * .16)); c.fillRect(x + r((w - d) / 2), y + r((h - d) / 2), d, d); return; }   // lone pillar
-  arms(0);
+  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+  c.lineCap = 'square';
+  path(); c.strokeStyle = col; c.lineWidth = gap + lw; c.stroke();
+  path(); c.strokeStyle = LOOK.paper; c.lineWidth = Math.max(.5, gap - lw); c.stroke();
+  c.restore();
 }
 
 // ---------------------------------------------------------------- main canvas
@@ -348,19 +349,10 @@ function draw() {
 
   const gx = i => Math.round(ox + i * cell), gy = j => Math.round(oy + j * cell);   // snapped cell edges
 
-  // grid: a small white dot at every intersection inside the map (Archizoom's homogeneous diagram), under the tiles
-  if (S.grid && cell >= 5) {
-    const d = cell >= 30 ? 2 : 1;
-    ctx.fillStyle = 'rgba(255,255,255,.6)';
-    for (let y = Math.max(0, y0); y <= Math.min(S.h, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(S.w, x1); x++) {
-      const px = gx(x), py = gy(y);
-      ctx.fillRect(px - (d >> 1), py - (d >> 1), d, d);
-    }
-  }
   for (let y = 0; y < S.h; y++) for (let x = 0; x < S.w; x++) {
     const t = TYPES[at(x, y)];
     if (t === 'empty' || (t === 'wall' && !exposed(x, y))) continue;
-    drawTile(ctx, t, t === 'wall' || t === 'door' ? wallMask(x, y) : 15, gx(x), gy(y), gx(x + 1) - gx(x), gy(y + 1) - gy(y));
+    drawTile(ctx, t, t === 'wall' ? wallMask(x, y) : 15, gx(x), gy(y), gx(x + 1) - gx(x), gy(y + 1) - gy(y));
   }
 
   // objects: a yellow ✪ on top of the tile; graffiti: a white ﾒ on the wall. Both have a 1px outline in the paper colour.
@@ -389,8 +381,14 @@ function draw() {
     ctx.restore();
   }
 
-  ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1;   // the map's edge: one straight line
-  ctx.strokeRect(gx(0) - .5, gy(0) - .5, gx(S.w) - gx(0) + 1, gy(S.h) - gy(0) + 1);
+  if (S.grid && cell >= 5) {
+    ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 1; ctx.beginPath();
+    for (let x = x0; x <= x1; x++) { const px = gx(x) + .5; ctx.moveTo(px, 0); ctx.lineTo(px, CH); }
+    for (let y = y0; y <= y1; y++) { const py = gy(y) + .5; ctx.moveTo(0, py); ctx.lineTo(CW, py); }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+  ctx.strokeRect(ox - .5, oy - .5, S.w * cell + 1, S.h * cell + 1); ctx.setLineDash([]);
 
   ctx.strokeStyle = css('--accent'); ctx.lineWidth = 2;
   if (drag && (S.tool === 'rect' || S.tool === 'room')) {
@@ -549,7 +547,7 @@ function glyphCanvas(types, s) {
   c.style.width = types.length * (s + 3) - 3 + 'px'; c.style.height = s + 'px';
   const x = c.getContext('2d'); x.scale(dpr, dpr);
   types.forEach((t, i) => { x.fillStyle = LOOK.paper; x.fillRect(i * (s + 3), 0, s, s);
-    drawTile(x, t, t === 'wall' ? 6 : 10, i * (s + 3), 0, s, s);
+    drawTile(x, t, t === 'wall' ? 6 : 15, i * (s + 3), 0, s, s);
     x.strokeStyle = 'rgba(255,255,255,.12)'; x.strokeRect(i * (s + 3) + .5, .5, s - 1, s - 1); });
   return c;
 }
