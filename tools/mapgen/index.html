@@ -360,12 +360,18 @@ function draw() {
     drawTile(ctx, t, t === 'wall' ? wallMask(x, y) : 15, gx(x), gy(y), gx(x + 1) - gx(x), gy(y + 1) - gy(y));
   }
 
-  // written walls: a small yellow mark in the corner
-  const ms = Math.max(2, Math.round(cell * .2));
-  ctx.fillStyle = css('--draft');
-  for (const k of Object.keys(S.ins)) {
-    const [x, y] = k.split(',').map(Number);
-    if (at(x, y) === 1 && exposed(x, y)) ctx.fillRect(gx(x + 1) - ms - 1, gy(y) + 1, ms, ms);
+  // written walls: a yellow ﾒ sprayed over the wall, outlined in the paper colour so it reads over the lines
+  if (cell >= 6) {
+    ctx.save();
+    ctx.font = `bold ${Math.round(cell * .8)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, cell * .16); ctx.strokeStyle = LOOK.paper; ctx.fillStyle = css('--draft');
+    for (const k of Object.keys(S.ins)) {
+      const [x, y] = k.split(',').map(Number);
+      if (at(x, y) !== 1 || !exposed(x, y)) continue;
+      const cx = ox + (x + .5) * cell, cy = oy + (y + .53) * cell;
+      ctx.strokeText('ﾒ', cx, cy); ctx.fillText('ﾒ', cx, cy);
+    }
+    ctx.restore();
   }
 
   if (S.grid && cell >= 5) {
