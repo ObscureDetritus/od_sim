@@ -197,7 +197,7 @@ const CANON = { empty: ' ', wall: '#', floor: '.', door: '+', corridor: ':', sta
 // The look: white line drawing on black (Ron Herron / Archizoom). Objects stay yellow, graffiti white.
 const G = { empty: ' ', wall: '╬', floor: '·', door: '╬', corridor: '▒', stairs: '≡' };
 const LOOK = { paper: '#000000', ink: '#aaaaaa', void: '#3a3a3a',
-  fg: { empty: '#000000', wall: '#ffffff', floor: '#ffffff', door: '#ffffff', corridor: '#cfcfcf', stairs: '#ffffff' } };
+  fg: { empty: '#000000', wall: '#ffffff', floor: '#ffffff', door: '#ffffff', corridor: '#ffffff', stairs: '#ffffff' } };
 const KEY = 'od.mapeditor.v3';
 const SIZE = 32;   // default grid: 32 x 32
 
@@ -267,7 +267,7 @@ function syncUndo() { bUndo.disabled = !undo.length; bRedo.disabled = !redo.leng
 
 // ---------------------------------------------------------------- tile drawing
 // Thin white line drawing on black, after Ron Herron and Archizoom: walls are one straight line, doors a small
-// open box in the line, floors a dot, corridors an outlined square, stairs three bars. Everything is drawn with
+// open box in the line, floors an outlined square, corridors a dot, stairs three bars. Everything is drawn with
 // whole-pixel rectangles so it stays crisp at any zoom. The text export still uses the CP437 characters.
 const FONT = getComputedStyle(document.documentElement).getPropertyValue('--mono');
 function drawTile(c, t, mask, x, y, w, h) {
@@ -278,14 +278,15 @@ function drawTile(c, t, mask, x, y, w, h) {
     c.fillRect(bx, by, bw, lw); c.fillRect(bx, by + bh - lw, bw, lw);
     c.fillRect(bx, by, lw, bh); c.fillRect(bx + bw - lw, by, lw, bh);
   };
-  if (t === 'floor') {                                    // · : one small centred dot
-    const d = Math.max(1, r(s * .08));
-    c.fillRect(x + r((w - d) / 2), y + r((h - d) / 2), d, d);
+  if (t === 'floor') {                                    // □ : an outlined square nearly filling the cell, like Herron's grid of cells
+    const i = Math.max(1, r(s * .09)), fw = Math.max(1, r(s / 10));
+    const b2 = (bx, by, bw, bh) => { c.fillRect(bx, by, bw, fw); c.fillRect(bx, by + bh - fw, bw, fw); c.fillRect(bx, by, fw, bh); c.fillRect(bx + bw - fw, by, fw, bh); };
+    b2(x + i, y + i, w - 2 * i, h - 2 * i);
     return;
   }
-  if (t === 'corridor') {                                 // □ : an outlined square, like Herron's grid of cells
-    const i = Math.max(1, r(s * .18));
-    box(x + i, y + i, w - 2 * i, h - 2 * i);
+  if (t === 'corridor') {                                 // · : one small centred dot
+    const d = Math.max(1, r(s * .12));
+    c.fillRect(x + r((w - d) / 2), y + r((h - d) / 2), d, d);
     return;
   }
   if (t === 'stairs') {                                   // ≡ : three thin bars
