@@ -159,7 +159,7 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
         <div class="sec-body">
           <div class="row slider"><label title="Columns">Width</label><input type="range" id="rW" min="4" max="64"><input class="ui-field num" id="nW"></div>
           <div class="row slider"><label title="Rows">Height</label><input type="range" id="rH" min="4" max="64"><input class="ui-field num" id="nH"></div>
-          <div class="row"><label title="Show a + at every grid intersection (G)">Grid</label><div><button class="switch" id="swGrid"></button></div></div>
+          <div class="row"><label title="Show a dot at every grid intersection (G)">Grid</label><div><button class="switch" id="swGrid"></button></div></div>
         </div>
       </div>
 
@@ -316,9 +316,7 @@ const work = document.getElementById('work'), cv = document.getElementById('cv')
 let cell = 24, ox = 0, oy = 0, CW = 0, CH = 0, hover = null, drag = null;
 let panX = 0, panY = 0, spaceDown = false;
 const ZMIN = .25, ZMAX = 8;
-const VOID = 'VOID';
-
-// The canvas fills the whole work area. The map sits centred on the same grid; every cell outside it spells VOID.
+// The canvas fills the whole work area, black; the map sits centred in it.
 function layout() {
   CW = work.clientWidth; CH = work.clientHeight;
   const dpr = devicePixelRatio || 1;
@@ -343,27 +341,19 @@ function zoomTo(z, mx = CW / 2, my = CH / 2) {
 function resetView() { panX = panY = 0; zoomTo(1); panX = panY = 0; place(); }
 
 function draw() {
-  ctx.clearRect(0, 0, CW, CH);                                   // VOID area lets the page background through
-  ctx.fillStyle = LOOK.paper; ctx.fillRect(ox, oy, S.w * cell, S.h * cell);
+  ctx.fillStyle = LOOK.paper; ctx.fillRect(0, 0, CW, CH);       // black inside and out
   const x0 = -Math.ceil(ox / cell), y0 = -Math.ceil(oy / cell);
   const x1 = Math.ceil((CW - ox) / cell), y1 = Math.ceil((CH - oy) / cell);
 
-  ctx.fillStyle = LOOK.void; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = `${Math.round(cell * .62)}px ${FONT}`;
-  if (cell >= 6) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-    if (x >= 0 && y >= 0 && x < S.w && y < S.h) continue;
-    ctx.fillText(VOID[((x % 4) + 4) % 4], ox + (x + .5) * cell, oy + (y + .55) * cell);
-  }
-
   const gx = i => Math.round(ox + i * cell), gy = j => Math.round(oy + j * cell);   // snapped cell edges
 
-  // grid: a small white + at every intersection inside the map (Archizoom's homogeneous diagram), under the tiles
+  // grid: a small white dot at every intersection inside the map (Archizoom's homogeneous diagram), under the tiles
   if (S.grid && cell >= 5) {
-    const a = Math.max(1, Math.min(4, Math.round(cell * .1)));
-    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    const d = cell >= 30 ? 2 : 1;
+    ctx.fillStyle = 'rgba(255,255,255,.6)';
     for (let y = Math.max(0, y0); y <= Math.min(S.h, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(S.w, x1); x++) {
       const px = gx(x), py = gy(y);
-      ctx.fillRect(px - a, py, 2 * a + 1, 1); ctx.fillRect(px, py - a, 1, 2 * a + 1);
+      ctx.fillRect(px - (d >> 1), py - (d >> 1), d, d);
     }
   }
   for (let y = 0; y < S.h; y++) for (let x = 0; x < S.w; x++) {
