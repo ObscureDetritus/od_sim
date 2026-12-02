@@ -159,7 +159,7 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
         <div class="sec-body">
           <div class="row slider"><label title="Columns">Width</label><input type="range" id="rW" min="4" max="64"><input class="ui-field num" id="nW"></div>
           <div class="row slider"><label title="Rows">Height</label><input type="range" id="rH" min="4" max="64"><input class="ui-field num" id="nH"></div>
-          <div class="row"><label title="Show cell lines (G)">Lines</label><div><button class="switch" id="swGrid"></button></div></div>
+          <div class="row"><label title="Show a + at every grid intersection (G)">Grid</label><div><button class="switch" id="swGrid"></button></div></div>
         </div>
       </div>
 
@@ -359,6 +359,16 @@ function draw() {
   }
 
   const gx = i => Math.round(ox + i * cell), gy = j => Math.round(oy + j * cell);   // snapped cell edges
+
+  // grid: a small white + at every intersection inside the map (Archizoom's homogeneous diagram), under the tiles
+  if (S.grid && cell >= 5) {
+    const a = Math.max(1, Math.min(4, Math.round(cell * .1)));
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    for (let y = Math.max(0, y0); y <= Math.min(S.h, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(S.w, x1); x++) {
+      const px = gx(x), py = gy(y);
+      ctx.fillRect(px - a, py, 2 * a + 1, 1); ctx.fillRect(px, py - a, 1, 2 * a + 1);
+    }
+  }
   for (let y = 0; y < S.h; y++) for (let x = 0; x < S.w; x++) {
     const t = TYPES[at(x, y)];
     if (t === 'empty' || (t === 'wall' && !exposed(x, y))) continue;
@@ -391,14 +401,8 @@ function draw() {
     ctx.restore();
   }
 
-  if (S.grid && cell >= 5) {
-    ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 1; ctx.beginPath();
-    for (let x = x0; x <= x1; x++) { const px = gx(x) + .5; ctx.moveTo(px, 0); ctx.lineTo(px, CH); }
-    for (let y = y0; y <= y1; y++) { const py = gy(y) + .5; ctx.moveTo(0, py); ctx.lineTo(CW, py); }
-    ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
-  ctx.strokeRect(ox - .5, oy - .5, S.w * cell + 1, S.h * cell + 1); ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1;   // the map's edge: one straight line
+  ctx.strokeRect(gx(0) - .5, gy(0) - .5, gx(S.w) - gx(0) + 1, gy(S.h) - gy(0) + 1);
 
   ctx.strokeStyle = css('--accent'); ctx.lineWidth = 2;
   if (drag && (S.tool === 'rect' || S.tool === 'room')) {
