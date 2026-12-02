@@ -467,13 +467,16 @@ def apply_soul(op):
     raise Bad('unknown op')
 
 # ---------------------------------------------------------------- maps (MapGen's shared library, with writing on the walls)
-# One file per map: maps/SLUG.json = {name, width, height, legend, tiles, inscriptions}.
+# One file per map: maps/SLUG.json = {name, width, height, legend, tiles, objects, inscriptions}.
+# objects = [{x, y}]: things placed on top of a floor, wall or corridor (the tile stays). Part of the drawing.
 # inscriptions = {"x,y": "text"}: what is written on each wall. Saving the tiles never changes it; only wall
 # writes do, so writing persists from run to run. Text on a spot that is no longer a wall is kept but not shown.
 MAP_LEGEND = {'empty': ' ', 'wall': '#', 'floor': '.', 'door': '+', 'corridor': ':', 'stairs': '%'}
 MAP_CHARS = set(MAP_LEGEND.values())
 COORD_RE = re.compile(r'(\d{1,2}),(\d{1,2})')
 MAX_INSCRIPTION, MAX_INSCRIPTIONS = 40, 1000
+MAX_OBJECTS = 1000
+OBJECT_TILES = set('#.:')   # wall, floor, corridor
 _map_cache = {}
 
 
@@ -493,7 +496,7 @@ def map_slugs():
 
 def tiles_rev(m):
     """Fingerprint of the drawing only: wall writing doesn't count, so it never blocks a MapGen save."""
-    return fingerprint(json.dumps([m['width'], m['height'], m['tiles']]))
+    return fingerprint(json.dumps([m['width'], m['height'], m['tiles'], m.get('objects', [])]))
 
 
 def read_map(slug):
@@ -513,6 +516,7 @@ def read_map(slug):
     except (OSError, ValueError, Bad):
         return None   # a damaged file is skipped rather than crashing the list
     m.setdefault('inscriptions', {})
+    m['objects'] = clean_objects(m.get('objects'), m['tiles'])
     entry = {'rev': tiles_rev(m), 'updated': int(st.st_mtime), 'map': m}
     _map_cache[slug] = (st.st_mtime_ns, st.st_size, entry)
     return entry
@@ -540,6 +544,18 @@ def clean_inscription(t):
     return t
 
 
+def clean_objects(items, tiles):
+    """[{x, y}] on walls, floors and corridors only, one per cell, in reading order."""
+    seen = set()
+    if not isinstance(items, list):
+        return []
+    for o in items[:MAX_OBJECTS]:
+        x, y = (o.get('x'), o.get('y')) if isinstance(o, dict) else (None, None)
+        if type(x) is int and type(y) is int and 0 <= y < len(tiles) and 0 <= x < len(tiles[y]) and tiles[y][x] in OBJECT_TILES:
+            seen.add((y, x))
+    return [{'x': x, 'y': y} for y, x in sorted(seen)]
+
+
 def clean_inscriptions(d):
     out = {}
     if not isinstance(d, dict):
@@ -560,7 +576,7 @@ def map_summary(slug, e):
     m = e['map']
     shown = sum(1 for k in m['inscriptions'] if (c := COORD_RE.fullmatch(k)) and is_wall(m, int(c.group(1)), int(c.group(2))))
     return {'slug': slug, 'name': m.get('name') or slug, 'width': m['width'], 'height': m['height'],
-            'written': shown, 'rev': e['rev'], 'updated': e['updated']}
+            'written': shown, 'objects': len(m['objects']), 'rev': e['rev'], 'updated': e['updated']}
 
 
 def write_map(slug, m):
@@ -588,7 +604,8 @@ def apply_map(op):
             raise Bad('the map library is full')
         # the drawing comes from MapGen; the writing stays as it is (a new map may bring its own)
         ins = cur['map']['inscriptions'] if cur else clean_inscriptions(d.get('inscriptions'))
-        m = {'name': name, 'width': w, 'height': h, 'legend': MAP_LEGEND, 'tiles': tiles, 'inscriptions': ins}
+        m = {'name': name, 'width': w, 'height': h, 'legend': MAP_LEGEND, 'tiles': tiles,
+             'objects': clean_objects(d.get('objects'), tiles), 'inscriptions': ins}
         write_map(slug, m)
         return 200, {'slug': slug, 'rev': tiles_rev(m), 'inscriptions': ins}
     if kind == 'write':

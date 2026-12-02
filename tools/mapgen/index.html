@@ -22,7 +22,8 @@
 #strip button.on { background: var(--accent); color: var(--on-accent); }
 #strip #brush button.on { background: transparent; border-color: var(--value); }   /* keep the tile visible when chosen */
 #strip #brush #bGraffiti { margin-top: 4px; color: var(--draft); }
-#strip #brush #bGraffiti.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+#strip #brush #bObject { color: var(--draft); }
+#strip #brush #bGraffiti.on, #strip #brush #bObject.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 #strip .lbl { display: none; }
 #strip hr { width: 22px; border: 0; border-top: 1px solid var(--edge); margin: 4px 0; }
 .chipglyph { width: 18px; height: 18px; display: block; }
@@ -83,6 +84,7 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
   <symbol id="i-room" viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="9"/><rect x="5" y="6" width="6" height="4"/></symbol>
   <symbol id="i-cog" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2 M8 12.5v2 M1.5 8h2 M12.5 8h2 M3.4 3.4l1.4 1.4 M11.2 11.2l1.4 1.4 M3.4 12.6l1.4-1.4 M11.2 4.8l1.4-1.4"/><circle cx="8" cy="8" r="4.6"/></symbol>
   <symbol id="i-spray" viewBox="0 0 16 16"><rect x="3.5" y="6.5" width="6" height="8" rx="1"/><path d="M5 6.5V4.5h3v2 M8 4.5h1.5"/><g stroke-width="1.6"><path d="M11.5 3.2h0 M13.6 2.2h0 M13.2 4.6h0 M14.8 5.8h0 M12.2 6.6h0"/></g></symbol>
+  <symbol id="i-star" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5"/><path d="M8 3.6l1.2 2.75 3 .3-2.25 2 .65 2.95L8 10.1l-2.6 1.5.65-2.95-2.25-2 3-.3z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-x" viewBox="0 0 12 12"><path d="M3.5 3.5l5 5 M8.5 3.5l-5 5"/></symbol>
   <symbol id="i-fill" viewBox="0 0 16 16"><path d="M3 8.5L8 3.5l5 5-5 5z M12.5 11.5c0 1 .7 1.6 1 2"/></symbol>
 </svg>
@@ -149,6 +151,7 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
         <div class="sec-body">
           <div class="row"><label title="The map's name in the Gallery">Name</label><input class="ui-field" id="fName" placeholder="The Red Abbey" maxlength="80"></div>
           <div class="row"><label title="Walls with graffiti on them">Graffiti</label><span id="sWritten" style="color:var(--text-dim)"></span></div>
+          <div class="row"><label title="Objects placed on floors, walls and corridors">Objects</label><span id="sObjects" style="color:var(--text-dim)"></span></div>
         </div>
       </div>
       <div class="section">
@@ -200,17 +203,17 @@ const LOOK = { paper: '#000000', ink: '#aaaaaa', void: '#3a3a3a',
 const KEY = 'od.mapeditor.v3';
 const SIZE = 32;   // default grid: 32 x 32
 
-// name, ins (writing on walls, {"x,y": text}), shared ({slug, rev} of the Gallery map this came from), dirty
+// name, ins (writing on walls, {"x,y": text}), objs (objects, {"x,y": {}}), shared ({slug, rev} of the Gallery map this came from), dirty
 let S = {
   w: SIZE, h: SIZE, cells: new Array(SIZE * SIZE).fill(0),
   brush: 1, tool: 'pencil', grid: true, double: true, zoom: 1, panel: true,
-  name: '', ins: {}, shared: null, dirty: false,
+  name: '', ins: {}, objs: {}, shared: null, dirty: false,
 };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY)) || JSON.parse(localStorage.getItem('od.mapeditor.v2'));
   if (saved && saved.cells) S = { ...S, w: saved.w, h: saved.h, cells: saved.cells, brush: saved.brush ?? 1,
     tool: saved.tool ?? 'pencil', grid: saved.grid ?? true, double: saved.double ?? true, zoom: saved.zoom ?? 1, panel: saved.panel ?? true,
-    name: saved.name ?? '', ins: saved.ins ?? {}, shared: saved.shared ?? null, dirty: !!saved.dirty };
+    name: saved.name ?? '', ins: saved.ins ?? {}, objs: saved.objs ?? {}, shared: saved.shared ?? null, dirty: !!saved.dirty };
 } catch {}
 // The shared map library lives on the toolkit API (server/od_api.py). ?api=URL overrides the address.
 const API = (new URLSearchParams(location.search).get('api')
@@ -218,6 +221,8 @@ const API = (new URLSearchParams(location.search).get('api')
 const slugOf = n => String(n || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
 const IDX = Object.fromEntries(Object.entries(CANON).map(([t, ch]) => [ch, TYPES.indexOf(t)]));
 const MAXW = 40;
+// Objects sit on top of a floor, wall or corridor without changing the tile under them.
+const OBJ = '✪', canHold = (x, y) => { const v = at(x, y); return v === 2 || v === 4 || (v === 1 && exposed(x, y)); };
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
 const at = (x, y) => (x < 0 || y < 0 || x >= S.w || y >= S.h) ? 0 : S.cells[y * S.w + x];
@@ -250,13 +255,13 @@ function cellLook(x, y) {
 // ---------------------------------------------------------------- undo
 const undo = [], redo = [];
 // snapshots keep the size too, so undoing a resize or New gives back the exact map
-const snap = () => ({ w: S.w, h: S.h, cells: S.cells.slice() });
+const snap = () => ({ w: S.w, h: S.h, cells: S.cells.slice(), objs: { ...S.objs } });
 function checkpoint() { undo.push(snap()); if (undo.length > 200) undo.shift(); redo.length = 0; syncUndo(); }
 function restore(from, to) {
   if (!from.length) return;
   to.push(snap());
   const m = from.pop(), resized = m.w !== S.w || m.h !== S.h;
-  S.w = m.w; S.h = m.h; S.cells = m.cells;
+  S.w = m.w; S.h = m.h; S.cells = m.cells; S.objs = m.objs || {};
   if (resized) { syncControls(); layout(); }
   changed(); syncUndo();
 }
@@ -360,16 +365,28 @@ function draw() {
     drawTile(ctx, t, t === 'wall' ? wallMask(x, y) : 15, gx(x), gy(y), gx(x + 1) - gx(x), gy(y + 1) - gy(y));
   }
 
-  // written walls: a white ﾒ sprayed over the wall, with a 1px outline in the paper colour
+  // objects: a yellow ✪ on top of the tile; graffiti: a white ﾒ on the wall. Both have a 1px outline in the paper colour.
+  // A wall with both shows them side by side.
   if (cell >= 6) {
     ctx.save();
     ctx.font = `bold ${Math.round(cell * .8)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = LOOK.paper; ctx.fillStyle = '#fff';   // half the stroke sits under the fill: 1px shows
+    ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = LOOK.paper;   // half the stroke sits under the fill: 1px shows
+    const mark = (ch, col, x, y, dx) => {
+      const cx = ox + (x + .5 + dx) * cell, cy = oy + (y + .53) * cell;
+      ctx.fillStyle = col; ctx.strokeText(ch, cx, cy); ctx.fillText(ch, cx, cy);
+    };
+    const big = `bold ${Math.round(cell * .8)}px ${FONT}`, small = `bold ${Math.round(cell * .55)}px ${FONT}`;
     for (const k of Object.keys(S.ins)) {
       const [x, y] = k.split(',').map(Number);
       if (at(x, y) !== 1 || !exposed(x, y)) continue;
-      const cx = ox + (x + .5) * cell, cy = oy + (y + .53) * cell;
-      ctx.strokeText('ﾒ', cx, cy); ctx.fillText('ﾒ', cx, cy);
+      const both = !!S.objs[k]; ctx.font = both ? small : big;
+      mark('ﾒ', '#fff', x, y, both ? .22 : 0);
+    }
+    for (const k of Object.keys(S.objs)) {
+      const [x, y] = k.split(',').map(Number);
+      if (!canHold(x, y)) continue;
+      const both = at(x, y) === 1 && !!S.ins[k]; ctx.font = both ? small : big;
+      mark(OBJ, css('--draft'), x, y, both ? -.22 : 0);
     }
     ctx.restore();
   }
@@ -430,6 +447,7 @@ cv.addEventListener('pointerdown', e => {
   if (S.tool === 'write') {   // keep the click from taking focus away from the editor it opens
     e.preventDefault(); if (e.button === 0) openWrite(c[0], c[1]); return;
   }
+  if (S.tool === 'object') { placeObject(c[0], c[1], e.button === 2); return; }
   cv.setPointerCapture(e.pointerId);
   const v = e.button === 2 ? 0 : S.brush;
   checkpoint();
@@ -442,7 +460,8 @@ cv.addEventListener('pointermove', e => {
   const c = cellAt(e);
   hover = c; sPos.textContent = c ? `${c[0]}, ${c[1]}` : '–';
   const said = c && at(c[0], c[1]) === 1 && exposed(c[0], c[1]) ? S.ins[`${c[0]},${c[1]}`] : '';
-  sWall.textContent = said ? `“${said}”` : ''; cv.title = said || '';
+  const thing = c && canHold(c[0], c[1]) && S.objs[`${c[0]},${c[1]}`] ? `${OBJ} object` : '';
+  sWall.textContent = [thing, said ? `“${said}”` : ''].filter(Boolean).join(' · '); cv.title = said || '';
   if (drag && c) {
     drag.cur = c;
     if (S.tool === 'pencil') { line(drag.last, c, drag.v); drag.last = c; changed(); return; }
@@ -478,7 +497,8 @@ function asText(double = S.double) {
     rows.push(r);
   }
   const said = shownWriting().map(([x, y, t]) => `(${x},${y}) ${t}`);   // what's written on the walls, under the map
-  return rows.join('\n') + (said.length ? '\n\nGraffiti:\n' + said.join('\n') : '');
+  const things = shownObjects().map(([x, y]) => `(${x},${y}) ${OBJ} on ${TYPES[at(x, y)]}`);
+  return rows.join('\n') + (said.length ? '\n\nGraffiti:\n' + said.join('\n') : '') + (things.length ? '\n\nObjects:\n' + things.join('\n') : '');
 }
 function tileRows() {
   const rows = [];
@@ -486,7 +506,17 @@ function tileRows() {
   return rows;
 }
 function asJSON() {
-  return JSON.stringify({ name: S.name.trim(), width: S.w, height: S.h, legend: CANON, tiles: tileRows(), inscriptions: S.ins }, null, 1);
+  return JSON.stringify({ name: S.name.trim(), width: S.w, height: S.h, legend: CANON, tiles: tileRows(), objects: objectList(), inscriptions: S.ins }, null, 1);
+}
+// [x, y] of objects on tiles that can hold them (others are kept while you draw, but not saved)
+const shownObjects = () => Object.keys(S.objs).map(k => k.split(',').map(Number))
+  .filter(([x, y]) => canHold(x, y)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+const objectList = () => shownObjects().map(([x, y]) => ({ x, y }));
+function readObjects(list) {
+  const out = {};
+  if (Array.isArray(list)) for (const o of list.slice(0, 1000))
+    if (o && Number.isInteger(o.x) && Number.isInteger(o.y)) out[`${o.x},${o.y}`] = {};
+  return out;
 }
 // [x, y, text] for writing on walls that are currently drawn (writing on other spots is kept but hidden)
 const shownWriting = () => Object.entries(S.ins).map(([k, t]) => [...k.split(',').map(Number), t])
@@ -498,7 +528,7 @@ function download(name, text) {
 function importText(txt) {
   let rows, lookup = {}, json = false, meta = {};
   try { meta = JSON.parse(txt); rows = meta.tiles; json = true; }
-  catch { rows = txt.replace(/\r/g, '').split(/\n\n(?:Graffiti|Written on the walls):/)[0].split('\n').filter(r => r.length); }
+  catch { rows = txt.replace(/\r/g, '').split(/\n\n(?:Graffiti|Written on the walls|Objects):/)[0].split('\n').filter(r => r.length); }
   if (!json) {                                  // text: read it in the current glyphs first, canonical chars as fallback
     for (const ch of Object.values(BOX)) lookup[ch] = 1;
     for (const t of TYPES) if (t !== 'wall') lookup[G[t]] = TYPES.indexOf(t);   // ╬ reads as a door
@@ -513,7 +543,7 @@ function importText(txt) {
   S.h = Math.min(64, grid.length); S.w = Math.min(64, Math.max(...grid.map(r => r.length)));
   S.cells = new Array(S.w * S.h).fill(0);
   grid.slice(0, S.h).forEach((r, y) => r.slice(0, S.w).forEach((c, x) => set(x, y, lookup[c] ?? 0)));
-  S.name = typeof meta.name === 'string' ? meta.name : ''; S.ins = {};
+  S.name = typeof meta.name === 'string' ? meta.name : ''; S.ins = {}; S.objs = readObjects(meta.objects);
   if (meta.inscriptions && typeof meta.inscriptions === 'object')
     for (const [k, t] of Object.entries(meta.inscriptions)) if (/^\d{1,2},\d{1,2}$/.test(k) && typeof t === 'string' && cleanWrite(t)) S.ins[k] = cleanWrite(t);
   S.shared = null;   // an imported file is a new, unsaved map
@@ -531,21 +561,26 @@ function glyphCanvas(types, s) {
     x.strokeStyle = 'rgba(255,255,255,.12)'; x.strokeRect(i * (s + 3) + .5, .5, s - 1, s - 1); });
   return c;
 }
+const ADDS = ['write', 'object'];   // tools that add to a tile instead of painting it
 function buildBrush() {
   const box = document.getElementById('brush'); box.innerHTML = '';
   TYPES.forEach((t, i) => {
-    const b = document.createElement('button'); b.className = i === S.brush && S.tool !== 'write' ? 'on' : ''; b.title = `${LABEL[t]} (${i + 1})`;
+    const b = document.createElement('button'); b.className = i === S.brush && !ADDS.includes(S.tool) ? 'on' : ''; b.title = `${LABEL[t]} (${i + 1})`;
     const c = glyphCanvas([t], 18); c.className = 'chipglyph';
     const l = document.createElement('span'); l.className = 'lbl'; l.textContent = LABEL[t];
     b.append(c, l);
-    b.onclick = () => { S.brush = i; if (S.tool === 'write') S.tool = 'pencil'; buildTools(); persist(); };   // a tile means painting again
+    b.onclick = () => { S.brush = i; if (ADDS.includes(S.tool)) S.tool = 'pencil'; buildTools(); persist(); };   // a tile means painting again
     box.appendChild(b);
   });
   const g = document.createElement('button'); g.id = 'bGraffiti'; g.className = S.tool === 'write' ? 'on' : '';
   g.title = 'Graffiti (W) · click a wall to spray up to 40 characters on it';
   g.innerHTML = '<svg class="i"><use href="#i-spray"/></svg>';
   g.onclick = () => { S.tool = 'write'; buildTools(); persist(); };
-  box.appendChild(g);
+  const o = document.createElement('button'); o.id = 'bObject'; o.className = S.tool === 'object' ? 'on' : '';
+  o.title = `Object (O) · click a floor, wall or corridor to place a ${OBJ} on it; click again or right-click to remove it`;
+  o.innerHTML = '<svg class="i"><use href="#i-star"/></svg>';
+  o.onclick = () => { S.tool = 'object'; buildTools(); persist(); };
+  box.append(g, o);
 }
 function syncPanel() {
   document.getElementById('main').classList.toggle('nopanel', !S.panel);
@@ -621,7 +656,7 @@ async function saveMap(force = false) {
   if (!slug) { flash('Give the map a name before saving.'); if (!S.panel) { S.panel = true; syncPanel(); } fName.focus(); return; }
   const base = S.shared && S.shared.slug === slug ? S.shared.rev : null;   // renamed or new = not the map we opened
   let res;
-  try { res = await post({ op: 'save', data: { name: S.name.trim(), width: S.w, height: S.h, tiles: tileRows(), inscriptions: S.ins }, base_rev: base, force }); }
+  try { res = await post({ op: 'save', data: { name: S.name.trim(), width: S.w, height: S.h, tiles: tileRows(), objects: objectList(), inscriptions: S.ins }, base_rev: base, force }); }
   catch { flash("Can't reach the server. Your map is kept in this browser; try saving again later."); return; }
   if (res.status === 200) {
     S.shared = { slug: res.body.slug, rev: res.body.rev }; S.ins = res.body.inscriptions || {};   // the walls' writing lives on the server
@@ -644,7 +679,7 @@ function loadMap(e) {   // e = {slug, rev, map}
   undo.length = redo.length = 0; syncUndo();
   S.w = m.width; S.h = m.height; S.cells = new Array(S.w * S.h).fill(0);
   m.tiles.forEach((r, y) => [...r].forEach((c, x) => set(x, y, IDX[c] ?? 0)));
-  S.name = m.name || e.slug; S.ins = m.inscriptions || {}; S.shared = { slug: e.slug, rev: e.rev };
+  S.name = m.name || e.slug; S.ins = m.inscriptions || {}; S.objs = readObjects(m.objects); S.shared = { slug: e.slug, rev: e.rev };
   loading = true; panX = panY = 0; syncControls(); syncName(); layout(); changed(); loading = false; S.dirty = false; saveState(); persist();
 }
 async function showLibrary() {
@@ -660,7 +695,8 @@ async function showLibrary() {
     const pick = document.createElement('button'); pick.className = 'pick'; pick.title = `Open ${it.name}`;
     pick.append(Object.assign(document.createElement('span'), { className: 'name', textContent: it.name }),
                 Object.assign(document.createElement('span'), { className: 'meta',
-                  textContent: `${it.width} × ${it.height}${it.written ? ` · graffiti on ${it.written} wall${it.written === 1 ? '' : 's'}` : ''}` }));
+                  textContent: [`${it.width} × ${it.height}`, it.objects ? `${it.objects} object${it.objects === 1 ? '' : 's'}` : '',
+                    it.written ? `graffiti on ${it.written} wall${it.written === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') }));
     pick.onclick = () => openMap(it.slug);
     const x = document.createElement('button'); x.className = 'x'; x.title = `Delete ${it.name}`;
     x.innerHTML = '<svg class="i s"><use href="#i-x"/></svg>';
@@ -745,13 +781,24 @@ async function commitWrite() {
   } catch { flash("Can't reach the server. Try again in a moment."); }
 }
 
+// ---------------------------------------------------------------- objects
+function placeObject(x, y, remove) {
+  const k = `${x},${y}`;
+  if (!canHold(x, y)) { flash(`Objects go on floors, walls and corridors.`); return; }
+  if (remove && !S.objs[k]) return;
+  checkpoint();
+  if (remove || S.objs[k]) { delete S.objs[k]; flash(`Object removed from ${x}, ${y}.`); }
+  else { S.objs[k] = {}; flash(`${OBJ} placed on the ${TYPES[at(x, y)]} at ${x}, ${y}.`); }
+  changed();
+}
+
 // ---------------------------------------------------------------- toolbar, status, keys
 bUndo.onclick = () => restore(undo, redo);
 bRedo.onclick = () => restore(redo, undo);
 bNew.onclick = async () => {   // a new map starts at the default size, unnamed and unsaved
   if (S.dirty && !(await ask('Start a new map?', 'Your unsaved changes to this map will be lost.', 'Discard'))) return;
   checkpoint(); S.w = S.h = SIZE; S.cells = new Array(SIZE * SIZE).fill(0);
-  S.name = ''; S.ins = {}; S.shared = null;
+  S.name = ''; S.ins = {}; S.objs = {}; S.shared = null;
   loading = true; syncControls(); syncName(); layout(); changed(); loading = false; S.dirty = false; saveState(); persist();
 };
 bOpen.onclick = () => file.click();
@@ -779,8 +826,8 @@ document.addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveMap(); return; }
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? restore(redo, undo) : restore(undo, redo); return; }
   if (mod) return;
-  if ('123456'.includes(e.key)) { S.brush = +e.key - 1; if (S.tool === 'write') S.tool = 'pencil'; buildTools(); persist(); }
-  const tk = { b: 'pencil', r: 'rect', m: 'room', f: 'fill', w: 'write' }[e.key.toLowerCase()];
+  if ('123456'.includes(e.key)) { S.brush = +e.key - 1; if (ADDS.includes(S.tool)) S.tool = 'pencil'; buildTools(); persist(); }
+  const tk = { b: 'pencil', r: 'rect', m: 'room', f: 'fill', w: 'write', o: 'object' }[e.key.toLowerCase()];
   if (tk) { S.tool = tk; buildTools(); persist(); }
   if (e.key.toLowerCase() === 'g') { S.grid = !S.grid; syncGrid(); changed(); }
 });
@@ -796,6 +843,8 @@ function changed() {
   sSize.textContent = `${S.w} × ${S.h}`;
   const nw = shownWriting().length;
   sWritten.textContent = nw ? `${nw} wall${nw === 1 ? '' : 's'}` : 'none yet · use Graffiti (W)';
+  const no = shownObjects().length;
+  sObjects.textContent = no ? `${no} ${OBJ}` : 'none yet · use Object (O)';
   persist();
 }
 

@@ -15,7 +15,7 @@ On the server everything lives in one folder:
 ├── souls/
 │   └── <name>.md      one file per soul, in the Soul Moulder template
 └── maps/
-    └── <name>.json    one file per map: tiles + what's written on its walls (persists between runs)
+    └── <name>.json    one file per map: tiles, objects (✪ on floors, walls, corridors) + graffiti on its walls (persists between runs)
 ```
 
 - Read by agents: `https://api.obscuredetritus.online/world.md`, `…/souls/<name>.md` and `…/maps/<name>.json`
