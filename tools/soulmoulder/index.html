@@ -15,8 +15,8 @@
 .row > label { padding-top: 4px; }
 .row.slider { grid-template-columns: 110px 1fr 52px; align-items: center; }
 /* status: low or high, for what the character is and what it plays */
-.seg { display: inline-flex; border: 1px solid var(--well-border); border-radius: 2px; overflow: hidden; }
-.seg button { height: 22px; padding: 0 12px; background: var(--well); border: 0; color: var(--text-dim); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--well-border); border-radius: 2px; overflow: hidden; }
+.seg button { height: 22px; padding: 0 12px; background: var(--well); border: 0; color: var(--text-dim); display: flex; align-items: center; justify-content: center; }
 .seg button + button { border-left: 1px solid var(--well-border); }
 .seg button:hover { color: var(--text); }
 .seg button.on { background: var(--accent); color: var(--on-accent); }
