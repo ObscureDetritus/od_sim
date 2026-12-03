@@ -253,15 +253,17 @@ def apply(w, op):
 
 # ---------------------------------------------------------------- souls (Soul Moulder's shared library)
 # Only these fields are kept; anything else a visitor sends is dropped. Every value is plain text.
-SOUL_TEXT = ['id', 'lore', 'objective', 'origin', 'tone', 'include', 'exclude']   # output format: the Director's rules.md
-SOUL_LISTS = {'modifiers': ['amt', 'trigger'], 'relations': ['target', 'attitude'], 'secrets': ['secret', 'reveal'],
-              'memories': ['kind', 'text'], 'behaviour': ['rule']}
+SOUL_TEXT = ['id', 'lore', 'goals', 'tone']   # output format: the Director's rules.md; origin: the Director too
+# modifiers: what makes the status the character plays go high or low ({to: high|low, when})
+SOUL_LISTS = {'modifiers': ['to', 'when'], 'relations': ['target', 'attitude'], 'behaviour': ['rule'],
+              'secrets': ['secret', 'reveal'], 'memories': ['kind', 'text'], 'include': ['word'], 'exclude': ['word']}
 TOOL_NAME_RE = re.compile(r'[a-z][a-z0-9_]{0,31}')
 MAX_SOUL_TOOLS = 40
 MAX_SOUL_ITEMS = 40
 # The inventory: what a soul holds, e.g. notes picked up on maps. It changes during runs, so like graffiti on a map
 # it belongs to the server: Soul Moulder saves keep it as it is, and it doesn't count towards the soul's REV.
-INVENTORY_HEAD = '## 8. Inventory'
+INVENTORY_HEAD = '## 7. Inventory'
+INVENTORY_SPLIT = re.compile(r'\n## \d+\. Inventory')   # older files call it "## 8. Inventory"
 INVENTORY_RE = re.compile(r'^Note(?: \(([a-z0-9_-]{1,60}) (\d{1,2}),(\d{1,2})\))?$')   # "Note" or "Note (map x,y)"
 MAX_INVENTORY = 200
 # A soul's mask is a picture from Are.na. Only links to Are.na's image host are kept, so a soul can't point
@@ -333,7 +335,7 @@ def merge_inventory(current, base, mine):
 
 def set_inventory(slug, md, inventory):
     """Rewrite only a soul file's inventory section; everything above it stays exactly as it is."""
-    head = md.split('\n' + INVENTORY_HEAD, 1)[0].rstrip('\n')
+    head = INVENTORY_SPLIT.split(md, 1)[0].rstrip('\n')
     lines = [f'*   **{inventory_label(it)}:** {it["text"]}' for it in inventory]
     new = head + '\n\n' + INVENTORY_HEAD + '\n' + ''.join(l + '\n' for l in lines)
     write_file(soul_path(slug), new)
@@ -342,7 +344,7 @@ def set_inventory(slug, md, inventory):
 
 def soul_rev(md):
     """A soul's REV leaves the inventory out, so picking something up never blocks a Soul Moulder save."""
-    return fingerprint(md.split('\n' + INVENTORY_HEAD, 1)[0])
+    return fingerprint(INVENTORY_SPLIT.split(md, 1)[0])
 
 
 def read_soul(slug):
@@ -393,30 +395,37 @@ def parse_soul_markdown(text):
         label, v, subs = fd['label'], fd['value'].strip(), fd['subs']
         if label in ('Character ID', 'Entity ID'): out['id'] = v   # Entity ID: older files
         elif label == 'Mask': out['mask'] = v if MASK_RE.fullmatch(v) else ''   # a hand-edited bad link is ignored
-        elif label == 'Base Lore': out['lore'] = v
+        elif label in ('Lore', 'Base Lore'): out['lore'] = v
         elif label == 'System Role' and v and not out['lore']: out['lore'] = v   # older files: the role becomes the lore
-        elif label == 'Primary Objective Vector': out['objective'] = v
+        elif label in ('Goals', 'Primary Objective Vector'): out['goals'] = v   # Primary Objective Vector: older files
         elif label == 'Status (is)': out['status_is'] = 'high' if v.lower() == 'high' else 'low'
         elif label == 'Status (plays)': out['status_plays'] = 'high' if v.lower() == 'high' else 'low'
         elif label.startswith('Base Status Level'):   # older files: 1-5 = low, 6-10 = high, for both
             m = re.match(r'\s*([+-]?\d+)', v)
             out['status_is'] = out['status_plays'] = 'high' if m and int(m.group(1)) >= 6 else 'low'
-        elif label == 'Status Modifiers':
-            out['modifiers'] = [{'amt': m.group(1), 'trigger': m.group(2)} if (m := re.match(r'^([+\-\u2212]?\d+)\s+(?:when\s+)?(.*)$', x, re.S))
-                                else {'amt': '', 'trigger': x} for x in subs]
+        elif label == 'Status Modifiers':   # "plays high when X"; older files: "+2 when X" (+ = high, - = low)
+            for x in subs:
+                if m := re.match(r'^(?:plays\s+)?(high|low)\s+(?:when\s+)?(.*)$', x, re.S | re.I):
+                    out['modifiers'].append({'to': m.group(1).lower(), 'when': m.group(2)})
+                elif m := re.match(r'^([+\-\u2212]?)\d+\s+(?:when\s+)?(.*)$', x, re.S):
+                    out['modifiers'].append({'to': 'low' if m.group(1) in '-\u2212' and m.group(1) else 'high', 'when': m.group(2)})
+                else:
+                    out['modifiers'].append({'to': 'high', 'when': x})
         elif label == 'Relational Dynamics':
             out['relations'] = [{'target': m.group(1), 'attitude': m.group(2)} if (m := re.match(r'^\*Target (.+?):\*\s*(.*)$', x, re.S))
                                 else {'target': x, 'attitude': ''} for x in subs]
-        elif label == 'Origin/Prior State': out['origin'] = v
+        elif label == 'Origin/Prior State' and v: out['memories'].insert(0, {'kind': 'Origin', 'text': v})   # older files
         elif label == 'Worldview/Bias' and v: out['behaviour'].append({'rule': v})   # older files: becomes behaviour
         elif label == 'Behaviour': out['behaviour'] += [{'rule': x} for x in subs]
         elif label == 'Hidden State (Secrets)':
             out['secrets'] = [dict(zip(('secret', 'reveal'), (re.split(r'\s+\u2014\s+\*reveal when:\*\s*', x, maxsplit=1) + [''])[:2])) for x in subs]
         elif label == 'Syntax/Tone': out['tone'] = v
-        elif label == 'Lexical Constraints':
+        elif label == 'Always Use': out['include'] += [{'word': x} for x in subs]
+        elif label == 'Never Use': out['exclude'] += [{'word': x} for x in subs]
+        elif label == 'Lexical Constraints':   # older files: "*Always use:* a, b" on one line
             for x in subs:
-                if (m := re.match(r'^\*Always use:\*\s*(.*)$', x)): out['include'] = m.group(1)
-                if (m := re.match(r'^\*Never use:\*\s*(.*)$', x)): out['exclude'] = m.group(1)
+                if (m := re.match(r'^\*Always use:\*\s*(.*)$', x)): out['include'] += [{'word': w} for w in word_list(m.group(1))]
+                if (m := re.match(r'^\*Never use:\*\s*(.*)$', x)): out['exclude'] += [{'word': w} for w in word_list(m.group(1))]
         elif (m := re.match(r'^Memory_\d+ \((.*)\)$', label)): out['memories'].append({'kind': m.group(1), 'text': v})
         elif label == 'Negative Constraints': out['behaviour'] += [{'rule': x} for x in subs]   # older files: becomes behaviour
         elif label == 'Added': out['tools_added'] = tool_names(v)
@@ -427,6 +436,12 @@ def parse_soul_markdown(text):
                 it.update(map=m.group(1), x=int(m.group(2)), y=int(m.group(3)))
             out['inventory'].append(it)
     return out
+
+
+def word_list(v):
+    """'a, b' or '"a, b", "c"' -> ['a', 'b'] / ['a, b', 'c']: quoted phrases stay whole."""
+    quoted = re.findall(r'"([^"]+)"', v)
+    return [q.strip() for q in quoted if q.strip()] if quoted else [w.strip() for w in v.split(',') if w.strip()]
 
 
 def slug_of(name):
@@ -451,6 +466,8 @@ def clean_soul(d):
             if not isinstance(it, dict):
                 raise Bad(f'{k} items must be objects')
             rows.append({c: text_of(it.get(c, '') if it.get(c) is not None else '', MAX_PUBLIC_TEXT) for c in cols})
+            if k == 'modifiers':
+                rows[-1]['to'] = 'low' if rows[-1]['to'] == 'low' else 'high'
         out[k] = rows
     for k in ('tools_added', 'tools_removed'):   # how this soul's tools differ from the defaults
         names = d.get(k) or []
@@ -470,38 +487,39 @@ def soul_markdown(d, inventory=()):
     L = []
     f = lambda label, v: L.append(f'*   **{label}:**' + (' ' + ml(v) if str(v if v is not None else '').strip() else ''))
     sub = lambda x: L.append('    *   ' + ml(x))
-    L += [f"# SOUL TEMPLATE: {d['id'].strip() or '[Character_Name]'}", '', '## 1. Core Identity Definition']
-    f('Character ID', d['id']); f('Base Lore', d['lore']); f('Primary Objective Vector', d['objective'])
+    L += [f"# SOUL TEMPLATE: {d['id'].strip() or '[Character_Name]'}", '', '## 1. Core Identity']
+    f('Character ID', d['id']); f('Lore', d['lore'])
     L += ['', '## 2. Improvisational Matrix & Status']
     f('Status (is)', d['status_is']); f('Status (plays)', d['status_plays'])
-    f('Status Modifiers', '')
+    f('Status Modifiers', '')   # what makes the played status go high or low
     for r in rows('modifiers'):
-        sub(f"{r['amt'].strip()} when {r['trigger'].strip()}" if r['amt'].strip() else r['trigger'].strip())
+        if r['when'].strip():
+            sub(f"plays {r['to']} when {r['when'].strip()}")
     f('Relational Dynamics', '')
     for r in rows('relations'):
         sub(f"*Target {r['target'].strip()}:* {r['attitude'].strip()}")
-    L += ['', '## 3. Epistemological State (Character Bible)']
-    f('Origin/Prior State', d['origin'])
+    L += ['', '## 3. Psychological Profile']
+    f('Goals', d['goals'])
     f('Behaviour', '')
     for r in rows('behaviour'):
         sub(r['rule'].strip())
     f('Hidden State (Secrets)', '')
     for r in rows('secrets'):
         sub(r['secret'].strip() + (f" — *reveal when:* {r['reveal'].strip()}" if r['reveal'].strip() else ''))
-    L += ['', '## 4. Linguistic & Output Parameters']
-    f('Syntax/Tone', d['tone'])
-    f('Lexical Constraints', '')
-    if lst(d['include']):
-        sub('*Always use:* ' + ', '.join(lst(d['include'])))
-    if lst(d['exclude']):
-        sub('*Never use:* ' + ', '.join(lst(d['exclude'])))
-    L += ['', '## 5. Pre-loaded Memory']
     for i, r in enumerate(rows('memories')):
         f(f"Memory_{i + 1:02d} ({r['kind'].strip() or 'Note'})", r['text'])
-    L += ['', '## 6. Tools']   # only how this soul differs from the default tools in stage_directions/tools.md
+    L += ['', '## 4. Language']
+    f('Syntax/Tone', d['tone'])
+    f('Always Use', '')
+    for r in rows('include'):
+        sub(r['word'].strip())
+    f('Never Use', '')
+    for r in rows('exclude'):
+        sub(r['word'].strip())
+    L += ['', '## 5. Tools']   # only how this soul differs from the default tools in stage_directions/tools.md
     f('Added', ', '.join(d.get('tools_added') or []))
     f('Removed', ', '.join(d.get('tools_removed') or []))
-    L += ['', '## 7. Mask']   # last, because the link is long
+    L += ['', '## 6. Mask']   # last but one, because the link is long
     f('Mask', d.get('mask', ''))
     L += ['', INVENTORY_HEAD]   # what the soul holds; changes during runs
     for it in inventory:

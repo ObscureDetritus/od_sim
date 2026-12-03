@@ -13,6 +13,7 @@
 #md .hd { color: var(--value); }
 .row { grid-template-columns: 110px minmax(0, 1fr); align-items: start; }
 .row > label { padding-top: 4px; }
+.row > label.wrap { white-space: normal; line-height: 1.25; }   /* two-word labels that don't fit on one line */
 .row.slider { grid-template-columns: 110px 1fr 52px; align-items: center; }
 /* status: low or high, for what the character is and what it plays */
 .seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--well-border); border-radius: 2px; overflow: hidden; }
@@ -161,8 +162,7 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
           <div class="row"><label title="A picture for this soul, from Are.na">Mask</label>
             <div class="mask-row"><div class="mask-box" id="maskBox"></div>
               <div class="mask-side"><div class="mask-btns"><button class="ui-btn" id="bMaskChoose">Choose</button><button class="ui-btn" id="bMaskRandom">Random</button><button class="ui-btn" id="bMaskRemove">Remove</button></div></div></div></div>
-          <div class="row"><label title="Who this character is in the world: where it comes from, what it does, what it's known for">Base lore</label><textarea class="ui-field" data-k="lore" rows="2" placeholder="Perimeter warden of the sealed chamber since Cycle 1."></textarea></div>
-          <div class="row"><label title="The core drive or narrative goal of the agent">Objective</label><textarea class="ui-field" data-k="objective" rows="2" placeholder="Extract information from Entity_B."></textarea></div>
+          <div class="row"><label title="Who this character is in the world: where it comes from, what it does, what it's known for">Lore</label><textarea class="ui-field" data-k="lore" rows="2" placeholder="Perimeter warden of the sealed chamber since Cycle 1."></textarea></div>
         </div>
       </div>
 
@@ -171,33 +171,27 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
         <div class="sec-body">
           <div class="row"><label title="The character's actual status">Is</label><div class="seg" data-status="status_is"><button value="low">Low</button><button value="high">High</button></div></div>
           <div class="row"><label title="The status the character plays: how it behaves, which can differ from what it is">Plays</label><div class="seg" data-status="status_plays"><button value="low">Low</button><button value="high">High</button></div></div>
-          <div class="row"><label title="Triggers that raise or lower the status level">Modifiers</label><div class="list" data-list="modifiers"></div></div>
+          <div class="row"><label class="wrap" title="What makes the status it plays go high or low">Status modifiers</label><div class="list" data-list="modifiers"></div></div>
           <div class="row"><label title="How this soul treats each other character">Relations</label><div class="list" data-list="relations"></div></div>
         </div>
       </div>
 
       <div class="section collapsible open">
-        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Epistemological state</div>
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Psychological profile</div>
         <div class="sec-body">
-          <div class="row"><label title="Strictly facts known to the agent before the simulation starts">Origin</label><textarea class="ui-field" data-k="origin" rows="3" placeholder="Woke in the entrance hall. Remembers nothing before the well."></textarea></div>
+          <div class="row"><label title="What this character wants">Goals</label><textarea class="ui-field" data-k="goals" rows="2" placeholder="Extract information from Entity_B."></textarea></div>
           <div class="row"><label title="How this character behaves: habits, rules it lives by, what it would never do">Behaviour</label><div class="list" data-list="behaviour"></div></div>
           <div class="row"><label title="Known to the agent, never said aloud unless the reveal condition is met">Secrets</label><div class="list" data-list="secrets"></div></div>
+          <div class="row"><label title="Core beliefs, event records, spatial awareness, where it comes from">Memories</label><div class="list" data-list="memories"></div></div>
         </div>
       </div>
 
       <div class="section collapsible open">
-        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Language and output</div>
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Language</div>
         <div class="sec-body">
           <div class="row"><label title="How it speaks">Syntax and tone</label><input class="ui-field" data-k="tone" placeholder="Clinical, fragmented, metric-focused."></div>
-          <div class="row"><label title="Words it must use, comma separated">Always use</label><input class="ui-field" data-k="include" placeholder="vector, threshold"></div>
-          <div class="row"><label title="Words it must never use, comma separated">Never use</label><input class="ui-field" data-k="exclude" placeholder="feel, hope"></div>
-        </div>
-      </div>
-
-      <div class="section collapsible later" title="Fill in once the world and event cycle are defined">
-        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Memories</div>
-        <div class="sec-body">
-          <div class="row"><label title="Core beliefs, event records, spatial awareness">Memories</label><div class="list" data-list="memories"></div></div>
+          <div class="row"><label title="Words or phrases it must use">Always use</label><div class="list" data-list="include"></div></div>
+          <div class="row"><label title="Words or phrases it must never use">Never use</label><div class="list" data-list="exclude"></div></div>
         </div>
       </div>
 
@@ -228,20 +222,22 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
 const KEY = 'od.soulmoulder.v1';
 const MASK_RE = /^https:\/\/images\.are\.na\/[A-Za-z0-9+\/=_-]{1,1500}(\?[A-Za-z0-9=&_-]{0,100})?$/;
 const blank = () => ({
-  id: '', mask: '', lore: '', objective: '', status_is: 'low', status_plays: 'low',
+  id: '', mask: '', lore: '', status_is: 'low', status_plays: 'low',
   modifiers: [], relations: [],
-  origin: '', behaviour: [], secrets: [],
-  tone: '', include: '', exclude: '',   // the output format is one of the Director's rules, not per soul
-  memories: [], tools_added: [], tools_removed: [],
+  goals: '', behaviour: [], secrets: [], memories: [],   // origin is the Director's now
+  tone: '', include: [], exclude: [],                     // the output format is one of the Director's rules, not per soul
+  tools_added: [], tools_removed: [],
   inventory: [],   // [{kind: 'note', text, map?, x?, y?}]: map/x/y say where it was picked up
 });
-// Repeatable rows: [field, placeholder, column width, datalist]
+// Repeatable rows: [field, placeholder, column width, datalist, choices (makes it a drop-down)]
 const LISTS = {
-  modifiers: { add: 'Modifier', cols: [['amt', '+2', '52px'], ['trigger', 'discussing technology']] },
+  modifiers: { add: 'Modifier', cols: [['to', '', '120px', null, [['high', 'Plays high'], ['low', 'Plays low']]], ['when', 'when an audience is watching']] },
   relations: { add: 'Relation', cols: [['target', 'Entity_B'], ['attitude', 'Suspicious', null, 'dl-att']] },
   behaviour: { add: 'Behaviour', cols: [['rule', 'Every room is a test.']] },
   secrets:   { add: 'Secret',   cols: [['secret', 'Knows the well is dry'], ['reveal', 'asked twice by the same entity']] },
   memories:  { add: 'Memory',   cols: [['kind', 'Core Belief', '120px', 'dl-mem'], ['text', 'The environment is structurally unstable.']] },
+  include:   { add: 'Word',     cols: [['word', 'perimeter']] },
+  exclude:   { add: 'Word',     cols: [['word', 'sorry']] },
 };
 
 // The shared soul library lives on the toolkit API (server/worldeater_api.py). ?api=URL overrides the address.
@@ -249,13 +245,21 @@ const API = (new URLSearchParams(location.search).get('api')
   || (['localhost', '127.0.0.1', ''].includes(location.hostname) ? 'http://127.0.0.1:8787' : 'https://api.obscuredetritus.online')).replace(/\/$/, '');
 
 // Drafts and files from before Behaviour and Tools: their worldview and constraints become behaviour.
+// 'a, b' or '"a, b", "c"': quoted phrases stay whole
+const wordList = v => { const q = [...String(v || '').matchAll(/"([^"]+)"/g)].map(m => m[1].trim()).filter(Boolean);
+  return q.length ? q : String(v || '').split(',').map(w => w.trim()).filter(Boolean); };
 function upgrade(d) {
   const extra = [];
   if (typeof d.worldview === 'string' && d.worldview.trim()) extra.push({ rule: d.worldview.trim() });
   if (Array.isArray(d.negatives)) extra.push(...d.negatives.filter(r => r && String(r.rule || '').trim()).map(r => ({ rule: r.rule })));
   if (typeof d.role === 'string' && d.role.trim() && !String(d.lore || '').trim()) d.lore = d.role.trim();   // System role becomes Base lore
   if (typeof d.status === 'number') d.status_is = d.status_plays = d.status >= 6 ? 'high' : 'low';         // 1-10 becomes low/high
-  delete d.worldview; delete d.negatives; delete d.actions; delete d.format; delete d.role; delete d.status;
+  if (typeof d.objective === 'string' && d.objective.trim() && !String(d.goals || '').trim()) d.goals = d.objective.trim();       // Objective becomes Goals
+  if (typeof d.origin === 'string' && d.origin.trim()) d.memories = [{ kind: 'Origin', text: d.origin.trim() }, ...(d.memories || [])];   // Origin becomes a memory
+  for (const k of ['include', 'exclude']) if (typeof d[k] === 'string') d[k] = wordList(d[k]).map(word => ({ word }));               // comma lists become lists
+  if (Array.isArray(d.modifiers)) d.modifiers = d.modifiers.map(m => 'to' in m ? m
+    : { to: /^[-−]/.test(String(m.amt || '').trim()) ? 'low' : 'high', when: m.trigger || '' });                                      // +2 / -2 become high / low
+  delete d.worldview; delete d.negatives; delete d.actions; delete d.format; delete d.role; delete d.status; delete d.objective; delete d.origin;
   if (extra.length) d.behaviour = [...extra, ...(d.behaviour || [])];
   return d;
 }
@@ -279,28 +283,26 @@ function toMarkdown() {
   const f = (label, v) => L.push(`*   **${label}:**${String(v ?? '').trim() ? ' ' + ml(v) : ''}`);
   const sub = (s) => L.push(`    *   ${ml(s)}`);
   L.push(`# SOUL TEMPLATE: ${S.id.trim() || '[Character_Name]'}`, '');
-  L.push('## 1. Core Identity Definition');
-  f('Character ID', S.id); f('Base Lore', S.lore); f('Primary Objective Vector', S.objective);
+  L.push('## 1. Core Identity');
+  f('Character ID', S.id); f('Lore', S.lore);
   L.push('', '## 2. Improvisational Matrix & Status');
   f('Status (is)', S.status_is); f('Status (plays)', S.status_plays);
-  f('Status Modifiers', ''); rows('modifiers').forEach(r => sub(r.amt.trim() ? `${r.amt.trim()} when ${r.trigger.trim()}` : r.trigger.trim()));
+  f('Status Modifiers', ''); rows('modifiers').filter(r => r.when.trim()).forEach(r => sub(`plays ${r.to} when ${r.when.trim().replace(/^when\s+/i, '')}`));
   f('Relational Dynamics', ''); rows('relations').forEach(r => sub(`*Target ${r.target.trim()}:* ${r.attitude.trim()}`));
-  L.push('', '## 3. Epistemological State (Character Bible)');
-  f('Origin/Prior State', S.origin);
+  L.push('', '## 3. Psychological Profile');
+  f('Goals', S.goals);
   f('Behaviour', ''); rows('behaviour').forEach(r => sub(r.rule.trim()));
   f('Hidden State (Secrets)', ''); rows('secrets').forEach(r => sub(`${r.secret.trim()}${r.reveal.trim() ? ` — *reveal when:* ${r.reveal.trim()}` : ''}`));
-  L.push('', '## 4. Linguistic & Output Parameters');
-  f('Syntax/Tone', S.tone);
-  f('Lexical Constraints', '');
-  if (list(S.include).length) sub(`*Always use:* ${list(S.include).join(', ')}`);
-  if (list(S.exclude).length) sub(`*Never use:* ${list(S.exclude).join(', ')}`);
-  L.push('', '## 5. Pre-loaded Memory');
   rows('memories').forEach((r, i) => f(`Memory_${String(i + 1).padStart(2, '0')} (${r.kind.trim() || 'Note'})`, r.text));
-  L.push('', '## 6. Tools');   // only how this soul differs from the default tools in the Director's stage directions
+  L.push('', '## 4. Language');
+  f('Syntax/Tone', S.tone);
+  f('Always Use', ''); rows('include').forEach(r => sub(r.word.trim()));
+  f('Never Use', ''); rows('exclude').forEach(r => sub(r.word.trim()));
+  L.push('', '## 5. Tools');   // only how this soul differs from the default tools in the Director's stage directions
   f('Added', S.tools_added.join(', ')); f('Removed', S.tools_removed.join(', '));
-  L.push('', '## 7. Mask');   // last, because the link is long
+  L.push('', '## 6. Mask');   // last, because the link is long
   f('Mask', S.mask);
-  L.push('', '## 8. Inventory');   // what the soul holds; changes during runs
+  L.push('', '## 7. Inventory');   // what the soul holds; changes during runs
   (S.inventory || []).filter(it => String(it.text).trim()).forEach(it => f(it.map ? `Note (${it.map} ${it.x},${it.y})` : 'Note', it.text));
   return L.join('\n') + '\n';
 }
@@ -323,22 +325,25 @@ function fromMarkdown(text) {
     const v = value.trim(); let m;
     if (label === 'Character ID' || label === 'Entity ID') out.id = v;   // Entity ID: older files
     else if (label === 'Mask') out.mask = MASK_RE.test(v) ? v : '';
-    else if (label === 'Base Lore') out.lore = v;
+    else if (label === 'Lore' || label === 'Base Lore') out.lore = v;
     else if (label === 'System Role') { if (v && !out.lore) out.lore = v; }   // older files
-    else if (label === 'Primary Objective Vector') out.objective = v;
+    else if (label === 'Goals' || label === 'Primary Objective Vector') out.goals = v;   // older files: Primary Objective Vector
     else if (label === 'Status (is)') out.status_is = v.toLowerCase() === 'high' ? 'high' : 'low';
     else if (label === 'Status (plays)') out.status_plays = v.toLowerCase() === 'high' ? 'high' : 'low';
     else if (label.startsWith('Base Status Level')) out.status_is = out.status_plays = (parseInt(v) || 5) >= 6 ? 'high' : 'low';   // older files
-    else if (label === 'Status Modifiers') out.modifiers = subs.map(s => (m = s.match(/^([+\-−]?\d+)\s+(?:when\s+)?([\s\S]*)$/)) ? { amt: m[1], trigger: m[2] } : { amt: '', trigger: s });
+    else if (label === 'Status Modifiers') out.modifiers = subs.map(s => (m = s.match(/^(?:plays\s+)?(high|low)\s+(?:when\s+)?([\s\S]*)$/i)) ? { to: m[1].toLowerCase(), when: m[2] }
+      : (m = s.match(/^([+\-−]?)\d+\s+(?:when\s+)?([\s\S]*)$/)) ? { to: m[1] && '-−'.includes(m[1]) ? 'low' : 'high', when: m[2] } : { to: 'high', when: s });   // older files: +2 / -2
     else if (label === 'Relational Dynamics') out.relations = subs.map(s => (m = s.match(/^\*Target (.+?):\*\s*([\s\S]*)$/)) ? { target: m[1], attitude: m[2] } : { target: s, attitude: '' });
-    else if (label === 'Origin/Prior State') out.origin = v;
+    else if (label === 'Origin/Prior State') { if (v) out.memories.unshift({ kind: 'Origin', text: v }); }   // older files: becomes a memory
     else if (label === 'Worldview/Bias') { if (v) out.behaviour.push({ rule: v }); }   // older files
     else if (label === 'Behaviour') out.behaviour.push(...subs.map(s => ({ rule: s })));
     else if (label === 'Hidden State (Secrets)') out.secrets = subs.map(s => { const [a, b] = s.split(/\s+—\s+\*reveal when:\*\s*/); return { secret: a, reveal: b || '' }; });
     else if (label === 'Syntax/Tone') out.tone = v;
-    else if (label === 'Lexical Constraints') for (const s of subs) {
-      if ((m = s.match(/^\*Always use:\*\s*(.*)$/))) out.include = m[1];
-      if ((m = s.match(/^\*Never use:\*\s*(.*)$/))) out.exclude = m[1];
+    else if (label === 'Always Use') out.include.push(...subs.map(word => ({ word })));
+    else if (label === 'Never Use') out.exclude.push(...subs.map(word => ({ word })));
+    else if (label === 'Lexical Constraints') for (const s of subs) {   // older files: one comma-separated line each
+      if ((m = s.match(/^\*Always use:\*\s*(.*)$/))) out.include.push(...wordList(m[1]).map(word => ({ word })));
+      if ((m = s.match(/^\*Never use:\*\s*(.*)$/))) out.exclude.push(...wordList(m[1]).map(word => ({ word })));
     }
     else if ((m = label.match(/^Memory_\d+ \((.*)\)$/))) out.memories.push({ kind: m[1], text: v });
     else if (label === 'Negative Constraints') out.behaviour.push(...subs.map(s => ({ rule: s })));   // older files
@@ -369,7 +374,14 @@ function renderList(name) {
   S[name].forEach((row, i) => {
     const item = document.createElement('div'); item.className = 'item';
     item.style.gridTemplateColumns = def.cols.map(c => c[2] || 'minmax(0, 1fr)').join(' ') + ' 22px';
-    for (const [k, ph, , dl] of def.cols) {
+    for (const [k, ph, , dl, choices] of def.cols) {
+      if (choices) {   // a drop-down, e.g. Plays high / Plays low
+        const sel = document.createElement('select'); sel.className = 'ui-field';
+        for (const [v, label] of choices) sel.append(new Option(label, v));
+        if (!choices.some(([v]) => v === row[k])) row[k] = choices[0][0];
+        sel.value = row[k]; sel.onchange = () => { row[k] = sel.value; changed(); };
+        item.appendChild(sel); continue;
+      }
       const inp = document.createElement('input'); inp.className = 'ui-field'; inp.value = row[k] ?? ''; inp.placeholder = ph;
       if (dl) inp.setAttribute('list', dl);
       inp.oninput = () => { row[k] = inp.value; changed(); };
@@ -383,7 +395,7 @@ function renderList(name) {
   const add = document.createElement('button'); add.className = 'ui-add';
   add.innerHTML = `<svg class="i s"><use href="#i-plus"/></svg>${def.add}`;
   add.onclick = () => {
-    S[name].push(Object.fromEntries(def.cols.map(c => [c[0], ''])));
+    S[name].push(Object.fromEntries(def.cols.map(c => [c[0], c[4] ? c[4][0][0] : ''])));
     renderList(name); changed();
     box.querySelectorAll('.item')[S[name].length - 1]?.querySelector('input')?.focus();
   };
@@ -489,7 +501,7 @@ function changed() {
   const md = toMarkdown();
   $('#md').innerHTML = md.split('\n').map(l => l.startsWith('#') ? `<span class="hd">${esc(l)}</span>` : esc(l)).join('\n');
   $('#sFile').textContent = fileName();
-  const slots = [S.id, S.lore, S.objective, S.origin, S.tone, S.include || S.exclude]
+  const slots = [S.id, S.lore, S.goals, S.tone]
     .map(v => !!String(v).trim())
     .concat(Object.keys(LISTS).map(k => rows(k).length > 0));
   const filled = slots.filter(Boolean).length + 1;               // status always has a value
