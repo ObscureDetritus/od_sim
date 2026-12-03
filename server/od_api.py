@@ -6,7 +6,8 @@ Python standard library only. Run it behind an HTTPS proxy (Caddy) on the Contab
 Data layout (OD_DATA, default: the folder this file is in):
   world/world.json   the world, with an id per entry so simultaneous edits don't clash (the working copy)
   world/world.md     the same world as markdown, rewritten after every change
-  souls/SLUG.md      one file per soul, in the Soul Moulder template; SLUG = Entity ID, lowercase, [a-z0-9_-]
+  souls/SLUG.md      one file per soul, in the Soul Moulder template; SLUG = Entity ID, lowercase, [a-z0-9_-].
+                     Its last section, "## 8. Inventory", lists what the soul holds (notes picked up on maps).
   maps/SLUG/         one folder per map:
     map.json           the drawing: {name, width, height, legend, tiles}
     walls/X_Y.md       the graffiti on wall X,Y (just the text)
@@ -37,8 +38,8 @@ Souls (Soul Moulder): one shared library of character souls, open to everyone li
   POST /souls/ops        -> {"op": "save", "data": {...}, "base_rev": REV or null, "force": false}
                             {"op": "delete", "slug": "...", "base_rev": REV or null}
                             409 {"error", "conflict": true, "current"} when someone else saved it meanwhile.
-                            REV is a fingerprint of the file's contents; null means "this is a new soul";
-                            force overwrites.
+                            REV is a fingerprint of the file's contents without the inventory; null means
+                            "this is a new soul"; force overwrites. A save never changes the inventory.
 
 Maps (MapGen): a shared library of maps whose walls can be written on. The writing persists between runs.
   GET  /maps             -> {"maps": [{"slug", "name", "width", "height", "written", "rev", "updated"}]}
@@ -231,6 +232,11 @@ SOUL_TEXT = ['id', 'role', 'objective', 'origin', 'worldview', 'tone', 'include'
 SOUL_LISTS = {'modifiers': ['amt', 'trigger'], 'relations': ['target', 'attitude'], 'secrets': ['secret', 'reveal'],
               'memories': ['kind', 'text'], 'actions': ['act'], 'negatives': ['rule']}
 MAX_SOUL_ITEMS = 40
+# The inventory: what a soul holds, e.g. notes picked up on maps. It changes during runs, so like graffiti on a map
+# it belongs to the server: Soul Moulder saves keep it as it is, and it doesn't count towards the soul's REV.
+INVENTORY_HEAD = '## 8. Inventory'
+INVENTORY_RE = re.compile(r'^Note \(([a-z0-9_-]{1,60}) (\d{1,2}),(\d{1,2})\)$')
+MAX_INVENTORY = 200
 # A soul's mask is a picture from Are.na. Only links to Are.na's image host are kept, so a soul can't point
 # visitors' browsers at any other site.
 MASK_RE = re.compile(r'https://images\.are\.na/[A-Za-z0-9+/=_-]{1,1500}(\?[A-Za-z0-9=&_-]{0,100})?')
@@ -265,6 +271,11 @@ def fingerprint(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()[:16]
 
 
+def soul_rev(md):
+    """A soul's REV leaves the inventory out, so picking something up never blocks a Soul Moulder save."""
+    return fingerprint(md.split('\n' + INVENTORY_HEAD, 1)[0])
+
+
 def read_soul(slug):
     """The soul stored in souls/SLUG.md as {rev, updated, data, md}, or None."""
     path = soul_path(slug)
@@ -281,7 +292,7 @@ def read_soul(slug):
     data = parse_soul_markdown(md)
     if not data['id'].strip():
         data['id'] = slug   # a hand-made file without an Entity ID still gets a name
-    entry = {'rev': fingerprint(md), 'updated': int(st.st_mtime), 'data': data, 'md': md}
+    entry = {'rev': soul_rev(md), 'updated': int(st.st_mtime), 'data': data, 'md': md}
     _soul_cache[slug] = (st.st_mtime_ns, st.st_size, entry)
     return entry
 
@@ -292,6 +303,7 @@ def parse_soul_markdown(text):
     out['mask'] = ''
     out['status'] = 5
     out.update({k: [] for k in SOUL_LISTS})
+    out['inventory'] = []
     fields, cur, last_sub = [], None, False
     for raw in text.replace('\r', '').split('\n'):
         m = re.match(r'^\*\s+\*\*(.+?):\*\*\s?(.*)$', raw)
@@ -334,6 +346,9 @@ def parse_soul_markdown(text):
         elif (m := re.match(r'^Memory_\d+ \((.*)\)$', label)): out['memories'].append({'kind': m.group(1), 'text': v})
         elif label == 'Permitted Interactions': out['actions'] = [{'act': x} for x in subs]
         elif label == 'Negative Constraints': out['negatives'] = [{'rule': x} for x in subs]
+        elif (m := INVENTORY_RE.match(label)) and len(out['inventory']) < MAX_INVENTORY:
+            out['inventory'].append({'kind': 'note', 'map': m.group(1), 'x': int(m.group(2)), 'y': int(m.group(3)),
+                                     'text': plain_line(v, MAX_NOTE)})
     return out
 
 
@@ -367,8 +382,8 @@ def clean_soul(d):
     return out
 
 
-def soul_markdown(d):
-    """Same layout as Soul Moulder's toMarkdown()."""
+def soul_markdown(d, inventory=()):
+    """Same layout as Soul Moulder's toMarkdown(). The inventory comes from the server, never from the form."""
     ml = lambda v: str(v if v is not None else '').strip().replace('\r', '').replace('\n', '\n    ')
     lst = lambda v: [x.strip() for x in str(v or '').split(',') if x.strip()]
     rows = lambda k: [r for r in d.get(k, []) if any(str(x).strip() for x in r.values())]
@@ -410,6 +425,9 @@ def soul_markdown(d):
         sub(r['rule'].strip())
     L += ['', '## 7. Mask']   # last, because the link is long
     f('Mask', d.get('mask', ''))
+    L += ['', INVENTORY_HEAD]   # what the soul holds; changes during runs
+    for it in inventory:
+        f(f"Note ({it['map']} {it['x']},{it['y']})", it['text'])
     return '\n'.join(L) + '\n'
 
 
@@ -455,9 +473,10 @@ def apply_soul(op):
                          'conflict': True, 'current': {**soul_summary(slug, cur), 'data': cur['data']}}
         if not cur and len(soul_slugs()) >= MAX_SOULS:
             raise Bad('the soul library is full')
-        md = soul_markdown(data)
+        inventory = cur['data']['inventory'] if cur else []   # a save never changes what the soul holds
+        md = soul_markdown(data, inventory)
         write_file(soul_path(slug), md)
-        return 200, {'slug': slug, 'rev': fingerprint(md), 'updated': int(time.time())}
+        return 200, {'slug': slug, 'rev': soul_rev(md), 'updated': int(time.time()), 'inventory': inventory}
     if kind == 'delete':
         slug = op.get('slug')
         cur = read_soul(slug) if isinstance(slug, str) and SLUG_RE.fullmatch(slug) else None

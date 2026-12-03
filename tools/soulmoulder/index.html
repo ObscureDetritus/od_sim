@@ -45,6 +45,12 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
 #soulList .x { width: 22px; height: 22px; padding: 0; background: transparent; border: 0; color: var(--text-dim); display: inline-flex; align-items: center; justify-content: center; }
 #soulList .x:hover { background: var(--button-hover); color: var(--text); }
 #soulList .empty { padding: 10px 8px; color: var(--text-dim); }
+/* inventory: what the soul holds (filled during runs, read-only here) */
+#inv { display: flex; flex-direction: column; gap: 6px; }
+#inv .it { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; line-height: 1.4; }
+#inv .g { color: #5c8cff; }
+#inv .from { display: block; color: var(--text-dim); font-size: 11px; }
+#inv .none { color: var(--text-dim); }
 /* mask: a picture from Are.na */
 .mask-row { display: flex; gap: 10px; align-items: center; }
 .mask-box { width: 64px; height: 64px; flex: none; border: 1px dashed var(--well-border); border-radius: 2px; background: var(--well); overflow: hidden; }
@@ -187,6 +193,11 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
           <div class="row"><label title="Absolute rules it must not break">Never</label><div class="list" data-list="negatives"></div></div>
         </div>
       </div>
+
+      <div class="section collapsible open" title="What this soul holds. Filled during runs, when it picks up notes on a map; not editable here">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Inventory</div>
+        <div class="sec-body"><div id="inv"></div></div>
+      </div>
     </div>
     <div id="preview"><pre id="md"></pre></div>
   </div>
@@ -211,6 +222,7 @@ const blank = () => ({
   origin: '', worldview: '', secrets: [],
   tone: '', include: '', exclude: '', format: DEFAULT_FORMAT,
   memories: [], actions: [], negatives: [],
+  inventory: [],   // [{kind: 'note', map, x, y, text}]: kept by the server, shown here read-only
 });
 // Repeatable rows: [field, placeholder, column width, datalist]
 const LISTS = {
@@ -267,6 +279,8 @@ function toMarkdown() {
   f('Negative Constraints', ''); rows('negatives').forEach(r => sub(r.rule.trim()));
   L.push('', '## 7. Mask');   // last, because the link is long
   f('Mask', S.mask);
+  L.push('', '## 8. Inventory');   // what the soul holds; changes during runs
+  (S.inventory || []).forEach(it => f(`Note (${it.map} ${it.x},${it.y})`, it.text));
   return L.join('\n') + '\n';
 }
 
@@ -304,6 +318,7 @@ function fromMarkdown(text) {
     else if ((m = label.match(/^Memory_\d+ \((.*)\)$/))) out.memories.push({ kind: m[1], text: v });
     else if (label === 'Permitted Interactions') out.actions = subs.map(s => ({ act: s }));
     else if (label === 'Negative Constraints') out.negatives = subs.map(s => ({ rule: s }));
+    else if ((m = label.match(/^Note \(([a-z0-9_-]{1,60}) (\d{1,2}),(\d{1,2})\)$/))) out.inventory.push({ kind: 'note', map: m[1], x: +m[2], y: +m[3], text: v });
   }
   return out;
 }
@@ -353,7 +368,19 @@ function renderList(name) {
   };
   box.appendChild(add);
 }
-const renderAll = () => { bindScalars(); renderMask(); Object.keys(LISTS).forEach(renderList); changed(); };
+function renderInventory() {
+  const box = $('#inv'); box.replaceChildren();
+  const items = S.inventory || [];
+  if (!items.length) { box.append(Object.assign(document.createElement('div'), { className: 'none', textContent: 'Holds nothing yet. Notes it picks up on maps end up here.' })); return; }
+  for (const it of items) {
+    const row = document.createElement('div'); row.className = 'it';
+    const t = document.createElement('div'); t.textContent = it.text;
+    t.append(Object.assign(document.createElement('span'), { className: 'from', textContent: `note from ${it.map}, ${it.x},${it.y}` }));
+    row.append(Object.assign(document.createElement('span'), { className: 'g', textContent: '⌖' }), t);
+    box.append(row);
+  }
+}
+const renderAll = () => { bindScalars(); renderMask(); Object.keys(LISTS).forEach(renderList); renderInventory(); changed(); };
 
 document.querySelectorAll('.section.collapsible .sec-head').forEach(h => h.onclick = () => h.parentElement.classList.toggle('open'));
 
@@ -511,7 +538,11 @@ async function saveShared(force = false) {
   let res;
   try { res = await post({ op: 'save', data: S, base_rev: base, force }); }
   catch { flash("Can't reach the server. Your soul is kept in this browser; try saving again later."); return; }
-  if (res.status === 200) { shared = { slug: res.body.slug, rev: res.body.rev }; dirty = false; persist(); saveState(); heartbeat(); flash(`Saved ${S.id.trim()} for everyone.`); return; }
+  if (res.status === 200) {
+    shared = { slug: res.body.slug, rev: res.body.rev }; dirty = false;
+    if (Array.isArray(res.body.inventory)) { S.inventory = res.body.inventory; renderInventory(); loading = true; changed(); loading = false; }   // the server's inventory is the real one
+    persist(); saveState(); heartbeat(); flash(`Saved ${S.id.trim()} for everyone.`); return;
+  }
   if (res.status === 409 && res.body.conflict) {
     const who = res.body.current?.id || S.id.trim();
     const msg = base === null
