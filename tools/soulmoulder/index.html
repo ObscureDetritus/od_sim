@@ -108,7 +108,6 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
 </svg>
 
 <datalist id="dl-att"><option>Deferential</option><option>Suspicious</option><option>Collaborative</option><option>Dismissive</option><option>Protective</option><option>Hostile</option><option>Curious</option></datalist>
-<datalist id="dl-mem"><option>Core Belief</option><option>Event Record</option><option>Spatial Awareness</option></datalist>
 
 <dialog class="dlg" id="dOpen">
   <h2>Gallery</h2>
@@ -182,7 +181,7 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
           <div class="row"><label title="What this character wants">Goals</label><textarea class="ui-field" data-k="goals" rows="2" placeholder="Extract information from Entity_B."></textarea></div>
           <div class="row"><label title="How this character behaves: habits, rules it lives by, what it would never do">Behaviour</label><div class="list" data-list="behaviour"></div></div>
           <div class="row"><label title="Known to the agent, never said aloud unless the reveal condition is met">Secrets</label><div class="list" data-list="secrets"></div></div>
-          <div class="row"><label title="Core beliefs, event records, spatial awareness, where it comes from">Memories</label><div class="list" data-list="memories"></div></div>
+          <div class="row"><label title="What this character remembers: beliefs, events, places, where it comes from">Memories</label><div class="list" data-list="memories"></div></div>
         </div>
       </div>
 
@@ -235,7 +234,7 @@ const LISTS = {
   relations: { add: 'Relation', cols: [['target', 'Entity_B'], ['attitude', 'Suspicious', null, 'dl-att']] },
   behaviour: { add: 'Behaviour', cols: [['rule', 'Every room is a test.']] },
   secrets:   { add: 'Secret',   cols: [['secret', 'Knows the well is dry'], ['reveal', 'asked twice by the same entity']] },
-  memories:  { add: 'Memory',   cols: [['kind', 'Core Belief', '120px', 'dl-mem'], ['text', 'The environment is structurally unstable.']] },
+  memories:  { add: 'Memory',   cols: [['text', 'The environment is structurally unstable.']] },
   include:   { add: 'Word',     cols: [['word', 'perimeter']] },
   exclude:   { add: 'Word',     cols: [['word', 'sorry']] },
 };
@@ -255,7 +254,8 @@ function upgrade(d) {
   if (typeof d.role === 'string' && d.role.trim() && !String(d.lore || '').trim()) d.lore = d.role.trim();   // System role becomes Base lore
   if (typeof d.status === 'number') d.status_is = d.status_plays = d.status >= 6 ? 'high' : 'low';         // 1-10 becomes low/high
   if (typeof d.objective === 'string' && d.objective.trim() && !String(d.goals || '').trim()) d.goals = d.objective.trim();       // Objective becomes Goals
-  if (typeof d.origin === 'string' && d.origin.trim()) d.memories = [{ kind: 'Origin', text: d.origin.trim() }, ...(d.memories || [])];   // Origin becomes a memory
+  if (typeof d.origin === 'string' && d.origin.trim()) d.memories = [{ text: 'Origin: ' + d.origin.trim() }, ...(d.memories || [])];   // Origin becomes a memory
+  if (Array.isArray(d.memories)) d.memories = d.memories.map(m => 'kind' in m ? { text: m.kind && m.kind !== 'Note' && m.text ? `${m.kind}: ${m.text}` : (m.text || '') } : m);   // memories lose their kind
   for (const k of ['include', 'exclude']) if (typeof d[k] === 'string') d[k] = wordList(d[k]).map(word => ({ word }));               // comma lists become lists
   if (Array.isArray(d.modifiers)) d.modifiers = d.modifiers.map(m => 'to' in m ? m
     : { to: /^[-−]/.test(String(m.amt || '').trim()) ? 'low' : 'high', when: m.trigger || '' });                                      // +2 / -2 become high / low
@@ -293,7 +293,7 @@ function toMarkdown() {
   f('Goals', S.goals);
   f('Behaviour', ''); rows('behaviour').forEach(r => sub(r.rule.trim()));
   f('Hidden State (Secrets)', ''); rows('secrets').forEach(r => sub(`${r.secret.trim()}${r.reveal.trim() ? ` — *reveal when:* ${r.reveal.trim()}` : ''}`));
-  rows('memories').forEach((r, i) => f(`Memory_${String(i + 1).padStart(2, '0')} (${r.kind.trim() || 'Note'})`, r.text));
+  f('Memories', ''); rows('memories').forEach(r => sub(r.text.trim()));
   L.push('', '## 4. Language');
   f('Syntax/Tone', S.tone);
   f('Always Use', ''); rows('include').forEach(r => sub(r.word.trim()));
@@ -334,7 +334,7 @@ function fromMarkdown(text) {
     else if (label === 'Status Modifiers') out.modifiers = subs.map(s => (m = s.match(/^(?:plays\s+)?(high|low)\s+(?:when\s+)?([\s\S]*)$/i)) ? { to: m[1].toLowerCase(), when: m[2] }
       : (m = s.match(/^([+\-−]?)\d+\s+(?:when\s+)?([\s\S]*)$/)) ? { to: m[1] && '-−'.includes(m[1]) ? 'low' : 'high', when: m[2] } : { to: 'high', when: s });   // older files: +2 / -2
     else if (label === 'Relational Dynamics') out.relations = subs.map(s => (m = s.match(/^\*Target (.+?):\*\s*([\s\S]*)$/)) ? { target: m[1], attitude: m[2] } : { target: s, attitude: '' });
-    else if (label === 'Origin/Prior State') { if (v) out.memories.unshift({ kind: 'Origin', text: v }); }   // older files: becomes a memory
+    else if (label === 'Origin/Prior State') { if (v) out.memories.unshift({ text: 'Origin: ' + v }); }   // older files: becomes a memory
     else if (label === 'Worldview/Bias') { if (v) out.behaviour.push({ rule: v }); }   // older files
     else if (label === 'Behaviour') out.behaviour.push(...subs.map(s => ({ rule: s })));
     else if (label === 'Hidden State (Secrets)') out.secrets = subs.map(s => { const [a, b] = s.split(/\s+—\s+\*reveal when:\*\s*/); return { secret: a, reveal: b || '' }; });
@@ -345,7 +345,8 @@ function fromMarkdown(text) {
       if ((m = s.match(/^\*Always use:\*\s*(.*)$/))) out.include.push(...wordList(m[1]).map(word => ({ word })));
       if ((m = s.match(/^\*Never use:\*\s*(.*)$/))) out.exclude.push(...wordList(m[1]).map(word => ({ word })));
     }
-    else if ((m = label.match(/^Memory_\d+ \((.*)\)$/))) out.memories.push({ kind: m[1], text: v });
+    else if (label === 'Memories') out.memories.push(...subs.map(text => ({ text })));
+    else if ((m = label.match(/^Memory_\d+ \((.*)\)$/))) out.memories.push({ text: ['', 'Note'].includes(m[1].trim()) ? v : `${m[1].trim()}: ${v}` });   // older files
     else if (label === 'Negative Constraints') out.behaviour.push(...subs.map(s => ({ rule: s })));   // older files
     else if (label === 'Added') out.tools_added = toolNames(v);
     else if (label === 'Removed') out.tools_removed = toolNames(v);

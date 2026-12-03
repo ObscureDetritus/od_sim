@@ -256,7 +256,7 @@ def apply(w, op):
 SOUL_TEXT = ['id', 'lore', 'goals', 'tone']   # output format: the Director's rules.md; origin: the Director too
 # modifiers: what makes the status the character plays go high or low ({to: high|low, when})
 SOUL_LISTS = {'modifiers': ['to', 'when'], 'relations': ['target', 'attitude'], 'behaviour': ['rule'],
-              'secrets': ['secret', 'reveal'], 'memories': ['kind', 'text'], 'include': ['word'], 'exclude': ['word']}
+              'secrets': ['secret', 'reveal'], 'memories': ['text'], 'include': ['word'], 'exclude': ['word']}
 TOOL_NAME_RE = re.compile(r'[a-z][a-z0-9_]{0,31}')
 MAX_SOUL_TOOLS = 40
 MAX_SOUL_ITEMS = 40
@@ -414,7 +414,7 @@ def parse_soul_markdown(text):
         elif label == 'Relational Dynamics':
             out['relations'] = [{'target': m.group(1), 'attitude': m.group(2)} if (m := re.match(r'^\*Target (.+?):\*\s*(.*)$', x, re.S))
                                 else {'target': x, 'attitude': ''} for x in subs]
-        elif label == 'Origin/Prior State' and v: out['memories'].insert(0, {'kind': 'Origin', 'text': v})   # older files
+        elif label == 'Origin/Prior State' and v: out['memories'].insert(0, {'text': 'Origin: ' + v})   # older files
         elif label == 'Worldview/Bias' and v: out['behaviour'].append({'rule': v})   # older files: becomes behaviour
         elif label == 'Behaviour': out['behaviour'] += [{'rule': x} for x in subs]
         elif label == 'Hidden State (Secrets)':
@@ -426,7 +426,9 @@ def parse_soul_markdown(text):
             for x in subs:
                 if (m := re.match(r'^\*Always use:\*\s*(.*)$', x)): out['include'] += [{'word': w} for w in word_list(m.group(1))]
                 if (m := re.match(r'^\*Never use:\*\s*(.*)$', x)): out['exclude'] += [{'word': w} for w in word_list(m.group(1))]
-        elif (m := re.match(r'^Memory_\d+ \((.*)\)$', label)): out['memories'].append({'kind': m.group(1), 'text': v})
+        elif label == 'Memories': out['memories'] += [{'text': x} for x in subs]
+        elif (m := re.match(r'^Memory_\d+ \((.*)\)$', label)):   # older files: one field per memory, with a kind
+            out['memories'].append({'text': v if m.group(1).strip() in ('', 'Note') else f'{m.group(1).strip()}: {v}'})
         elif label == 'Negative Constraints': out['behaviour'] += [{'rule': x} for x in subs]   # older files: becomes behaviour
         elif label == 'Added': out['tools_added'] = tool_names(v)
         elif label == 'Removed': out['tools_removed'] = tool_names(v)
@@ -506,8 +508,9 @@ def soul_markdown(d, inventory=()):
     f('Hidden State (Secrets)', '')
     for r in rows('secrets'):
         sub(r['secret'].strip() + (f" — *reveal when:* {r['reveal'].strip()}" if r['reveal'].strip() else ''))
-    for i, r in enumerate(rows('memories')):
-        f(f"Memory_{i + 1:02d} ({r['kind'].strip() or 'Note'})", r['text'])
+    f('Memories', '')
+    for r in rows('memories'):
+        sub(r['text'].strip())
     L += ['', '## 4. Language']
     f('Syntax/Tone', d['tone'])
     f('Always Use', '')
