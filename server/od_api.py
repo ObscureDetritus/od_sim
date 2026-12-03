@@ -613,10 +613,13 @@ def apply_map(op):
             raise Bad('the map library is full')
         # the drawing comes from MapGen; the writing stays as it is (a new map may bring its own)
         ins = cur['map']['inscriptions'] if cur else clean_inscriptions(d.get('inscriptions'))
+        # for now a wall holds graffiti or an object, not both: graffiti already there wins
+        objs = [o for o in clean_objects(d.get('objects'), tiles)
+                if not (tiles[o['y']][o['x']] == '#' and ins.get(f"{o['x']},{o['y']}"))]
         m = {'name': name, 'width': w, 'height': h, 'legend': MAP_LEGEND, 'tiles': tiles,
-             'objects': clean_objects(d.get('objects'), tiles), 'inscriptions': ins}
+             'objects': objs, 'inscriptions': ins}
         write_map(slug, m)
-        return 200, {'slug': slug, 'rev': tiles_rev(m), 'inscriptions': ins}
+        return 200, {'slug': slug, 'rev': tiles_rev(m), 'inscriptions': ins, 'objects': objs}
     if kind == 'write':
         slug, x, y = op.get('slug'), op.get('x'), op.get('y')
         cur = read_map(slug) if isinstance(slug, str) and SLUG_RE.fullmatch(slug) else None
@@ -625,6 +628,8 @@ def apply_map(op):
         if not (isinstance(x, int) and isinstance(y, int) and is_wall(cur['map'], x, y)):
             raise Bad('only walls can be written on')
         text = clean_inscription(op.get('text', ''))
+        if text and any(o['x'] == x and o['y'] == y for o in cur['map'].get('objects', [])):
+            raise Bad('this wall has an object on it')   # a wall holds graffiti or an object, not both
         m = json.loads(json.dumps(cur['map']))
         if text:
             if f'{x},{y}' not in m['inscriptions'] and len(m['inscriptions']) >= MAX_INSCRIPTIONS:

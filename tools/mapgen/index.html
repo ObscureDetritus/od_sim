@@ -242,6 +242,9 @@ const IDX = Object.fromEntries(Object.entries(CANON).map(([t, ch]) => [ch, TYPES
 const MAXW = 40;
 // Objects sit on top of a floor, wall or corridor without changing the tile under them.
 const OBJ = '⌖', canHold = (x, y) => { const v = at(x, y); return v === 2 || v === 4 || (v === 1 && exposed(x, y)); };
+// For now a wall carries one thing: graffiti or an object, not both.
+const isWall = (x, y) => at(x, y) === 1 && exposed(x, y);
+const wallTaken = (x, y, by) => isWall(x, y) && (by === 'object' ? !!S.ins[`${x},${y}`] : !!S.objs[`${x},${y}`]);
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
 const at = (x, y) => (x < 0 || y < 0 || x >= S.w || y >= S.h) ? 0 : S.cells[y * S.w + x];
@@ -677,7 +680,8 @@ async function saveMap(force = false) {
   try { res = await post({ op: 'save', data: { name: S.name.trim(), width: S.w, height: S.h, tiles: tileRows(), objects: objectList(), inscriptions: S.ins }, base_rev: base, force }); }
   catch { flash("Can't reach the server. Your map is kept in this browser; try saving again later."); return; }
   if (res.status === 200) {
-    S.shared = { slug: res.body.slug, rev: res.body.rev }; S.ins = res.body.inscriptions || {};   // the walls' writing lives on the server
+    S.shared = { slug: res.body.slug, rev: res.body.rev }; S.ins = res.body.inscriptions || {};
+    if (res.body.objects) S.objs = readObjects(res.body.objects);   // the server drops objects on walls someone sprayed meanwhile   // the walls' writing lives on the server
     S.dirty = false; saveState(); draw(); changed(); S.dirty = false; saveState(); persist();
     flash(`Saved ${S.name.trim()} for everyone.`); return;
   }
@@ -766,6 +770,7 @@ const cleanWrite = t => String(t).replace(/[\u0000-\u001f\u007f]/g, ' ').replace
 let writing = null;   // [x, y] of the wall being written on
 function openWrite(x, y) {
   if (at(x, y) !== 1 || !exposed(x, y)) { closeWrite(); flash('Graffiti only goes on walls.'); return; }
+  if (wallTaken(x, y, 'graffiti')) { closeWrite(); flash('This wall has an object on it: a wall holds graffiti or an object, not both.'); return; }
   writing = [x, y];
   wWhere.textContent = `wall ${x}, ${y}`;
   wShare.textContent = S.shared ? 'saved for everyone at once' : 'kept with the map until you save it';
@@ -799,6 +804,7 @@ async function sprayAt(x, y, raw) {
     const res = await post({ op: 'write', slug: S.shared.slug, x, y, text });
     if (res.status === 200) { S.ins = res.body.inscriptions; draw(); persist(); refreshCounts(); flash(text ? `Sprayed on wall ${x}, ${y} for everyone.` : `Graffiti on wall ${x}, ${y} wiped for everyone.`); }
     else if (res.body.error === 'only walls can be written on') flash('That spot is not a wall in the saved map yet. Save the map first.');
+    else if (res.body.error === 'this wall has an object on it') flash('The saved map has an object on this wall: a wall holds graffiti or an object, not both.');
     else flash(res.body.error || 'Spraying failed.');
   } catch { flash("Can't reach the server. Try again in a moment."); }
 }
@@ -808,6 +814,7 @@ function placeObject(x, y, remove) {
   const k = `${x},${y}`;
   if (!canHold(x, y)) { flash(`Objects go on floors, walls and corridors.`); return; }
   if (remove && !S.objs[k]) return;
+  if (!S.objs[k] && wallTaken(x, y, 'object')) { flash('This wall has graffiti on it: a wall holds graffiti or an object, not both.'); return; }
   checkpoint();
   if (remove || S.objs[k]) { delete S.objs[k]; flash(`Object removed from ${x}, ${y}.`); }
   else { S.objs[k] = {}; flash(`${OBJ} placed on the ${TYPES[at(x, y)]} at ${x}, ${y}.`); }
@@ -821,11 +828,11 @@ function openSelect(x, y) {
   selecting = [x, y];
   const k = `${x},${y}`, v = at(x, y), wall = v === 1 && exposed(x, y), o = canHold(x, y) ? S.objs[k] : null;
   selWhere.textContent = `${x}, ${y} · ${v === 1 && !wall ? 'solid rock' : LABEL[TYPES[v]].toLowerCase()}`;
-  selIns.hidden = !wall; selText.value = S.ins[k] || '';
+  selIns.hidden = !wall || !!o; selText.value = S.ins[k] || '';   // a wall shows graffiti or an object, never both
   selObj.hidden = !o; selName.value = o?.name || ''; selNote.value = o?.text || '';
   selNone.hidden = wall || !!o;
   selNone.textContent = canHold(x, y) ? 'Nothing here yet.' : 'Nothing can go here: objects sit on floors, walls and corridors, graffiti on walls.';
-  selToggle.style.visibility = canHold(x, y) ? '' : 'hidden'; selToggle.textContent = o ? 'Remove object' : `Add object ${OBJ}`;
+  selToggle.style.visibility = canHold(x, y) && !(wall && !o && S.ins[k]) ? '' : 'hidden'; selToggle.textContent = o ? 'Remove object' : `Add object ${OBJ}`;
   selEdit.classList.add('open');
   const left = Math.max(4, Math.min(ox + (x + 1) * cell + 6, CW - selEdit.offsetWidth - 4));
   const top = Math.max(4, Math.min(oy + y * cell, CH - selEdit.offsetHeight - 4));
@@ -848,6 +855,7 @@ function applySelect() {
 selOk.onclick = () => { applySelect(); closeSelect(); };
 selToggle.onclick = () => {
   const [x, y] = selecting, k = `${x},${y}`;
+  if (!S.objs[k] && isWall(x, y) && cleanWrite(selText.value)) { flash('Wipe the graffiti first: a wall holds graffiti or an object, not both.'); return; }
   applySelect(); checkpoint();
   if (S.objs[k]) { delete S.objs[k]; flash(`Object removed from ${x}, ${y}.`); }
   else S.objs[k] = {};
