@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial</title>
+<link rel="stylesheet" href="../../shared/ui.css?v=4">
+<style>
+#main { grid-template-columns: 240px 1fr; }
+#nav { background: var(--panel); border-right: 1px solid var(--edge); overflow-y: auto; padding: 10px 8px; display: flex; flex-direction: column; gap: 4px; }
+.nav-item { display: flex; align-items: center; gap: 8px; padding: 7px 9px; background: var(--well); border: 1px solid var(--edge);
+  border-radius: 2px; color: var(--text); text-align: left; cursor: pointer; font-size: 11.5px; }
+.nav-item:hover { background: var(--well-hover); }
+.nav-item.on { background: #181818; border-color: var(--accent); color: var(--value); font-weight: 600; }
+.nav-num { color: var(--text-dim); font-variant-numeric: tabular-nums; min-width: 18px; }
+#content { overflow-y: auto; padding: 24px 32px; max-width: 820px; user-select: text; }
+#content h1 { font: 700 22px/1.2 var(--serif); color: var(--value); margin: 0 0 8px; }
+#content .sub { color: var(--text-dim); margin: 0 0 18px; font-size: 12px; }
+.card { background: var(--well); border: 1px solid var(--edge); border-radius: 2px; padding: 12px 14px; margin-bottom: 12px; }
+.card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--value); margin: 0 0 8px; }
+.card p { margin: 0 0 8px; line-height: 1.55; color: var(--text); }
+.card p:last-child { margin-bottom: 0; }
+.card ul { margin: 0; padding-left: 18px; line-height: 1.65; color: var(--text); }
+.kbd { display: inline-block; padding: 1px 5px; background: #181818; border: 1px solid var(--well-border); border-radius: 2px; color: var(--value); font-size: 11px; }
+.flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0; font-size: 11.5px; }
+.flow .box { padding: 5px 9px; background: #121212; border: 1px solid var(--well-border); color: var(--value); }
+.flow .arr { color: var(--text-dim); }
+.step-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--edge); }
+@media (max-width: 720px) { #main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } #nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--edge); } #content { padding: 16px; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-home" viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/></symbol>
+</svg>
+
+<div id="app">
+  <div id="toolbar">
+    <div class="l">
+      <a class="tool home" href="../../index.html" title="All tools"><svg class="i"><use href="#i-home"/></svg></a>
+      <div class="vsep"></div>
+      <div class="title">Tutorial</div>
+    </div>
+    <div style="color:var(--value);font-weight:600;" id="hdrStep"></div>
+    <div class="r">
+      <button class="ui-btn" id="bPrev">← Prev</button>
+      <button class="ui-btn primary" id="bNext">Next →</button>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="nav"></div>
+    <div id="content"></div>
+  </div>
+
+  <div id="status">
+    <div class="cell"><i class="led on"></i><span>Interactive Walkthrough</span></div>
+    <div class="cell grow">Use ← / → arrow keys or click any chapter on the left.</div>
+    <div class="cell" id="sProg">1 / 6</div>
+  </div>
+</div>
+
+<script>
+const STEPS = [
+  {
+    title: '1. The Toolkit',
+    sub: 'Five tools build one world. Everything is saved on a shared server, for everyone.',
+    toolUrl: '../../index.html',
+    toolLabel: 'Open the Toolkit',
+    html: `
+      <div class="card">
+        <h2>How the parts fit</h2>
+        <div class="flow">
+          <span class="box">World Eater (facts)</span><span class="arr">+</span>
+          <span class="box">Soul Moulder (characters)</span><span class="arr">+</span>
+          <span class="box">MapGen (space)</span><span class="arr">+</span>
+          <span class="box">Orchestrator (rules &amp; pacing)</span><span class="arr">→</span>
+          <span class="box">Play (the run)</span>
+        </div>
+        <p>Each tool edits one part of the world. <b>Play</b> reads all of them and runs the event: agents act, the Orchestrator paces it.</p>
+      </div>
+      <div class="card">
+        <h2>Saved for everyone</h2>
+        <ul>
+          <li>Everything lives on the shared server (<code>api.obscuredetritus.online</code>), not in your browser. Agents read the same files.</li>
+          <li>The bottom bar says <b style="color:var(--ok)">saved for everyone</b> when what you see matches the server, and <b style="color:var(--draft)">draft</b> while you have unsaved changes. Drafts stay in your browser until you <b>Save</b> (<span class="kbd">⌘S</span>).</li>
+          <li>If someone else saved the same thing after you opened it, Save asks before replacing their version.</li>
+          <li>The server keeps a backup every 12 hours, for 14 days.</li>
+        </ul>
+      </div>`
+  },
+  {
+    title: '2. World Eater',
+    sub: 'The facts every character knows about the world when it spawns.',
+    toolUrl: '../worldeater/index.html',
+    toolLabel: 'Open World Eater →',
+    html: `
+      <div class="card">
+        <h2>Writing the world</h2>
+        <ul>
+          <li>Type a fact in the <b>Entry</b> box and press <span class="kbd">Enter</span> to add it (<span class="kbd">Shift+Enter</span> for a new line).</li>
+          <li>Click an entry to edit it; drag its grip to reorder; <b>×</b> removes it.</li>
+          <li>Changes are shared at once: everyone sees the same list, and it's written to <code>world.md</code>, the file agents read.</li>
+        </ul>
+      </div>`
+  },
+  {
+    title: '3. Soul Moulder',
+    sub: 'Characters: who they are, how they hold status, what they want, how they speak, what they can do and hold.',
+    toolUrl: '../soulmoulder/index.html',
+    toolLabel: 'Open Soul Moulder →',
+    html: `
+      <div class="card">
+        <h2>The form</h2>
+        <ul>
+          <li><b>Core identity:</b> Character ID, a <b>Mask</b> (a picture from Are.na: Choose, Random or Remove) and <b>Lore</b>.</li>
+          <li><b>Status transactions:</b> what the character <b>Is</b> and what it <b>Plays</b>, each Low or High. <b>Status modifiers</b> make the played status go high or low (<i>Plays low · when Corvo is in the room</i>). <b>Relations</b> say how it treats others.</li>
+          <li><b>Psychological profile:</b> Goals, Behaviour, Secrets (with when to reveal them) and Memories.</li>
+          <li><b>Language:</b> syntax and tone, and lists of words it must always or never use.</li>
+          <li><b>Tools:</b> starts with the Orchestrator's default tools; <b>×</b> takes one away, <b>Add a tool…</b> gives a special one (hover a tool to see what it does).</li>
+          <li><b>Inventory:</b> objects the character holds (notes for now). Notes it picks up on maps land here too, saying where they came from.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>Gallery and files</h2>
+        <ul>
+          <li><b>Gallery</b> lists every saved soul with its mask and lore. A <span style="color:var(--error)">●</span> red dot means someone else has that soul open right now.</li>
+          <li><b>Import</b> opens a <code>.md</code> soul file; <b>Export</b> copies or downloads the markdown shown on the right, which is exactly the file agents read.</li>
+        </ul>
+      </div>`
+  },
+  {
+    title: '4. MapGen',
+    sub: 'The space: a 32×32 map of rooms, walls, doors and corridors, with graffiti, notes and pianos.',
+    toolUrl: '../mapgen/index.html',
+    toolLabel: 'Open MapGen →',
+    html: `
+      <div class="card">
+        <h2>Drawing</h2>
+        <ul>
+          <li><b>New</b> asks for the map's name; it shows at the top and you can click it to rename.</li>
+          <li>Tiles <span class="kbd">1</span>–<span class="kbd">6</span>: Empty, Wall, Floor, Door, Corridor, Stairs. Tools: Pencil (<span class="kbd">B</span>, right-drag erases), Rectangle (<span class="kbd">R</span>), Room (<span class="kbd">M</span>), Fill (<span class="kbd">F</span>).</li>
+          <li>Scroll to pan, pinch or <span class="kbd">⌘</span>-scroll to zoom, <span class="kbd">Space</span>-drag to pan, <span class="kbd">0</span> resets the view, <span class="kbd">G</span> shows cell lines.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>Things on the map</h2>
+        <ul>
+          <li><b>Graffiti</b> (<span class="kbd">W</span>): click a wall to spray up to 40 characters, shown as a yellow ﾒ. Graffiti stays between runs; agents can write it too.</li>
+          <li><b>Note</b> (<span class="kbd">O</span>): a blue ⌖ on a floor, wall or corridor, holding a random text from the Are.na channel <i>npc-dialogues</i>. Agents can read and pick notes up. A wall holds graffiti or a note, not both.</li>
+          <li><b>Piano</b> (<span class="kbd">P</span>): a 3×1 piano on free floor; <span class="kbd">E</span> turns it. Souls with the <code>play_piano</code> tool can play it.</li>
+          <li><b>Select</b> (<span class="kbd">V</span>): click any cell to see what's on it, edit its graffiti, or add and remove notes.</li>
+          <li><b>Save</b> shares the map; <b>Gallery</b> opens everyone's maps; <b>Export</b> gives the map as text or JSON.</li>
+        </ul>
+      </div>`
+  },
+  {
+    title: '5. Orchestrator',
+    sub: 'Runs the event: a character, the stage directions every agent follows, the tools, and the play structure.',
+    toolUrl: '../orchestrator/index.html',
+    toolLabel: 'Open Orchestrator →',
+    html: `
+      <div class="card">
+        <h2>Character, rules and tools</h2>
+        <ul>
+          <li><b>Orchestrator:</b> its name, lore, tone and behaviour: how it speaks to the cast and narrates.</li>
+          <li><b>Stage directions:</b> rules every agent follows, whoever they are, and the <b>Output format</b> they answer in.</li>
+          <li><b>Tools:</b> every tool agents can have. <b>Default</b> ones go to every soul; <b>Special</b> ones only to souls that add them in Soul Moulder. The description is what the agent is told.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>Play structure</h2>
+        <ul>
+          <li><b>Tick length</b> sets how long a tick lasts; every time is also shown in minutes and seconds.</li>
+          <li><b>Beats</b> run in order. Each has an id, a duration in ticks, what happens, and an optional <b>Moves on when</b> that ends the beat at once.</li>
+          <li><b>Actions</b> fire at a tick of their beat: <i>Play music</i> and <i>Sound effect</i> (audio from Are.na), <i>Speak text</i> (the computer's voices, with rate and pitch), <i>Show text</i>, <i>Message cast</i>. The ▶ button tries one here.</li>
+        </ul>
+      </div>`
+  },
+  {
+    title: '6. Play',
+    sub: 'Run the event: the cast on the map, the Orchestrator pacing the beats, every turn written down.',
+    toolUrl: '../play/index.html',
+    toolLabel: 'Open Play →',
+    html: `
+      <div class="card">
+        <h2>Setting up a run</h2>
+        <ul>
+          <li>Pick a <b>Map</b> from the Gallery and choose the <b>Cast</b>: Play loads the world, the souls, the map and the Orchestrator from the server.</li>
+          <li><b>API</b> holds your own OpenRouter key and model; it stays in your browser and is never saved anywhere else. Keep <b>Dry-Run</b> on to try a run for $0.00 with made-up answers.</li>
+          <li><b>Keep changes</b> (off by default) writes what agents do back to the world: graffiti, notes picked up or dropped, pieces played. Leave it off to rehearse.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>During the run</h2>
+        <ul>
+          <li><span class="kbd">Space</span> or <b>Step 1 Tick</b> advances; <b>Auto</b> runs at the tick length; type in the event box to inject something.</li>
+          <li>The <b>Play structure</b> panel shows the current beat and its actions; they fire on their tick (music, voices, text), and <b>Next beat</b> moves on by hand.</li>
+          <li>Each turn, agents think, choose their played status, speak, and use one of their tools: move, read, write, pick up, drop, play the piano.</li>
+          <li>Drag to orbit the 3D view, scroll to zoom; click a character or object to inspect it.</li>
+          <li><b>Save</b> downloads the transcript as <code>.md</code> or <code>.json</code>.</li>
+        </ul>
+      </div>`
+  }
+];
+
+let cur = 0;
+const nav = document.getElementById('nav'), content = document.getElementById('content');
+const hashStep = parseInt(location.hash.slice(1)) - 1; if (hashStep >= 0 && hashStep < STEPS.length) cur = hashStep;
+
+function render() {
+  nav.innerHTML = '';
+  STEPS.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.className = 'nav-item' + (i === cur ? ' on' : '');
+    b.innerHTML = `<span class="nav-num">0${i + 1}</span><span>${s.title.replace(/^\d+\.\s*/, '')}</span>`;
+    b.onclick = () => { cur = i; render(); };
+    nav.appendChild(b);
+  });
+  const s = STEPS[cur];
+  hdrStep.textContent = STEPS[cur].title.replace(/^\d+\.\s*/, "");
+  sProg.textContent = `${cur + 1} / ${STEPS.length}`;
+  bPrev.disabled = cur === 0;
+  bNext.disabled = cur === STEPS.length - 1;
+  content.innerHTML = `
+    <h1>${s.title}</h1>
+    <p class="sub">${s.sub}</p>
+    ${s.html}
+    <div class="step-footer">
+      <a class="ui-btn primary" href="${s.toolUrl}" style="text-decoration:none">${s.toolLabel}</a>
+      <div style="display:flex;gap:6px;">
+        <button class="ui-btn" ${cur === 0 ? 'disabled' : ''} onclick="go(${cur - 1})">← Previous</button>
+        <button class="ui-btn" ${cur === STEPS.length - 1 ? 'disabled' : ''} onclick="go(${cur + 1})">Next Step →</button>
+      </div>
+    </div>`;
+  content.scrollTop = 0;
+  history.replaceState(null, '', '#' + (cur + 1));
+}
+
+function go(i) { cur = Math.max(0, Math.min(STEPS.length - 1, i)); render(); }
+bPrev.onclick = () => go(cur - 1);
+bNext.onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') go(cur + 1);
+  if (e.key === 'ArrowLeft') go(cur - 1);
+});
+
+render();
+</script>
+</body>
+</html>

@@ -4,7 +4,1003 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Play</title>
-<style>html, body { margin: 0; height: 100%; background: #000; color-scheme: dark; }</style>
+<link rel="stylesheet" href="../../shared/ui.css?v=4">
+<style>
+/* Based on Levi's Play (levi branch), adapted to the toolkit's shared server data. */
+#main { grid-template-columns: minmax(0, 1fr) 360px; }
+#work { display: grid; grid-template-rows: minmax(260px, 55%) 1fr; min-height: 0; overflow: hidden; }
+#viewport { position: relative; border-bottom: 1px solid var(--edge); background: #090909; overflow: hidden; min-height: 220px; }
+#cv { position: relative; z-index: 2; display: block; width: 100%; height: 100%; cursor: grab; background: transparent; }
+#cv:active { cursor: grabbing; }
+#tower-anchor { position: absolute; pointer-events: none; z-index: 3; transform: translate(-50%, -72%); transition: opacity .15s; }
+#tower-anchor img { display: block; width: 64px; height: auto; filter: grayscale(15%) contrast(105%); }
+.cam-bar { position: absolute; bottom: 8px; left: 8px; display: flex; gap: 4px; z-index: 4; }
+.cam-bar .ui-btn { font-size: 10.5px; height: 20px; padding: 0 7px; background: rgba(12,12,12,.92); }
+.hud-top { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; z-index: 4; }
+.hud-pill { padding: 2px 7px; background: rgba(8,8,8,.9); border: 1px solid var(--edge); color: var(--text-dim); font-size: 11px; }
+.hud-pill b { color: var(--value); }
+#showText { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 5; max-width: 80%; padding: 10px 16px;
+  background: rgba(0,0,0,.86); border: 1px solid var(--value); color: #fff; font: 600 16px/1.35 var(--mono); text-align: center; display: none; pointer-events: none; white-space: pre-wrap; }
+#ledgerWrap { display: grid; grid-template-rows: auto 1fr; min-height: 0; overflow: hidden; }
+#ctrlBar { padding: 6px 10px; border-bottom: 1px solid var(--edge); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--rack); }
+#ctrlBar .keep { display: flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 11px; }
+#feed { overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; user-select: text; }
+.tick-hdr { background: #141414; border: 1px solid var(--edge); border-left: 2px solid var(--accent); padding: 3px 8px; color: var(--value); font-weight: 600; font-size: 11px; }
+.narr-box { background: #0c0c0c; border: 1px dashed var(--well-border); padding: 6px 8px; color: var(--text); font-size: 11.5px; }
+.narr-epi { background: #101010; border: 1px solid #2b2b2b; border-left: 2px solid #9a9a9a; padding: 6px 8px; color: #c4c4c4; font-size: 11.5px; font-style: italic; }
+.cue-line { color: #5c8cff; font-size: 11px; }
+.turn { border-bottom: 1px solid #161616; padding-bottom: 6px; }
+.turn-hdr { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 2px; font-size: 11.5px; }
+.turn-id { color: var(--value); font-weight: 700; }
+.turn-tag { border: 1px solid var(--well-border); padding: 0 4px; font-size: 10px; color: var(--text-dim); }
+.turn-meter { color: #b8b8b8; font-size: 10.5px; }
+.turn-thought { color: var(--text-dim); font-size: 11px; white-space: pre-wrap; margin-bottom: 2px; }
+.turn-action { color: #cfcfcf; font-style: italic; font-size: 11.5px; margin-bottom: 2px; }
+.turn-speech { color: #ffffff; background: #141414; border-left: 2px solid var(--accent); padding: 3px 7px; display: inline-block; margin-top: 2px; }
+.turn-item { color: #d4d4d4; font-size: 10.5px; margin-top: 2px; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 11px; }
+.tbl th, .tbl td { border: 1px solid var(--edge); padding: 4px 5px; text-align: left; vertical-align: top; }
+.tbl th { background: var(--rack-head); color: var(--text-dim); font-weight: 600; }
+.tbl tr.row-click { cursor: pointer; }
+.tbl tr.row-click:hover { background: var(--well-hover); }
+.dossier-row { margin-bottom: 5px; font-size: 11px; line-height: 1.4; }
+.dossier-lbl { color: var(--text-dim); text-transform: uppercase; font-size: 10px; }
+.dossier-mask { width: 56px; height: 56px; object-fit: cover; border: 1px solid var(--edge); float: right; margin-left: 8px; }
+.beats { display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+.beat-row { border: 1px solid var(--edge); padding: 4px 6px; color: var(--text-dim); }
+.beat-row.now { border-color: var(--value); color: var(--text); }
+.beat-row.done { opacity: .45; }
+.beat-row b { color: var(--value); }
+.beat-row .acts { margin-top: 2px; color: var(--text-dim); }
+.beat-row .acts .fired { color: #5c8cff; }
+.led.live { background: #55ff55; }
+.led.warn { background: #ffff55; }
+.led.err { background: #ff5555; }
+dialog { background: #0a0a0a; color: var(--text); border: 1px solid var(--well-border); border-radius: 2px;
+  padding: 14px 16px; width: min(440px, calc(100vw - 24px)); box-shadow: 0 12px 36px rgba(0,0,0,.8); }
+dialog::backdrop { background: rgba(0,0,0,.72); }
+dialog h2 { margin: 0 0 10px; font-size: 13px; color: var(--value); font-weight: 600; }
+dialog .row { grid-template-columns: 108px 1fr; margin-bottom: 8px; }
+dialog .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; }
+#castList { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow-y: auto; border: 1px solid var(--edge); padding: 4px; }
+#castList label { display: flex; align-items: center; gap: 8px; padding: 3px 4px; cursor: pointer; }
+#castList label:hover { background: var(--well-hover); }
+#castList .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+#castList .lore { color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#selMap { width: 170px; }
+.note-sm { font-size: 10.5px; color: var(--text-dim); line-height: 1.4; margin-bottom: 8px; }
+@media (max-width: 900px) {
+  #main { grid-template-columns: 1fr; grid-template-rows: 1fr 280px; }
+  #side { border-left: 0; border-top: 1px solid var(--edge); }
+}
+</style>
 </head>
-<body></body>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-home" viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 2v8 M4.5 7L8 10.5 11.5 7 M2.5 13.5h11"/></symbol>
+  <symbol id="i-key" viewBox="0 0 16 16"><circle cx="5.5" cy="8" r="3"/><path d="M8.5 8h6 M12 8v2.5 M14 8v2"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 12 12"><path d="M4.5 3L7.5 6 4.5 9"/></symbol>
+</svg>
+
+<datalist id="dl-models">
+  <option value="deepseek/deepseek-chat">DeepSeek V3 (cheap &amp; fast)</option>
+  <option value="mistralai/mistral-small-3.2-24b-instruct">Mistral Small 3.2 24B</option>
+  <option value="qwen/qwen3-30b-a3b">Qwen3 30B-A3B</option>
+  <option value="google/gemma-4-26b">Gemma 4 26B</option>
+  <option value="openai/gpt-4o-mini">GPT-4o mini</option>
+  <option value="anthropic/claude-3.5-haiku">Claude 3.5 Haiku</option>
+</datalist>
+
+<!-- API settings: the key stays in this browser only -->
+<dialog id="dApi">
+  <form method="dialog">
+    <h2>Model and API key (this browser only)</h2>
+    <p class="note-sm">Your key is kept in this browser and sent only to the endpoint below (OpenRouter, or your own local server). It is never saved on the toolkit's server or in any export.</p>
+    <div class="row"><label>Dry-Run</label>
+      <div style="display:flex;align-items:center;gap:8px;"><button type="button" class="switch" id="swDryRun"></button><span style="font-size:11px;color:var(--text-dim)">$0.00, made-up answers, for trying a run</span></div></div>
+    <div class="row"><label>OpenRouter key</label><input class="ui-field" id="fApiKey" type="password" autocomplete="off" placeholder="sk-or-v1-…"></div>
+    <div class="row"><label>Endpoint</label><input class="ui-field" id="fBaseUrl" placeholder="https://openrouter.ai/api/v1/chat/completions"></div>
+    <div class="row"><label>Model</label><input class="ui-field" id="fModel" list="dl-models" placeholder="deepseek/deepseek-chat"></div>
+    <div class="row"><label>Budget cap ($)</label><input class="ui-field num" id="fBudget" type="number" step="0.10" min="0.05"></div>
+    <p class="note-sm">For a local model (Ollama, llama.cpp), set the endpoint to <code>http://localhost:11434/v1/chat/completions</code> and leave the key empty.</p>
+    <div class="btns">
+      <button type="button" class="ui-btn" id="bClearKey">Clear key</button>
+      <button type="submit" class="ui-btn" value="cancel">Cancel</button>
+      <button type="button" class="ui-btn primary" id="bSaveApi">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dCast">
+  <h2>Cast</h2>
+  <p class="note-sm">The souls in this run. Everyone ticked is placed on the map when the run starts.</p>
+  <div id="castList"></div>
+  <div class="btns">
+    <button class="ui-btn" id="bCastAll">All</button>
+    <button class="ui-btn" id="bCastNone">None</button>
+    <button class="ui-btn primary" id="bCastOk">Start with this cast</button>
+  </div>
+</dialog>
+
+<div id="app">
+  <div id="toolbar">
+    <div class="l">
+      <a class="tool home" href="../../index.html" title="All tools"><svg class="i"><use href="#i-home"/></svg></a>
+      <div class="vsep"></div>
+      <div class="title">Play</div>
+    </div>
+    <div></div>
+    <div class="r">
+      <select class="ui-field" id="selMap" title="The map this run happens on"></select>
+      <button class="ui-btn" id="bCast" title="Choose who takes part">Cast</button>
+      <button class="ui-btn" id="bApi" title="Model, API key, Dry-Run"><i class="led" id="apiLed"></i><svg class="i s"><use href="#i-key"/></svg><span id="apiLbl">API</span></button>
+      <button class="ui-btn" id="bReload" title="Load the world, souls, map and Orchestrator again from the server">Reload</button>
+      <button class="ui-btn" id="bTutorial" title="How Play works">Tutorial</button>
+      <button class="ui-btn" id="bExport"><svg class="i s"><use href="#i-down"/></svg>Save</button>
+      <div class="menu" id="mExport">
+        <button data-x="log-md">Download transcript (.md)</button>
+        <button data-x="log-json">Download transcript (.json)</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="work">
+      <div id="viewport">
+        <div class="hud-top">
+          <span class="hud-pill">BEAT <b id="lblBeat">–</b></span>
+          <span class="hud-pill">TICK <b id="lblBeatTick">–</b></span>
+          <span class="hud-pill">TIME <b id="lblTime">0:00</b></span>
+          <span class="hud-pill">TOTAL TICKS <b id="lblTick">0</b></span>
+          <span class="hud-pill" id="hudBusy" style="display:none;border-color:#cfcfcf;color:#ffffff;">COMPUTING TICK…</span>
+        </div>
+        <div id="tower-anchor"><img src="../../shared/tower.gif" alt=""></div>
+        <div id="showText"></div>
+        <canvas id="cv"></canvas>
+        <div class="cam-bar">
+          <button class="ui-btn" onclick="setCam('iso')">3D ISO</button>
+          <button class="ui-btn" onclick="setCam('top')">TOP-DOWN</button>
+          <button class="ui-btn" onclick="setCam('low')">LOW POV</button>
+          <button class="ui-btn" onclick="setCam('iso')">RESET</button>
+          <button class="ui-btn" id="bTower" onclick="toggleTower()">TOWER: ON</button>
+        </div>
+      </div>
+      <div id="ledgerWrap">
+        <div id="ctrlBar">
+          <button class="ui-btn primary" id="bTick" title="Advance 1 tick (Space)">Step 1 Tick</button>
+          <button class="ui-btn" id="bAuto" title="Run tick after tick at the tick length">Auto: Off</button>
+          <button class="ui-btn" id="bNextBeat" title="End this beat now and start the next one">Next beat</button>
+          <button class="ui-btn" id="bReset" title="Start the run again from the first beat">Reset</button>
+          <span class="keep" title="On: graffiti, notes picked up or dropped and pieces played are saved to the shared maps and souls. Off: the run changes nothing outside this page."><button class="switch" id="swKeep"></button>Keep changes</span>
+          <input class="ui-field" id="inpEvent" style="flex:1;min-width:160px;" placeholder="Inject an event or a direction (Enter)…">
+          <button class="ui-btn" id="bInject">Inject</button>
+        </div>
+        <div id="feed"></div>
+      </div>
+    </div>
+    <div id="side">
+      <div class="section collapsible open">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Inspector</div>
+        <div class="sec-body" id="inspector"></div>
+      </div>
+      <div class="section collapsible open">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Play structure <span id="beatCount" style="margin-left:auto;color:var(--text-dim);font-weight:400;font-size:11px;"></span></div>
+        <div class="sec-body"><div class="beats" id="beatList"></div></div>
+      </div>
+      <div class="section collapsible open">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Entities <span id="entCount" style="margin-left:auto;color:var(--text-dim);font-weight:400;font-size:11px;">0</span></div>
+        <div class="sec-body">
+          <table class="tbl" id="tblAgents"><thead><tr><th>Entity</th><th>Is / plays</th><th>Pos</th><th>Holds</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+      <div class="section collapsible open">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Map objects <span id="objCount" style="margin-left:auto;color:var(--text-dim);font-weight:400;font-size:11px;">0</span></div>
+        <div class="sec-body">
+          <table class="tbl" id="tblObjs"><thead><tr><th>Object</th><th>Grid</th><th>Says</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+      <div class="section collapsible">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>World facts <span id="worldCount" style="margin-left:auto;color:var(--text-dim);font-weight:400;font-size:11px;">0</span></div>
+        <div class="sec-body" id="worldList" style="font-size:11px;color:var(--text-dim);gap:4px;"></div>
+      </div>
+    </div>
+  </div>
+  <div id="status">
+    <div class="cell"><i class="led" id="sLed"></i><span id="sMode">DRY-RUN</span></div>
+    <div class="cell" id="sModel">deepseek/deepseek-chat</div>
+    <div class="cell" id="sSpent">$0.00000</div>
+    <div class="cell grow" id="sMsg" style="color:var(--value)"></div>
+    <div class="cell" id="sMapInfo"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// DATA: everything comes from the toolkit's shared server
+// (World Eater's world, Soul Moulder's souls, MapGen's maps, the Orchestrator's stage directions)
+// ============================================================================
+const API = (new URLSearchParams(location.search).get('api')
+  || (['localhost', '127.0.0.1', ''].includes(location.hostname) ? 'http://127.0.0.1:8787' : 'https://api.obscuredetritus.online')).replace(/\/$/, '');
+const PREFS_KEY = 'od.play.prefs.v1', API_KEY_STORAGE = 'od.play.api.v1';
+const PRICING = {
+  'deepseek/deepseek-chat': [0.14, 0.28], 'mistralai/mistral-small-3.2-24b-instruct': [0.06, 0.18], 'qwen/qwen3-30b-a3b': [0.08, 0.24],
+  'google/gemma-4-26b': [0.10, 0.25], 'openai/gpt-4o-mini': [0.15, 0.60], 'anthropic/claude-3.5-haiku': [1.00, 5.00],
+};
+const PALETTE = ['#c2410c', '#2563eb', '#15803d', '#a16207', '#7e22ce', '#0e7490', '#be123c', '#d4d4d4'];
+const colorForId = id => { let h = 0; for (const c of String(id || 'E')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
+const MAP_IDX = { ' ': 0, '#': 1, '.': 2, '+': 3, ':': 4, '%': 5 };
+
+function loadJSON(key, def) { try { return { ...def, ...(JSON.parse(localStorage.getItem(key)) || {}) }; } catch { return { ...def }; } }
+let apiCfg = loadJSON(API_KEY_STORAGE, { dryRun: true, apiKey: '', baseUrl: 'https://openrouter.ai/api/v1/chat/completions', model: 'deepseek/deepseek-chat', maxBudgetUsd: 1 });
+let prefs = loadJSON(PREFS_KEY, { map: '', cast: null, keep: false });
+const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {} };
+
+let world = { facts: [] }, souls = {}, mapList = [], mapEntry = null, stage = null;
+let mapData = null, sim = null, selected = null, isBusy = false, autoTimer = null;
+
+let flashTimer = 0;
+function flash(msg) { sMsg.textContent = msg; clearTimeout(flashTimer); flashTimer = setTimeout(() => sMsg.textContent = '', 5000); }
+const getJSON = async path => { const r = await fetch(API + path, { cache: 'no-store' }); if (!r.ok) throw new Error(`${path}: ${r.status}`); return r.json(); };
+const post = async (path, op) => { const r = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(op) });
+  return { status: r.status, body: await r.json().catch(() => ({})) }; };
+
+async function loadAll() {
+  flash('Loading the world, souls, maps and Orchestrator…');
+  try {
+    const [w, sl, ml, st] = await Promise.all([getJSON('/world'), getJSON('/souls'), getJSON('/maps'), getJSON('/stage_directions')]);
+    world = w; mapList = ml.maps || []; stage = st.data;
+    const full = await Promise.all((sl.souls || []).map(s => getJSON('/souls/' + encodeURIComponent(s.slug)).catch(() => null)));
+    souls = {}; full.filter(Boolean).forEach(e => { souls[e.slug] = e.data; });
+    if (!mapList.some(m => m.slug === prefs.map)) prefs.map = mapList[0]?.slug || '';
+    mapEntry = prefs.map ? await getJSON('/maps/' + encodeURIComponent(prefs.map)) : null;
+    if (!Array.isArray(prefs.cast)) prefs.cast = Object.keys(souls);
+    prefs.cast = prefs.cast.filter(s => souls[s]);
+    savePrefs();
+    flash('Loaded the world, souls, map and Orchestrator.');
+  } catch (e) { flash("Can't reach the server: " + e.message); }
+  selMap.replaceChildren(...(mapList.length ? mapList.map(m => new Option(m.name, m.slug)) : [new Option('No maps saved yet', '')]));
+  selMap.value = prefs.map;
+  initSim();
+}
+
+// ============================================================================
+// TF-IDF EPISODIC MEMORY (from Levi's Play)
+// ============================================================================
+const tokenize = t => (String(t || '').toLowerCase().match(/\b[a-z0-9]{3,}\b/g) || []);
+function tfMap(words) { const m = {}; words.forEach(w => m[w] = (m[w] || 0) + 1); const n = words.length || 1; Object.keys(m).forEach(k => m[k] /= n); return m; }
+function cosineSim(a, b) { let d = 0, ma = 0, mb = 0; for (const k in a) { ma += a[k] * a[k]; if (b[k]) d += a[k] * b[k]; } for (const k in b) mb += b[k] * b[k]; return ma && mb ? d / Math.sqrt(ma * mb) : 0; }
+function retrieveMemories(list, query, k = 2) {
+  const q = tfMap(tokenize(query));
+  return (list || []).map(m => ({ m, s: cosineSim(q, tfMap(tokenize(m.text))) })).sort((a, b) => b.s - a.s).slice(0, k).map(x => x.m);
+}
+
+// ============================================================================
+// SIMULATION SET-UP
+// ============================================================================
+function buildMapData() {
+  if (!mapEntry) return { w: 16, h: 12, cells: new Array(16 * 12).fill(0), name: '' };
+  const m = mapEntry.map;
+  const cells = [];
+  m.tiles.forEach(r => [...r].forEach(c => cells.push(MAP_IDX[c] ?? 0)));
+  return { w: m.width, h: m.height, cells, name: m.name, slug: mapEntry.slug };
+}
+const tileAt = (x, y) => (!mapData || x < 0 || y < 0 || x >= mapData.w || y >= mapData.h) ? 0 : mapData.cells[y * mapData.w + x];
+const pianoAt = (x, y) => (sim?.objects || []).find(o => o.kind === 'piano' && x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h);
+const exposedWall = (x, y) => tileAt(x, y) === 1 && [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]].some(([dx, dy]) => tileAt(x + dx, y + dy) >= 2);
+function isTileWalkable(x, y) {
+  const v = tileAt(x, y);
+  return (v === 2 || v === 3 || v === 4 || v === 5) && !pianoAt(x, y);
+}
+const near = (a, x, y) => Math.max(Math.abs(a.x - x), Math.abs(a.y - y)) <= 1;
+const nearPiano = a => (sim.objects || []).find(o => o.kind === 'piano' && a.x >= o.x - 1 && a.x <= o.x + o.w && a.y >= o.y - 1 && a.y <= o.y + o.h);
+
+// a soul's tools: the Orchestrator's defaults, minus what it removed, plus what it added
+function soulTools(d) {
+  const cat = stage?.tools || [];
+  const have = cat.filter(t => t.default && !(d.tools_removed || []).includes(t.name)).map(t => t.name);
+  return [...have, ...(d.tools_added || []).filter(n => !have.includes(n))];
+}
+
+function initSim() {
+  stopAuto(); stopPerformances();
+  mapData = buildMapData();
+  const m = mapEntry?.map || {};
+  const objects = [
+    ...(m.objects || []).map(o => ({ id: `note_${o.x}_${o.y}`, kind: 'note', name: 'note', glyph: '⌖', x: o.x, y: o.y, text: o.text || '', carriedBy: null })),
+    ...(m.fixtures || []).map(f => ({ id: `piano_${f.x}_${f.y}`, kind: 'piano', name: 'piano', glyph: '♪', x: f.x, y: f.y, w: f.w, h: f.h })),
+  ];
+  sim = { tick: 0, objects, graffiti: { ...(m.inscriptions || {}) }, agents: {}, recentEvents: [], workingMemory: [], history: [],
+          beat: -1, beatTick: 0, next: beats().length ? 0 : null, fired: {}, ended: false, promptTokens: 0, completionTokens: 0, totalCostUsd: 0 };
+  const walk = []; for (let y = 0; y < mapData.h; y++) for (let x = 0; x < mapData.w; x++) if (isTileWalkable(x, y)) walk.push({ x, y });
+  const cast = (prefs.cast || []).filter(s => souls[s]);
+  cast.forEach((slug, i) => {
+    const d = souls[slug];
+    const sp = walk.length ? walk[Math.min(walk.length - 1, Math.floor((i + 0.5) * walk.length / cast.length))] : { x: 1, y: 1 };
+    sim.agents[slug] = {
+      id: d.id || slug, slug, color: colorForId(d.id || slug), data: d,
+      is: d.status_is || 'low', plays: d.status_plays || 'low',
+      x: sp.x, y: sp.y, elev: 0, renderPos: { x: sp.x, y: 0, z: sp.y },
+      inventory: (d.inventory || []).map(it => ({ ...it })),
+      memories: (d.memories || []).map(mm => ({ text: mm.text })),
+      tools: soulTools(d), lastThought: '',
+    };
+  });
+  selected = null;
+  renderAllUI();
+  renderInitialFeed();
+}
+
+function renderInitialFeed() {
+  feed.innerHTML = '';
+  const n = Object.keys(sim.agents).length, beats = stage?.structure?.beats || [];
+  const msg = document.createElement('div');
+  if (!mapEntry) msg.innerHTML = `<div class="narr-box">No map yet. Draw one in <a href="../mapgen/index.html" style="color:#55ff55">MapGen</a> and save it for everyone.</div>`;
+  else if (!n) msg.innerHTML = `<div class="narr-box">Nobody is in the cast. Click <b>Cast</b> to choose souls, or make some in <a href="../soulmoulder/index.html" style="color:#55ff55">Soul Moulder</a>.</div>`;
+  else msg.innerHTML = `<div style="color:var(--text-dim);font-style:italic;">Ready: ${n} ${n === 1 ? 'soul' : 'souls'} on ${esc(mapData.name)}, ${sim.objects.length} objects, ${(world.facts || []).length} world facts, ${beats.length} ${beats.length === 1 ? 'beat' : 'beats'}. Press <b>Step 1 Tick</b> or Space.</div>`;
+  feed.appendChild(msg);
+}
+
+// ============================================================================
+// LLM CLIENT (OpenRouter / local OpenAI-compatible / Dry-Run) — from Levi's Play
+// ============================================================================
+const isLocalUrl = url => /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.|10\.)/i.test(url || '');
+function calcCost(model, p, c) { if (isLocalUrl(apiCfg.baseUrl)) return 0; const [i, o] = PRICING[model] || [0.14, 0.28]; return ((p / 1e6) * i + (c / 1e6) * o) * 1.055; }
+async function callLLM(system, user, mockFn, temperature = 0.7) {
+  if (!apiCfg.dryRun && sim.totalCostUsd >= apiCfg.maxBudgetUsd && !isLocalUrl(apiCfg.baseUrl))
+    throw new Error(`Budget cap ($${(+apiCfg.maxBudgetUsd).toFixed(2)}) reached. Raise it under API, or switch to Dry-Run.`);
+  if (apiCfg.dryRun) { await new Promise(r => setTimeout(r, 90)); return { content: JSON.stringify(mockFn()), cost: 0 }; }
+  const local = isLocalUrl(apiCfg.baseUrl);
+  if (!local && !String(apiCfg.apiKey).trim()) { openApiDialog(); throw new Error('Enter your OpenRouter key (or turn on Dry-Run) to run with a model.'); }
+  const headers = { 'Content-Type': 'application/json' };
+  if (String(apiCfg.apiKey).trim()) headers.Authorization = `Bearer ${String(apiCfg.apiKey).trim()}`;
+  if (!local) { headers['HTTP-Referer'] = location.origin; headers['X-Title'] = 'Obscure Detritus Toolkit'; }
+  const res = await fetch(apiCfg.baseUrl, { method: 'POST', headers, body: JSON.stringify({
+    model: apiCfg.model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+    temperature, max_tokens: 500, response_format: { type: 'json_object' } }) });
+  if (!res.ok) throw new Error(`API ${res.status}: ${(await res.text().catch(() => res.statusText)).slice(0, 180)}`);
+  const data = await res.json();
+  const p = data?.usage?.prompt_tokens || 600, c = data?.usage?.completion_tokens || 140, cost = calcCost(apiCfg.model, p, c);
+  sim.promptTokens += p; sim.completionTokens += c; sim.totalCostUsd += cost;
+  return { content: data?.choices?.[0]?.message?.content || '{}', cost };
+}
+function safeParseJSON(raw, fallback) {
+  try { return JSON.parse(String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim()); }
+  catch { return fallback; }
+}
+
+// ============================================================================
+// THE ORCHESTRATOR: play structure (beats, ticks, actions) and narration
+// ============================================================================
+const beats = () => stage?.structure?.beats || [];
+const tickSec = () => Math.max(0.1, +stage?.structure?.tick || 1);
+const mmss = ticks => { const t = Math.round((+ticks || 0) * tickSec()); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+let music = null, oneShots = [], showTimer = 0;
+function stopPerformances() {
+  if (music) { music.pause(); music = null; }
+  oneShots.forEach(a => a.pause()); oneShots = [];
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  stopPiano();
+  showText.style.display = 'none';
+}
+async function arenaAudio(url) {   // an Are.na block link or an attachments.are.na link -> the audio file
+  const m = String(url || '').match(/are\.na\/block\/(\d+)/);
+  if (!m) return /^https:\/\/attachments\.are\.na\//.test(url) ? url : null;
+  const b = await (await fetch(`https://api.are.na/v2/blocks/${m[1]}`)).json();
+  return b.attachment?.url || null;
+}
+// Run one action of the play structure here: this page is the speaker.
+async function perform(a, log) {
+  const name = stage?.orchestrator?.name || 'The Orchestrator';
+  if (a.type === 'play_music' || a.type === 'sound_effect') {
+    let src = null; try { src = await arenaAudio(a.file); } catch {}
+    if (!src) { log.push(`${a.type === 'play_music' ? 'Music' : 'Sound'}: no playable Are.na file`); return; }
+    const au = new Audio(src); au.volume = Math.min(1, Math.max(0, (+a.volume || 0) / 100));
+    if (a.type === 'play_music') { if (music) music.pause(); au.loop = a.loop === 'yes'; music = au; } else oneShots.push(au);
+    au.play().catch(() => flash('The browser blocked the sound: click Step once to allow audio.'));
+    log.push(`${a.type === 'play_music' ? '♫ Music' : '♪ Sound'}: ${String(a.file).replace(/^https:\/\//, '')}${a.type === 'play_music' && a.loop === 'yes' ? ' (loop)' : ''}`);
+  } else if (a.type === 'speak') {
+    if ('speechSynthesis' in window && String(a.text).trim()) {
+      const u = new SpeechSynthesisUtterance(a.text), v = speechSynthesis.getVoices().find(x => x.name === a.voice);
+      if (v) u.voice = v; u.rate = +a.rate || 1; u.pitch = +a.pitch || 1; speechSynthesis.speak(u);
+    }
+    log.push(`🗣 ${name}${a.voice ? ` (${a.voice})` : ''}: “${a.text}”`);
+    sim.recentEvents.push(`[${name} says] ${a.text}`);
+  } else if (a.type === 'show_text') {
+    showText.textContent = a.text; showText.style.display = 'block'; clearTimeout(showTimer);
+    showTimer = setTimeout(() => showText.style.display = 'none', Math.max(1, +a.seconds || 5) * 1000);
+    log.push(`▭ Shown: “${a.text}”`);
+  } else if (a.type === 'message_cast') {
+    sim.recentEvents.push(`[${name} to ${a.to || 'everyone'}] ${a.text}`);
+    log.push(`✉ To ${a.to || 'everyone'}: “${a.text}”`);
+  }
+}
+async function fireActions(log) {
+  const b = beats()[sim.beat]; if (!b) return;
+  for (const [i, a] of (b.actions || []).entries()) {
+    const key = `${sim.beat}:${i}`;
+    if ((+a.at || 0) === sim.beatTick && !sim.fired[key]) { sim.fired[key] = true; await perform(a, log); }
+  }
+}
+async function startBeat(i, log) {
+  sim.beat = i; sim.beatTick = 0; sim.next = null;
+  const b = beats()[i];
+  if (!b) { sim.ended = true; log.push('The play structure has ended.'); stopAuto(); return; }
+  log.push(`Beat ${i + 1}${b.id ? ` (${b.id})` : ''} begins${b.happens ? ': ' + b.happens : ''}`);
+  sim.recentEvents.push(`[BEAT ${i + 1}] ${b.happens || b.id || ''}`);
+  await fireActions(log);
+}
+
+function orchestratorPrompt() {
+  const o = stage?.orchestrator || {}, beh = (o.behaviour || []).map(r => '- ' + r.rule).join('\n') || 'None.';
+  return `You are ${o.name || 'the Orchestrator'}, who runs this event and narrates it. You are not physically in the room.
+LORE: ${o.lore || '—'}
+TONE: ${o.tone || 'Stark, precise.'}
+BEHAVIOUR:\n${beh}`;
+}
+
+// ============================================================================
+// SCORES -> SOUND (play_piano): the same notation the server accepts, played with a simple synth
+// ============================================================================
+const LENGTHS = { w: 4, h: 2, q: 1, e: .5, s: .25 }, SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+function parseScore(score) {
+  let text = String(score || '').trim(), tempo = 100;
+  const m = text.match(/^tempo\s*=?\s*(\d{2,3})\s*[:;]?\s*/i);
+  if (m) { tempo = Math.min(240, Math.max(40, +m[1])); text = text.slice(m[0].length); }
+  const events = [];
+  for (const tok of text.split(/[,|\n]+/).map(t => t.trim()).filter(Boolean)) {
+    const [pitch, len] = tok.split(/\s+/); if (!len) throw new Error(`"${tok}" should be a note and a length, like "C4 q"`);
+    let beats = LENGTHS[len.replace('.', '').toLowerCase()]; if (!beats) throw new Error(`"${len}" is not a length`);
+    if (len.endsWith('.')) beats *= 1.5;
+    const notes = /^r(est)?$/i.test(pitch) ? [] : pitch.split('+').map(p => {
+      const n = p.match(/^([A-Ga-g])([#b]?)(\d)$/); if (!n) throw new Error(`"${p}" is not a note`);
+      return 12 * (+n[3] + 1) + SEMI[n[1].toLowerCase()] + ({ '#': 1, b: -1 }[n[2]] || 0);
+    });
+    events.push({ notes, beats });
+  }
+  if (!events.length) throw new Error('the score has no notes');
+  const seconds = events.reduce((s, e) => s + e.beats, 0) * 60 / tempo;
+  if (seconds > 60) throw new Error(`the piece lasts ${Math.round(seconds)} seconds; the most is 60`);
+  return { tempo, events, seconds };
+}
+let audioCtx = null, pianoNodes = [];
+function stopPiano() { pianoNodes.forEach(n => { try { n.stop(); } catch {} }); pianoNodes = []; }
+function playScore({ tempo, events }) {
+  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+  stopPiano();
+  let t = audioCtx.currentTime + 0.05; const spb = 60 / tempo;
+  for (const e of events) {
+    const dur = e.beats * spb;
+    for (const n of e.notes) {
+      const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+      osc.type = 'triangle'; osc.frequency.value = 440 * Math.pow(2, (n - 69) / 12);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18 / Math.max(1, e.notes.length / 2), t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.15, dur * 0.95));
+      osc.connect(g).connect(audioCtx.destination); osc.start(t); osc.stop(t + dur + 0.05); pianoNodes.push(osc);
+    }
+    t += dur;
+  }
+}
+
+// ============================================================================
+// AGENT TOOLS: what a turn's chosen tool does (and, with Keep changes on, saves to the shared world)
+// ============================================================================
+function moveAgentStep(agent, targetText) {   // from Levi's Play: one step toward a named person or thing, or a wander
+  const tgt = String(targetText || '').toLowerCase();
+  let goal = null;
+  const dirs = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0], up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  for (const [w, [dx, dy]] of Object.entries(dirs)) if (new RegExp(`\\b${w}\\b`).test(tgt)) goal = { x: agent.x + dx * 3, y: agent.y + dy * 3 };
+  if (!goal) for (const o of Object.values(sim.agents)) if (o !== agent && tgt.includes(o.id.toLowerCase())) { goal = { x: o.x, y: o.y }; break; }
+  if (!goal) for (const o of sim.objects) if (!o.carriedBy && tgt.includes(o.name)) { goal = { x: o.x, y: o.y }; break; }
+  const steps = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+  if (goal) {
+    let best = { x: agent.x, y: agent.y, d: Math.hypot(goal.x - agent.x, goal.y - agent.y) };
+    for (const [dx, dy] of steps) { const nx = agent.x + dx, ny = agent.y + dy;
+      if (!isTileWalkable(nx, ny)) continue; const d = Math.hypot(goal.x - nx, goal.y - ny); if (d < best.d) best = { x: nx, y: ny, d }; }
+    agent.x = best.x; agent.y = best.y;
+  } else {
+    for (const [dx, dy] of steps.sort(() => Math.random() - .5)) { const nx = agent.x + dx, ny = agent.y + dy; if (isTileWalkable(nx, ny)) { agent.x = nx; agent.y = ny; break; } }
+  }
+}
+const nearNotes = a => sim.objects.filter(o => o.kind === 'note' && !o.carriedBy && near(a, o.x, o.y));
+const nearGraffiti = a => Object.entries(sim.graffiti).map(([k, t]) => { const [x, y] = k.split(',').map(Number); return { x, y, text: t }; })
+  .filter(g => near(a, g.x, g.y) && exposedWall(g.x, g.y));
+const nearWalls = a => { const out = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = a.x + dx, y = a.y + dy;
+  if (exposedWall(x, y) && !sim.objects.some(o => o.kind === 'note' && !o.carriedBy && o.x === x && o.y === y)) out.push({ x, y }); } return out; };
+const keep = () => swKeep.classList.contains('on') && mapData?.slug;
+
+async function useTool(ag, tool, input) {
+  input = String(input ?? '').trim();
+  if (!tool) return null;
+  if (!ag.tools.includes(tool)) return `tried to ${tool.replace('_', ' ')}, but can't`;
+  if (tool === 'move') { const from = `(${ag.x},${ag.y})`; moveAgentStep(ag, input); return `moved ${from} → (${ag.x},${ag.y})`; }
+  if (tool === 'read') {
+    const notes = nearNotes(ag), graf = nearGraffiti(ag);
+    if (!notes.length && !graf.length) return 'found nothing to read nearby';
+    const lines = [...graf.map(g => `graffiti at (${g.x},${g.y}): "${g.text}"`), ...notes.map(n => `note at (${n.x},${n.y}): "${n.text}"`)];
+    ag.memories.push({ text: `At tick ${sim.tick} I read ${lines.join('; ')}` });
+    return 'read ' + lines.join('; ');
+  }
+  if (tool === 'write') {
+    const walls = nearWalls(ag); if (!walls.length) return 'found no wall to write on';
+    const text = input.replace(/\s+/g, ' ').slice(0, 40); if (!text) return 'wrote nothing';
+    const w = walls[0]; sim.graffiti[`${w.x},${w.y}`] = text;
+    if (keep()) { const r = await post('/maps/ops', { op: 'write', slug: mapData.slug, x: w.x, y: w.y, text }); if (r.status !== 200) return `wrote "${text}" (not kept: ${r.body.error || r.status})`; }
+    return `wrote "${text}" on the wall at (${w.x},${w.y})`;
+  }
+  if (tool === 'pick_up') {
+    const n = nearNotes(ag)[0]; if (!n) return 'found no note to pick up';
+    if (keep()) { const r = await post('/maps/ops', { op: 'pick', slug: mapData.slug, x: n.x, y: n.y, soul: ag.slug }); if (r.status !== 200) return `couldn't pick up the note (${r.body.error || r.status})`; }
+    n.carriedBy = ag.slug; ag.inventory.push({ kind: 'note', text: n.text, map: mapData.slug, x: n.x, y: n.y, objId: n.id });
+    return `picked up the note at (${n.x},${n.y})`;
+  }
+  if (tool === 'drop') {
+    if (!ag.inventory.length) return 'had nothing to drop';
+    const low = input.toLowerCase(); let i = ag.inventory.findIndex(it => low && it.text.toLowerCase().includes(low)); if (i < 0) i = 0;
+    const spots = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = ag.x + dx, y = ag.y + dy;
+      if (isTileWalkable(x, y) && !sim.objects.some(o => o.kind === 'note' && !o.carriedBy && o.x === x && o.y === y)) spots.push({ x, y }); }
+    if (!spots.length) return 'found no free spot to drop it';
+    const s = spots[0], it = ag.inventory[i];
+    if (keep()) { const r = await post('/maps/ops', { op: 'drop', slug: mapData.slug, x: s.x, y: s.y, soul: ag.slug, item: i }); if (r.status !== 200) return `couldn't drop it (${r.body.error || r.status})`; }
+    ag.inventory.splice(i, 1);
+    const old = it.objId && sim.objects.find(o => o.id === it.objId);
+    if (old) { old.carriedBy = null; old.x = s.x; old.y = s.y; } else sim.objects.push({ id: `note_${s.x}_${s.y}_${sim.tick}`, kind: 'note', name: 'note', glyph: '⌖', x: s.x, y: s.y, text: it.text, carriedBy: null });
+    return `dropped a note at (${s.x},${s.y})`;
+  }
+  if (tool === 'play_piano') {
+    const p = nearPiano(ag); if (!p) return 'is not next to a piano';
+    let parsed; try { parsed = parseScore(input); } catch (e) { return `tried to play, but ${e.message}`; }
+    if (keep()) { const r = await post('/maps/ops', { op: 'play', slug: mapData.slug, x: p.x, y: p.y, soul: ag.slug, score: input }); if (r.status !== 200) return `couldn't play (${r.body.error || r.status})`; }
+    playScore(parsed);
+    return `played the piano for ${Math.round(parsed.seconds)} s: ${input}`;
+  }
+  return `used ${tool} (nothing happens here yet)`;
+}
+
+// ============================================================================
+// TICK EXECUTION (Levi's turn loop, with main's souls, tools and play structure)
+// ============================================================================
+async function stepTick(manualEvent = null, forcedAgentId = null) {
+  if (isBusy || !sim) return;
+  const ids = Object.keys(sim.agents);
+  if (!ids.length) { flash('Choose a cast first.'); return; }
+  if (sim.ended && !manualEvent && !forcedAgentId) { flash('The play structure has ended. Reset to run it again.'); stopAuto(); return; }
+  isBusy = true; bTick.disabled = true; hudBusy.style.display = '';
+  const cues = []; let tickCost = 0;
+  try {
+    sim.tick += 1;
+    if (sim.next !== null) await startBeat(sim.next, cues);
+    else if (sim.beat >= 0) { sim.beatTick += 1; await fireActions(cues); }   // no beats at all: the run simply has no structure
+    const beat = beats()[sim.beat];
+    if (manualEvent) sim.recentEvents.push(`[EVENT] ${manualEvent}`);
+
+    // 1. The Orchestrator frames the tick
+    const facts = (world.facts || []).map((f, i) => `${i + 1}. ${f.text}`).join('\n') || 'None.';
+    const objSummary = sim.objects.filter(o => !o.carriedBy).map(o => o.kind === 'piano' ? `piano at (${o.x},${o.y})` : `note at (${o.x},${o.y})`).join('; ') || 'None.';
+    const beatLine = beat ? `Beat ${sim.beat + 1}${beat.id ? ` (${beat.id})` : ''}: ${beat.happens || '—'} | tick ${sim.beatTick + 1} of ${beat.duration || '∞'}${beat.until ? ` | moves on when: ${beat.until}` : ''}` : 'No beat.';
+    let narration = '';
+    {
+      const res = await callLLM(orchestratorPrompt() + `\n\nRespond ONLY with JSON: {"narration":"1-2 sentences framing this tick"}`,
+        `Tick ${sim.tick} | ${beatLine}\nWorld facts:\n${facts}\nObjects: ${objSummary}\nCast: ${ids.map(i => sim.agents[i].id).join(', ')}\nRecent events: ${sim.recentEvents.slice(-4).join(' | ') || 'None'}${manualEvent ? `\nInjected event: ${manualEvent}` : ''}`,
+        () => ({ narration: beat ? `${beat.happens || 'The room holds.'} The ${mapData.w}×${mapData.h} grid waits.` : 'The room holds its breath.' }), 0.65);
+      tickCost += res.cost; narration = safeParseJSON(res.content, {}).narration || '';
+    }
+
+    // 2. Whose turn: up to three per tick, in rotation (or the one forced)
+    const turnIds = forcedAgentId ? [forcedAgentId] : (() => { const k = Math.min(3, ids.length), out = [];
+      sim.cursor = sim.cursor || 0; for (let i = 0; i < k; i++) out.push(ids[(sim.cursor + i) % ids.length]); sim.cursor = (sim.cursor + k) % ids.length; return out; })();
+
+    // 3. Character turns
+    const rules = stage?.rules || {}, catalog = Object.fromEntries((stage?.tools || []).map(t => [t.name, t.text]));
+    const stageDirections = [...(rules.rules || []).map(r => '- ' + r.rule), rules.format ? `- Output format: ${rules.format}` : ''].filter(Boolean).join('\n') || 'None.';
+    const turns = [];
+    for (const slug of turnIds) {
+      const ag = sim.agents[slug], p = ag.data;
+      const list = (arr, f) => (arr || []).map(f).filter(Boolean).join('\n') || 'None.';
+      const tools = ag.tools.map(t => `- ${t}: ${catalog[t] || ''}`).join('\n') || 'None (you can only talk).';
+      const sys = `You are ${ag.id}, a character in an event run by ${stage?.orchestrator?.name || 'the Orchestrator'}.
+LORE: ${p.lore || '—'}
+STATUS: you ARE ${ag.is} status; you currently PLAY ${ag.plays} status.
+Status modifiers (what makes you play high or low):\n${list(p.modifiers, m => m.when ? `- plays ${m.to} when ${m.when}` : '')}
+Relations:\n${list(p.relations, r => `- ${r.target}: ${r.attitude}`)}
+GOALS: ${p.goals || '—'}
+Behaviour:\n${list(p.behaviour, r => '- ' + r.rule)}
+Secrets (keep hidden unless the reveal condition is met):\n${list(p.secrets, s => `- ${s.secret}${s.reveal ? ' (reveal when: ' + s.reveal + ')' : ''}`)}
+Voice: ${p.tone || 'Direct.'} | Always use: ${(p.include || []).map(w => w.word).join(', ') || 'any'} | Never use: ${(p.exclude || []).map(w => w.word).join(', ') || 'none'}
+
+WORLD (what everyone knows):\n${facts}
+STAGE DIRECTIONS (rules everyone follows):\n${stageDirections}
+YOUR TOOLS (use at most one per turn):\n${tools}
+
+Respond ONLY with a JSON object:
+{"thought": "private reasoning", "plays": "high" or "low", "action": "what you physically do, briefly", "speech": "what you say aloud, or null",
+ "target": "who or what you address", "tool": "one of your tool names, or null", "tool_input": "where to move / what to write / which note to drop / the piano score, or null"}`;
+      const others = Object.values(sim.agents).filter(o => o !== ag).map(o => `${o.id} at (${o.x},${o.y}) plays ${o.plays}`).join('; ') || 'nobody';
+      const around = [...nearNotes(ag).map(n => `a note at (${n.x},${n.y})`), ...nearGraffiti(ag).map(g => `graffiti on the wall at (${g.x},${g.y})`),
+        ...(nearPiano(ag) ? ['a piano right next to you'] : []), ...(nearWalls(ag).length ? ['a bare wall next to you'] : [])].join('; ') || 'nothing within reach';
+      const usr = `Tick ${sim.tick} | ${beatLine}
+${narration ? 'Scene: ' + narration : ''}
+You are at (${ag.x},${ag.y}) on ${mapData.name || 'the map'} (${mapData.w}×${mapData.h}). Within reach: ${around}.
+You hold: ${ag.inventory.length ? ag.inventory.map(it => `a note: "${it.text.slice(0, 120)}"`).join('; ') : 'nothing'}
+Others: ${others}
+Objects on the map: ${objSummary}
+Recent events: ${sim.recentEvents.slice(-4).join(' | ') || 'None.'}
+Recent dialogue:\n${sim.workingMemory.slice(-6).map(m => `[T${m.tick}] ${m.speaker}: "${m.speech || '(silent)'}" (${m.action})`).join('\n') || 'Silence.'}
+You remember:\n${retrieveMemories(ag.memories, `${beatLine} ${sim.recentEvents.slice(-2).join(' ')}`, 3).map(m => '- ' + m.text).join('\n') || 'Nothing in particular.'}
+Your JSON:`;
+      const res = await callLLM(sys, usr, () => mockTurn(ag), 0.72);
+      tickCost += res.cost;
+      const t = safeParseJSON(res.content, { thought: res.content.slice(0, 160), plays: ag.plays, action: 'Holds position.', speech: null, target: 'Room', tool: null });
+      ag.plays = t.plays === 'high' ? 'high' : t.plays === 'low' ? 'low' : ag.plays;
+      ag.elev = ag.plays === 'high' ? 0.06 : -0.12;
+      ag.lastThought = t.thought || '';
+      const toolNote = await useTool(ag, t.tool && t.tool !== 'null' ? String(t.tool) : null, t.tool_input);
+      if (t.speech) ag.memories.push({ text: `At tick ${sim.tick} I said to ${t.target}: "${t.speech}"` });
+      sim.workingMemory.push({ tick: sim.tick, speaker: ag.id, speech: t.speech, action: t.action });
+      if (sim.workingMemory.length > 12) sim.workingMemory = sim.workingMemory.slice(-12);
+      turns.push({ entity_id: ag.id, slug, thought: ag.lastThought, plays: ag.plays, is: ag.is, action: t.action || '', speech: t.speech || null,
+        target: t.target || 'Room', tool: t.tool || null, toolNote, pos: { x: ag.x, y: ag.y } });
+    }
+
+    // 4. The Orchestrator's chronicle, and whether the beat's condition was met
+    let epilogue = '', conditionMet = false;
+    {
+      const lines = turns.map(t => `- ${t.entity_id} [plays ${t.plays}] to ${t.target}: ${t.speech ? '"' + t.speech + '"' : '(silent)'} (${t.action}${t.toolNote ? '; ' + t.toolNote : ''})`).join('\n');
+      const res = await callLLM(orchestratorPrompt() + `\n\nSum up this tick in 1-2 sentences.${beat?.until ? ` Also decide whether this has now happened: "${beat.until}".` : ''} Respond ONLY with JSON: {"epilogue":"...", "condition_met": true or false}`,
+        `Tick ${sim.tick} | ${beatLine}\nTurns:\n${lines}`,
+        () => ({ epilogue: `${turns.map(t => t.entity_id).join(' and ')} ${turns.length > 1 ? 'shift' : 'shifts'} on the grid.`, condition_met: false }), 0.6);
+      tickCost += res.cost; const ep = safeParseJSON(res.content, {});
+      epilogue = ep.epilogue || ''; conditionMet = !!(beat?.until && ep.condition_met === true);
+    }
+
+    // 5. Does the beat end? ("moves on when" ends it at once; otherwise its duration)
+    if (beat && !sim.ended) {
+      if (conditionMet) { cues.push(`Beat ${sim.beat + 1} ends: ${beat.until}`); sim.next = sim.beat + 1; }
+      else if (+beat.duration > 0 && sim.beatTick >= beat.duration - 1) { cues.push(`Beat ${sim.beat + 1} ends after ${beat.duration} ticks`); sim.next = sim.beat + 1; }
+    }
+    if (sim.recentEvents.length > 10) sim.recentEvents = sim.recentEvents.slice(-10);
+
+    const log = { tick: sim.tick, beat: beat ? `Beat ${sim.beat + 1}${beat.id ? ' · ' + beat.id : ''} · ${sim.beatTick}${beat.duration ? '/' + beat.duration : ''}` : 'No beat',
+      cues, narration, event: manualEvent, turns, epilogue, tickCost };
+    sim.history.push(log); appendTickToFeed(log); renderAllUI();
+  } catch (e) {
+    stopAuto(); flash(e.message);
+    const d = document.createElement('div'); d.className = 'narr-box'; d.style.borderColor = '#ff5555'; d.style.color = '#ff8888';
+    d.textContent = '[ENGINE] ' + e.message; feed.appendChild(d); feed.scrollTop = feed.scrollHeight;
+  } finally { isBusy = false; bTick.disabled = false; hudBusy.style.display = 'none'; }
+}
+
+// Dry-run: a plausible turn without a model
+function mockTurn(ag) {
+  const has = t => ag.tools.includes(t), other = Object.values(sim.agents).find(o => o !== ag);
+  const plays = Math.random() < 0.5 ? 'high' : 'low';
+  if (has('read') && (nearNotes(ag).length || nearGraffiti(ag).length) && Math.random() < 0.5)
+    return { thought: 'Something is written here.', plays, action: 'Leans in to read.', speech: null, target: 'Room', tool: 'read', tool_input: null };
+  if (has('pick_up') && nearNotes(ag).length && Math.random() < 0.5)
+    return { thought: 'Worth keeping.', plays, action: 'Pockets the note.', speech: 'Mine now.', target: 'Room', tool: 'pick_up', tool_input: null };
+  if (has('play_piano') && nearPiano(ag) && Math.random() < 0.6)
+    return { thought: 'The keys are right here.', plays: 'high', action: 'Sits at the piano.', speech: null, target: 'Room', tool: 'play_piano', tool_input: 'tempo 96: C4 q, E4 q, G4 q, C5 h, G4 q, E4 q, C4 h' };
+  if (has('write') && nearWalls(ag).length && Math.random() < 0.15)
+    return { thought: 'Leave a mark.', plays, action: 'Scratches on the wall.', speech: null, target: 'Room', tool: 'write', tool_input: `${ag.id} was here` };
+  const piano = sim.objects.find(o => o.kind === 'piano'), note = sim.objects.find(o => o.kind === 'note' && !o.carriedBy);
+  const goal = has('play_piano') && piano ? 'piano' : note && has('pick_up') && Math.random() < 0.5 ? 'note' : other ? other.id : 'east';
+  return { thought: `Heading for ${goal}.`, plays, action: `Moves toward ${goal}.`, speech: other && Math.random() < 0.5 ? `${other.id}, keep your distance.` : null,
+    target: other ? other.id : 'Room', tool: has('move') ? 'move' : null, tool_input: goal };
+}
+
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
+function appendTickToFeed(log) {
+  if (sim.tick === 1) feed.innerHTML = '';
+  const wrap = document.createElement('div');
+  let html = `<div class="tick-hdr">TICK ${log.tick} · ${esc(log.beat)} · ${mmss(sim.tick)} · $${log.tickCost.toFixed(5)}</div>`;
+  log.cues.forEach(c => html += `<div class="cue-line">▸ ${esc(c)}</div>`);
+  if (log.narration || log.event) html += `<div class="narr-box">${log.narration ? `<div style="font-style:italic;">“${esc(log.narration)}”</div>` : ''}${log.event ? `<div><b>Event:</b> ${esc(log.event)}</div>` : ''}</div>`;
+  log.turns.forEach(t => {
+    html += `<div class="turn"><div class="turn-hdr">
+        <span style="width:8px;height:8px;border-radius:50%;background:${sim.agents[t.slug]?.color || '#ccc'};display:inline-block;"></span>
+        <span class="turn-id">${esc(t.entity_id)}</span><span>→</span><span class="turn-tag">${esc(t.target)}</span>
+        <span class="turn-meter">is ${esc(t.is)} · plays ${esc(t.plays)}</span><span style="color:var(--text-dim);font-size:10px;">(${t.pos.x},${t.pos.y})</span></div>
+      <div class="turn-thought">&lt;thought&gt; ${esc(t.thought)} &lt;/thought&gt;</div>
+      <div class="turn-action">• ${esc(t.action)}</div>
+      ${t.toolNote ? `<div class="turn-item">◆ ${esc(t.tool)}: ${esc(t.toolNote)}</div>` : ''}
+      ${t.speech ? `<div class="turn-speech">"${esc(t.speech)}"</div>` : `<div style="color:var(--text-dim);font-size:10.5px;">(silent)</div>`}</div>`;
+  });
+  if (log.epilogue) html += `<div class="narr-epi"><b>[${esc((stage?.orchestrator?.name || 'Orchestrator').toUpperCase())}]</b> ${esc(log.epilogue)}</div>`;
+  wrap.innerHTML = html; feed.appendChild(wrap); feed.scrollTop = feed.scrollHeight;
+}
+
+// ============================================================================
+// 3D VIEWPORT (Levi's greyscale architectural view)
+// ============================================================================
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), vp = document.getElementById('viewport'), towerAnchor = document.getElementById('tower-anchor');
+let cam = { yaw: -0.68, pitch: 0.68, zoom: 22, panX: 0, panY: 16 };
+let showTower = true;
+function toggleTower() { showTower = !showTower; towerAnchor.style.display = showTower ? '' : 'none'; bTower.textContent = showTower ? 'TOWER: ON' : 'TOWER: OFF'; }
+function setCam(p) {
+  if (p === 'iso') cam = { yaw: -0.68, pitch: 0.68, zoom: 22, panX: 0, panY: 16 };
+  else if (p === 'top') cam = { yaw: 0, pitch: 1.54, zoom: 22, panX: 0, panY: 0 };
+  else if (p === 'low') cam = { yaw: -0.45, pitch: 0.28, zoom: 28, panX: 0, panY: 36 };
+}
+function resizeCanvas() { const r = vp.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = r.width * dpr; cv.height = r.height * dpr; }
+new ResizeObserver(resizeCanvas).observe(vp);
+function project(gx, y, gz) {
+  const dpr = devicePixelRatio || 1;
+  const cx = cv.width / (2 * dpr) + cam.panX, cy = cv.height / (2 * dpr) + cam.panY;
+  const x = gx - (mapData ? mapData.w / 2 : 8) + 0.5, z = gz - (mapData ? mapData.h / 2 : 8) + 0.5;
+  const cosY = Math.cos(cam.yaw), sinY = Math.sin(cam.yaw), x1 = x * cosY - z * sinY, z1 = x * sinY + z * cosY;
+  const cosP = Math.cos(cam.pitch), sinP = Math.sin(cam.pitch), y2 = y * cosP + z1 * sinP, z2 = -y * sinP + z1 * cosP;
+  const dist = Math.max(24, Math.max(mapData?.w || 16, mapData?.h || 16) * 1.75), scale = (dist / Math.max(4, dist + z2)) * cam.zoom * dpr;
+  return { sx: cx * dpr + x1 * scale, sy: cy * dpr - y2 * scale, depth: z2 };
+}
+function drawQuad(pts, fill, stroke, lw = 1) {
+  ctx.beginPath(); ctx.moveTo(pts[0].sx, pts[0].sy); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].sx, pts[i].sy); ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+}
+function drawSolidBox(x0, y0, z0, x1, y1, z1, shades, edge, lw = 1) {
+  const p = [project(x0, y0, z0), project(x1, y0, z0), project(x1, y0, z1), project(x0, y0, z1), project(x0, y1, z0), project(x1, y1, z0), project(x1, y1, z1), project(x0, y1, z1)];
+  const f = (a, col, bias = 0) => ({ pts: a.map(i => p[i]), col, d: a.reduce((s, i) => s + p[i].depth, 0) / 4 + bias });
+  const faces = [f([0, 1, 5, 4], shades.ns), f([2, 3, 7, 6], shades.ns), f([1, 2, 6, 5], shades.ew), f([3, 0, 4, 7], shades.ew), f([4, 5, 6, 7], shades.top, -0.01)];
+  faces.sort((a, b) => b.d - a.d); for (let i = 2; i < faces.length; i++) drawQuad(faces[i].pts, faces[i].col, edge, lw);
+}
+function label(text, pt, sel, color) {
+  const dpr = devicePixelRatio || 1;
+  ctx.font = `bold ${8.5 * dpr}px Menlo, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = color || (sel ? '#ffffff' : '#c8c8c8'); ctx.fillText(text, pt.sx, pt.sy);
+}
+function drawScene() {
+  const dpr = devicePixelRatio || 1;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!mapData || !sim) return;
+  if (towerAnchor && showTower) {
+    const piano = sim.objects.find(o => o.kind === 'piano'), tp = piano ? { x: piano.x, y: piano.y } : { x: (mapData.w - 1) / 2, y: (mapData.h - 1) / 2 };
+    const sp = project(tp.x, 1.1, tp.y);
+    towerAnchor.style.left = `${sp.sx / dpr}px`; towerAnchor.style.top = `${sp.sy / dpr}px`;
+    towerAnchor.querySelector('img').style.width = `${Math.max(36, Math.min(110, 62 * (cam.zoom / 34)))}px`;
+  }
+  drawQuad([project(-0.5, -0.02, -0.5), project(mapData.w - 0.5, -0.02, -0.5), project(mapData.w - 0.5, -0.02, mapData.h - 0.5), project(-0.5, -0.02, mapData.h - 0.5)], '#101010', '#2b2b2b', 1);
+  ctx.fillStyle = '#555'; ctx.font = `${8 * dpr}px Menlo, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let x = 0; x < mapData.w; x += 4) { const p = project(x, 0, mapData.h - 0.05); ctx.fillText(String(x), p.sx, p.sy + 8 * dpr); }
+  for (let y = 0; y < mapData.h; y += 4) { const p = project(-0.95, 0, y); ctx.fillText(String(y), p.sx, p.sy); }
+  for (let y = 0; y < mapData.h; y++) for (let x = 0; x < mapData.w; x++) {
+    const v = tileAt(x, y); if (v < 2) continue;
+    const q = [project(x - 0.5, 0, y - 0.5), project(x + 0.5, 0, y - 0.5), project(x + 0.5, 0, y + 0.5), project(x - 0.5, 0, y + 0.5)];
+    drawQuad(q, { 2: '#1e1e1e', 3: '#2a2a2a', 4: '#151515', 5: '#222222' }[v], { 2: '#2c2c2c', 3: '#4d4d4d', 4: '#2a2a2a', 5: '#3a3a3a' }[v], 0.8);
+  }
+  const items = [];
+  for (let y = 0; y < mapData.h; y++) for (let x = 0; x < mapData.w; x++) {
+    const v = tileAt(x, y);
+    if ((v === 1 && exposedWall(x, y)) || v === 3 || v === 5) items.push({ kind: 'tile', v, x, y, depth: project(x, 0.5, y).depth });
+  }
+  sim.objects.forEach(o => { if (!o.carriedBy) items.push({ kind: o.kind, o, depth: project(o.x + ((o.w || 1) - 1) / 2, 0.35, o.y + ((o.h || 1) - 1) / 2).depth }); });
+  Object.values(sim.agents).forEach(ag => {
+    ag.renderPos.x += (ag.x - ag.renderPos.x) * 0.1; ag.renderPos.y += (ag.elev - ag.renderPos.y) * 0.1; ag.renderPos.z += (ag.y - ag.renderPos.z) * 0.1;
+    items.push({ kind: 'agent', ag, depth: project(ag.renderPos.x, 0.5, ag.renderPos.z).depth });
+  });
+  items.sort((a, b) => b.depth - a.depth);
+  for (const it of items) {
+    if (it.kind === 'tile') {
+      if (it.v === 1) {
+        drawSolidBox(it.x - 0.5, 0, it.y - 0.5, it.x + 0.5, 1.05, it.y + 0.5, { top: '#4a4a4a', ns: '#323232', ew: '#242424' }, '#5e5e5e', 0.9);
+        const g = sim.graffiti[`${it.x},${it.y}`]; if (g) label('ﾒ', project(it.x, 1.25, it.y), false, '#ffff55');
+      } else if (it.v === 5) {
+        [[0, 0.22, -0.48, '#3c3c3c'], [0.22, 0.46, -0.16, '#4d4d4d'], [0.46, 0.70, 0.16, '#5e5e5e']].forEach(([a, b, z, c]) =>
+          drawSolidBox(it.x - 0.48, a, it.y + z, it.x + 0.48, b, it.y + 0.48, { top: c, ns: '#2c2c2c', ew: '#222' }, '#666', 0.8));
+      } else if (it.v === 3) {
+        const sh = { top: '#6a6a6a', ns: '#4a4a4a', ew: '#383838' };
+        drawSolidBox(it.x - 0.48, 0, it.y - 0.1, it.x - 0.34, 1.0, it.y + 0.1, sh, '#7c7c7c', 0.8);
+        drawSolidBox(it.x + 0.34, 0, it.y - 0.1, it.x + 0.48, 1.0, it.y + 0.1, sh, '#7c7c7c', 0.8);
+        drawSolidBox(it.x - 0.48, 0.86, it.y - 0.1, it.x + 0.48, 1.02, it.y + 0.1, { top: '#787878', ns: '#545454', ew: '#424242' }, '#8c8c8c', 0.8);
+      }
+    } else if (it.kind === 'note') {
+      const o = it.o, sel = selected?.type === 'object' && selected.id === o.id, onWall = tileAt(o.x, o.y) === 1, base = onWall ? 1.05 : 0;
+      drawSolidBox(o.x - 0.2, base, o.y - 0.2, o.x + 0.2, base + 0.06, o.y + 0.2, sel ? { top: '#e8e8e8', ns: '#b8b8b8', ew: '#909090' } : { top: '#7f9cff', ns: '#4a64b8', ew: '#3a4f91' }, sel ? '#fff' : '#9cb2ff', sel ? 1.6 : 0.9);
+      label('NOTE', project(o.x, base + 0.3, o.y), sel, sel ? '#fff' : '#9cb2ff');
+    } else if (it.kind === 'piano') {
+      const o = it.o, sel = selected?.type === 'object' && selected.id === o.id;
+      drawSolidBox(o.x - 0.45, 0, o.y - 0.45, o.x + o.w - 0.55, 0.55, o.y + o.h - 0.55, sel ? { top: '#ffffff', ns: '#bdbdbd', ew: '#999' } : { top: '#e6e6e6', ns: '#3a3a3a', ew: '#2a2a2a' }, sel ? '#fff' : '#9c9c9c', sel ? 1.6 : 0.9);
+      label('PIANO', project(o.x + (o.w - 1) / 2, 0.85, o.y + (o.h - 1) / 2), sel);
+    } else if (it.kind === 'agent') {
+      const ag = it.ag, sel = selected?.type === 'agent' && selected.id === ag.slug;
+      const pt = project(ag.renderPos.x, 0.16 + ag.renderPos.y, ag.renderPos.z), rad = Math.max(5.5, Math.min(14, (cam.zoom / 34) * 8)) * dpr;
+      if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8 * dpr; ctx.beginPath(); ctx.arc(pt.sx, pt.sy, rad + 4 * dpr, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.fillStyle = ag.color; ctx.beginPath(); ctx.arc(pt.sx, pt.sy, rad, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = sel ? '#fff' : 'rgba(0,0,0,.85)'; ctx.lineWidth = 1.4 * dpr; ctx.stroke();
+      const text = `${ag.id} ${ag.is[0].toUpperCase()}/${ag.plays[0].toUpperCase()}${ag.inventory.length ? ' +' + ag.inventory.length : ''}`;
+      ctx.font = `bold ${8.5 * dpr}px Menlo, monospace`;
+      const tw = ctx.measureText(text).width + 8 * dpr, th = 12 * dpr;
+      ctx.fillStyle = sel ? '#e6e6e6' : 'rgba(10,10,10,.88)'; ctx.fillRect(pt.sx - tw / 2, pt.sy - rad - th - 4 * dpr, tw, th);
+      ctx.strokeStyle = sel ? '#fff' : '#525252'; ctx.lineWidth = 1; ctx.strokeRect(pt.sx - tw / 2, pt.sy - rad - th - 4 * dpr, tw, th);
+      ctx.fillStyle = sel ? '#000' : '#ececec'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, pt.sx, pt.sy - rad - th / 2 - 4 * dpr);
+    }
+  }
+}
+let dragging = false, moved = false, lx = 0, ly = 0;
+cv.addEventListener('mousedown', e => { dragging = true; moved = false; lx = e.clientX; ly = e.clientY; });
+window.addEventListener('mousemove', e => {
+  if (!dragging) return; const dx = e.clientX - lx, dy = e.clientY - ly; if (Math.hypot(dx, dy) > 2) moved = true;
+  lx = e.clientX; ly = e.clientY; cam.yaw += dx * 0.008; cam.pitch = Math.max(0.08, Math.min(1.55, cam.pitch + dy * 0.008));
+});
+window.addEventListener('mouseup', e => {
+  if (dragging && !moved && sim) {
+    const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1, cx = (e.clientX - r.left) * dpr, cy = (e.clientY - r.top) * dpr;
+    let hit = null;
+    for (const ag of Object.values(sim.agents)) { const p = project(ag.renderPos.x, 0.16, ag.renderPos.z); if (Math.hypot(cx - p.sx, cy - p.sy) < 18 * dpr) { hit = { type: 'agent', id: ag.slug }; break; } }
+    if (!hit) for (const o of sim.objects) { if (o.carriedBy) continue; const p = project(o.x + ((o.w || 1) - 1) / 2, 0.35, o.y + ((o.h || 1) - 1) / 2); if (Math.hypot(cx - p.sx, cy - p.sy) < 20 * dpr) { hit = { type: 'object', id: o.id }; break; } }
+    selected = hit; renderInspector();
+  }
+  dragging = false;
+});
+cv.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = Math.max(8, Math.min(90, cam.zoom - e.deltaY * 0.03)); }, { passive: false });
+
+// ============================================================================
+// SIDE PANEL, HUD
+// ============================================================================
+function renderInspector() {
+  const el = document.getElementById('inspector');
+  if (!selected || !sim) { el.innerHTML = '<div style="color:var(--text-dim);font-size:11px;">Click a character or object in the view or the tables to inspect it.</div>'; return; }
+  if (selected.type === 'orchestrator') {
+    const o = stage?.orchestrator || {};
+    el.innerHTML = `<div style="color:var(--value);font-weight:700;margin-bottom:4px;">${esc(o.name || 'The Orchestrator')}</div>
+      <div class="dossier-row"><span class="dossier-lbl">Lore:</span> ${esc(o.lore || '—')}</div>
+      <div class="dossier-row"><span class="dossier-lbl">Tone:</span> ${esc(o.tone || '—')}</div>
+      <div class="dossier-row"><span class="dossier-lbl">Behaviour:</span> ${esc((o.behaviour || []).map(r => r.rule).join(' · ') || '—')}</div>
+      <div style="display:flex;gap:5px;margin-top:6px;"><a class="ui-btn" href="../orchestrator/index.html" style="text-decoration:none">Edit in Orchestrator</a><button class="ui-btn" onclick="selected=null;renderInspector()">Close</button></div>`;
+    return;
+  }
+  if (selected.type === 'agent') {
+    const ag = sim.agents[selected.id]; if (!ag) { selected = null; return renderInspector(); }
+    const d = ag.data;
+    el.innerHTML = `${/^https:\/\/images\.are\.na\//.test(d.mask || '') ? `<img class="dossier-mask" src="${esc(d.mask)}" alt="">` : ''}
+      <div style="color:var(--value);font-weight:700;margin-bottom:4px;display:flex;align-items:center;gap:6px;"><span style="width:10px;height:10px;border-radius:50%;background:${ag.color};display:inline-block;"></span>${esc(ag.id)}</div>
+      <div class="dossier-row"><span class="dossier-lbl">Lore:</span> ${esc(d.lore || '—')}</div>
+      <div class="dossier-row"><span class="dossier-lbl">Status:</span> is <b>${ag.is}</b> · plays <b>${ag.plays}</b></div>
+      <div class="dossier-row"><span class="dossier-lbl">Grid:</span> (${ag.x}, ${ag.y})</div>
+      <div class="dossier-row"><span class="dossier-lbl">Goals:</span> ${esc(d.goals || '—')}</div>
+      <div class="dossier-row"><span class="dossier-lbl">Tools:</span> ${esc(ag.tools.join(', ') || 'none')}</div>
+      <div class="dossier-row"><span class="dossier-lbl">Holds:</span> ${ag.inventory.length ? ag.inventory.map(it => `<div>⌖ ${esc(it.text.slice(0, 140))}</div>`).join('') : 'nothing'}</div>
+      <div class="dossier-row"><span class="dossier-lbl">Last thought:</span><div style="background:var(--well);border:1px solid var(--edge);padding:4px 6px;margin-top:2px;font-style:italic;">${esc(ag.lastThought || 'Waiting for a tick.')}</div></div>
+      <div style="display:flex;gap:5px;margin-top:6px;clear:both;"><button class="ui-btn primary" onclick="stepTick(null, '${ag.slug}')">Force turn</button><button class="ui-btn" onclick="selected=null;renderInspector()">Close</button></div>`;
+    return;
+  }
+  const o = sim.objects.find(x => x.id === selected.id); if (!o) { selected = null; return renderInspector(); }
+  el.innerHTML = o.kind === 'piano'
+    ? `<div style="color:var(--value);font-weight:700;margin-bottom:4px;">♪ Piano</div><div class="dossier-row"><span class="dossier-lbl">Grid:</span> (${o.x}, ${o.y}), ${o.w}×${o.h}</div>
+       <div class="dossier-row">Souls with the <b>play_piano</b> tool can play it when they stand next to it.</div>
+       <div style="display:flex;gap:5px;margin-top:6px;"><button class="ui-btn" onclick="selected=null;renderInspector()">Close</button></div>`
+    : `<div style="color:var(--value);font-weight:700;margin-bottom:4px;">⌖ Note</div>
+       <div class="dossier-row"><span class="dossier-lbl">Grid:</span> ${o.carriedBy ? 'held by ' + esc(sim.agents[o.carriedBy]?.id || o.carriedBy) : `(${o.x}, ${o.y})`}</div>
+       <div class="dossier-row"><span class="dossier-lbl">Says:</span> ${esc(o.text || '—')}</div>
+       <div style="display:flex;gap:5px;margin-top:6px;"><button class="ui-btn" onclick="selected=null;renderInspector()">Close</button></div>`;
+}
+function renderBeats() {
+  const list = beats();
+  beatCount.textContent = list.length ? `${list.length} · ${tickSec()} s/tick` : '';
+  beatList.innerHTML = list.length ? list.map((b, i) => {
+    const cls = i === sim.beat ? 'now' : (i < sim.beat || sim.ended) ? 'done' : '';
+    const acts = (b.actions || []).map((a, j) => `<span class="${sim.fired[`${i}:${j}`] ? 'fired' : ''}">@${a.at} ${esc(a.type.replace('_', ' '))}</span>`).join(' · ');
+    return `<div class="beat-row ${cls}"><b>${i + 1}${b.id ? ' · ' + esc(b.id) : ''}</b> — ${b.duration || '∞'} ticks (${mmss(b.duration)})${i === sim.beat ? ` · now at ${sim.beatTick}` : ''}
+      ${b.happens ? `<div>${esc(b.happens)}</div>` : ''}${b.until ? `<div>moves on when: ${esc(b.until)}</div>` : ''}${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
+  }).join('') : '<div style="color:var(--text-dim)">No beats yet. Add them in the <a href="../orchestrator/index.html" style="color:#55ff55">Orchestrator</a>\'s Play structure.</div>';
+}
+function renderAllUI() {
+  const b = beats()[sim.beat];
+  lblBeat.textContent = sim.ended ? 'END' : b ? `${sim.beat + 1}/${beats().length}${b.id ? ' ' + b.id : ''}` : (beats().length ? 'not started' : '–');
+  lblBeatTick.textContent = b ? `${sim.beatTick}${b.duration ? '/' + b.duration : ''}` : '–';
+  lblTime.textContent = mmss(sim.tick); lblTick.textContent = sim.tick;
+  sMapInfo.textContent = mapData ? `${mapData.name || 'no map'} · ${mapData.w}×${mapData.h}` : '';
+  const tb = tblAgents.querySelector('tbody'); tb.innerHTML = '';
+  const oTr = document.createElement('tr'); oTr.className = 'row-click';
+  oTr.onclick = () => { selected = { type: 'orchestrator' }; renderInspector(); };
+  oTr.innerHTML = `<td><span style="display:inline-block;width:8px;height:8px;border:1px solid #cfcfcf;border-radius:50%;margin-right:5px;vertical-align:middle;"></span><b>${esc(stage?.orchestrator?.name || 'Orchestrator')}</b></td><td>—</td><td>—</td><td>runs it</td>`;
+  tb.appendChild(oTr);
+  const ags = Object.values(sim.agents); entCount.textContent = String(ags.length);
+  ags.forEach(ag => { const tr = document.createElement('tr'); tr.className = 'row-click';
+    tr.onclick = () => { selected = { type: 'agent', id: ag.slug }; renderInspector(); };
+    tr.innerHTML = `<td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${ag.color};margin-right:5px;vertical-align:middle;"></span><b>${esc(ag.id)}</b></td><td>${ag.is} / ${ag.plays}</td><td>(${ag.x},${ag.y})</td><td>${ag.inventory.length || '—'}</td>`;
+    tb.appendChild(tr); });
+  const otb = tblObjs.querySelector('tbody'); otb.innerHTML = '';
+  const rows = [...sim.objects, ...Object.entries(sim.graffiti).filter(([k]) => { const [x, y] = k.split(',').map(Number); return exposedWall(x, y); }).map(([k, t]) => ({ id: 'g' + k, kind: 'graffiti', k, text: t }))];
+  objCount.textContent = String(rows.length);
+  rows.forEach(o => { const tr = document.createElement('tr');
+    if (o.kind !== 'graffiti') { tr.className = 'row-click'; tr.onclick = () => { selected = { type: 'object', id: o.id }; renderInspector(); }; }
+    const where = o.kind === 'graffiti' ? `(${o.k})` : o.carriedBy ? '→ ' + esc(sim.agents[o.carriedBy]?.id || o.carriedBy) : `(${o.x},${o.y})`;
+    const name = { note: '⌖ note', piano: '♪ piano', graffiti: 'ﾒ graffiti' }[o.kind];
+    tr.innerHTML = `<td><b>${name}</b></td><td>${where}</td><td>${esc((o.text || (o.kind === 'piano' ? `${o.w}×${o.h}` : '')).slice(0, 60))}</td>`;
+    otb.appendChild(tr); });
+  const facts = world.facts || []; worldCount.textContent = String(facts.length);
+  worldList.innerHTML = facts.length ? facts.map((f, i) => `<div><b>${i + 1}.</b> ${esc(f.text)}</div>`).join('') : '<div>No world facts yet. Add them in World Eater.</div>';
+  renderBeats();
+  const live = !apiCfg.dryRun && (String(apiCfg.apiKey).trim() || isLocalUrl(apiCfg.baseUrl));
+  apiLed.className = 'led ' + (apiCfg.dryRun ? 'warn' : live ? 'live' : 'err'); sLed.className = apiLed.className;
+  apiLbl.textContent = apiCfg.dryRun ? 'Dry-Run' : isLocalUrl(apiCfg.baseUrl) ? 'Local model' : 'OpenRouter';
+  sMode.textContent = apiCfg.dryRun ? 'DRY-RUN ($0.00)' : isLocalUrl(apiCfg.baseUrl) ? 'LOCAL MODEL' : apiCfg.apiKey ? 'LIVE OPENROUTER' : 'API KEY NEEDED';
+  sModel.textContent = apiCfg.model; sSpent.textContent = `$${sim.totalCostUsd.toFixed(5)} / $${(+apiCfg.maxBudgetUsd).toFixed(2)}`;
+  swKeep.classList.toggle('on', !!prefs.keep);
+  renderInspector();
+}
+
+// ============================================================================
+// CONTROLS
+// ============================================================================
+function openApiDialog() {
+  swDryRun.classList.toggle('on', !!apiCfg.dryRun); fApiKey.value = apiCfg.apiKey || '';
+  fBaseUrl.value = apiCfg.baseUrl || 'https://openrouter.ai/api/v1/chat/completions'; fModel.value = apiCfg.model || 'deepseek/deepseek-chat';
+  fBudget.value = apiCfg.maxBudgetUsd ?? 1; dApi.showModal();
+}
+bApi.onclick = openApiDialog;
+swDryRun.onclick = () => swDryRun.classList.toggle('on');
+bClearKey.onclick = () => { fApiKey.value = ''; };
+bSaveApi.onclick = () => {
+  apiCfg = { dryRun: swDryRun.classList.contains('on'), apiKey: fApiKey.value.trim(), baseUrl: fBaseUrl.value.trim() || 'https://openrouter.ai/api/v1/chat/completions',
+             model: fModel.value.trim() || 'deepseek/deepseek-chat', maxBudgetUsd: Math.max(0.05, parseFloat(fBudget.value) || 1) };
+  try { localStorage.setItem(API_KEY_STORAGE, JSON.stringify(apiCfg)); } catch {}
+  dApi.close(); renderAllUI(); flash(apiCfg.dryRun ? 'Dry-Run is on ($0.00).' : 'Saved the model settings in this browser.');
+};
+function stopAuto() { if (autoTimer) { clearInterval(autoTimer); autoTimer = null; } if (window.bAuto) { bAuto.textContent = 'Auto: Off'; bAuto.classList.remove('primary'); } }
+bAuto.onclick = () => {
+  if (autoTimer) { stopAuto(); return; }
+  bAuto.textContent = 'Auto: On'; bAuto.classList.add('primary'); stepTick();
+  autoTimer = setInterval(() => { if (!isBusy) stepTick(); }, Math.max(1000, tickSec() * 1000));
+};
+bTick.onclick = () => stepTick();
+bNextBeat.onclick = async () => {
+  if (!sim || isBusy) return;
+  if (!beats().length) { flash('There are no beats. Add them in the Orchestrator.'); return; }
+  const log = []; await startBeat(sim.beat + 1, log);
+  if (log.length) { const d = document.createElement('div'); d.innerHTML = log.map(c => `<div class="cue-line">▸ ${esc(c)}</div>`).join(''); feed.appendChild(d); feed.scrollTop = feed.scrollHeight; }
+  renderAllUI();
+};
+bReset.onclick = () => { initSim(); flash('Back to the start.'); };
+bReload.onclick = () => loadAll();
+bTutorial.onclick = () => { location.href = '../tutorial/index.html#6'; };
+swKeep.onclick = () => {
+  prefs.keep = !swKeep.classList.contains('on'); savePrefs(); renderAllUI();
+  flash(prefs.keep ? 'Keep changes is on: graffiti, picked-up and dropped notes and pieces played are saved for everyone.' : 'Keep changes is off: this run changes nothing outside this page.');
+};
+bInject.onclick = () => { const t = inpEvent.value.trim(); if (!t) return; inpEvent.value = ''; stepTick(t); };
+inpEvent.onkeydown = e => { if (e.key === 'Enter') bInject.click(); };
+selMap.onchange = async () => { prefs.map = selMap.value; savePrefs(); await loadAll(); flash(`Map: ${mapData?.name || '—'}`); };
+bCast.onclick = () => {
+  castList.replaceChildren(...Object.entries(souls).map(([slug, d]) => {
+    const l = document.createElement('label');
+    l.innerHTML = `<input type="checkbox" value="${esc(slug)}" ${prefs.cast.includes(slug) ? 'checked' : ''}><span class="dot" style="background:${colorForId(d.id || slug)}"></span><b>${esc(d.id || slug)}</b><span class="lore">${esc(d.lore || '')}</span>`;
+    return l;
+  }));
+  if (!Object.keys(souls).length) castList.textContent = 'No souls saved yet. Make some in Soul Moulder.';
+  dCast.showModal();
+};
+bCastAll.onclick = () => castList.querySelectorAll('input').forEach(i => i.checked = true);
+bCastNone.onclick = () => castList.querySelectorAll('input').forEach(i => i.checked = false);
+bCastOk.onclick = () => { prefs.cast = [...castList.querySelectorAll('input:checked')].map(i => i.value); savePrefs(); dCast.close(); initSim(); };
+bExport.onclick = e => { e.stopPropagation(); mExport.classList.toggle('open'); };
+document.addEventListener('click', () => mExport.classList.remove('open'));
+function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+mExport.onclick = e => {
+  const x = e.target.dataset.x; if (!x || !sim) return;
+  const base = `play_${(mapData?.slug || 'run')}`;
+  if (x === 'log-json') return download(base + '.json', JSON.stringify(sim.history, null, 2), 'application/json');
+  const L = [`# ${mapData?.name || 'Run'} — transcript`, ''];
+  sim.history.forEach(l => {
+    L.push(`## Tick ${l.tick} — ${l.beat}`); l.cues.forEach(c => L.push(`- ▸ ${c}`));
+    if (l.narration) L.push('', `> ${l.narration}`); if (l.event) L.push(`> Event: ${l.event}`); L.push('');
+    l.turns.forEach(t => L.push(`- **${t.entity_id}** [is ${t.is}, plays ${t.plays} → ${t.target}]: *${t.action}*${t.speech ? ` "${t.speech}"` : ''}${t.toolNote ? ` (${t.tool}: ${t.toolNote})` : ''}`));
+    if (l.epilogue) L.push('', `*${stage?.orchestrator?.name || 'Orchestrator'}:* ${l.epilogue}`); L.push('');
+  });
+  download(base + '.md', L.join('\n'), 'text/markdown');
+};
+document.querySelectorAll('.section.collapsible .sec-head').forEach(h => h.onclick = () => h.parentElement.classList.toggle('open'));
+document.addEventListener('keydown', e => {
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || dApi.open || dCast.open) return;
+  if (e.key === ' ') { e.preventDefault(); stepTick(); }
+});
+if ('speechSynthesis' in window) speechSynthesis.getVoices();   // start loading the voices
+
+function animate() { drawScene(); requestAnimationFrame(animate); }
+resizeCanvas();
+sim = { tick: 0, objects: [], graffiti: {}, agents: {}, recentEvents: [], workingMemory: [], history: [], beat: -1, beatTick: 0, next: null, fired: {}, ended: false, totalCostUsd: 0 };
+renderAllUI();
+loadAll();
+animate();
+</script>
+</body>
 </html>
