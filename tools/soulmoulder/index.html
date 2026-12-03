@@ -47,8 +47,8 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
 #soulList .empty { padding: 10px 8px; color: var(--text-dim); }
 /* inventory: what the soul holds (filled during runs, read-only here) */
 #inv { display: flex; flex-direction: column; gap: 6px; }
-#inv .it { display: grid; grid-template-columns: 14px minmax(0, 1fr) 22px; gap: 6px; align-items: start; }
-#inv .g { color: #5c8cff; padding-top: 4px; }
+#inv .it { display: grid; grid-template-columns: 96px minmax(0, 1fr) 22px; gap: 4px; align-items: start; }
+#inv select { width: 100%; }
 #inv textarea { width: 100%; box-sizing: border-box; min-height: 44px; resize: vertical; font: inherit; }
 #inv .from { display: block; color: var(--text-dim); font-size: 11px; margin-top: 2px; }
 /* mask: a picture from Are.na */
@@ -193,9 +193,9 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
         </div>
       </div>
 
-      <div class="section collapsible open" title="What this soul holds. Notes it picks up on maps land here too">
+      <div class="section collapsible open" title="What this soul holds. Objects it picks up on maps land here too">
         <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Inventory</div>
-        <div class="sec-body"><div class="row"><label title="Notes this soul holds">Notes</label><div id="inv"></div></div></div>
+        <div class="sec-body"><div class="row"><label title="Objects this soul holds">Objects</label><div id="inv"></div></div></div>
       </div>
     </div>
     <div id="preview"><pre id="md"></pre></div>
@@ -365,24 +365,38 @@ function renderList(name) {
   };
   box.appendChild(add);
 }
+// Object types a soul can hold. Each type says which fields it has and how to edit them; only notes for now.
+const OBJECT_TYPES = {
+  note: { label: 'Note', blank: () => ({ kind: 'note', text: '' }),
+    editor(it) {
+      const t = document.createElement('textarea'); t.className = 'ui-field'; t.value = it.text || ''; t.maxLength = 2000; t.placeholder = 'what the note says';
+      t.oninput = () => { it.text = t.value.replace(/\s*\n\s*/g, ' '); changed(); };   // notes are one line
+      return t;
+    } },
+};
 function renderInventory() {
   const box = $('#inv'); box.replaceChildren();
   S.inventory.forEach((it, i) => {
     const row = document.createElement('div'); row.className = 'it';
+    const type = document.createElement('select'); type.className = 'ui-field'; type.title = 'Object type';
+    for (const [k, t] of Object.entries(OBJECT_TYPES)) type.append(new Option(t.label, k));
+    type.value = it.kind in OBJECT_TYPES ? it.kind : 'note';
+    type.onchange = () => { S.inventory[i] = OBJECT_TYPES[type.value].blank(); renderInventory(); changed(); };   // a new type starts empty
     const cell = document.createElement('div');
-    const t = document.createElement('textarea'); t.className = 'ui-field'; t.value = it.text; t.maxLength = 2000; t.placeholder = 'what the note says';
-    t.oninput = () => { it.text = t.value.replace(/\s*\n\s*/g, ' '); changed(); };   // notes are one line
-    cell.append(t);
+    cell.append(OBJECT_TYPES[type.value].editor(it));
     if (it.map) cell.append(Object.assign(document.createElement('span'), { className: 'from', textContent: `picked up on ${it.map}, ${it.x},${it.y}` }));
-    const x = document.createElement('button'); x.className = 'x'; x.title = 'Remove note';
+    const x = document.createElement('button'); x.className = 'x'; x.title = 'Remove object';
     x.innerHTML = '<svg class="i s"><use href="#i-x"/></svg>';
     x.onclick = () => { S.inventory.splice(i, 1); renderInventory(); changed(); };
-    row.append(Object.assign(document.createElement('span'), { className: 'g', textContent: '⌖' }), cell, x);
+    row.append(type, cell, x);
     box.append(row);
   });
   const add = document.createElement('button'); add.className = 'ui-add';
-  add.innerHTML = '<svg class="i s"><use href="#i-plus"/></svg>Note';
-  add.onclick = () => { S.inventory.push({ kind: 'note', text: '' }); renderInventory(); changed(); box.querySelectorAll('textarea')[S.inventory.length - 1]?.focus(); };
+  add.innerHTML = '<svg class="i s"><use href="#i-plus"/></svg>Object';
+  add.onclick = () => {
+    S.inventory.push(OBJECT_TYPES.note.blank()); renderInventory(); changed();
+    box.querySelectorAll('.it')[S.inventory.length - 1]?.querySelector('textarea, input')?.focus();
+  };
   box.append(add);
 }
 const renderAll = () => { bindScalars(); renderMask(); Object.keys(LISTS).forEach(renderList); renderInventory(); changed(); };
