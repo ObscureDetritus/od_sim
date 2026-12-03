@@ -180,7 +180,6 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
       <div class="section collapsible open" id="secText">
         <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Text</div>
         <div class="sec-body">
-          <div class="row"><label title="Print every glyph twice so cells read square">Double</label><div><button class="switch" id="swDouble"></button></div></div>
           <pre id="text"></pre>
         </div>
       </div>
@@ -220,13 +219,13 @@ const SIZE = 32;   // default grid: 32 x 32
 // name, ins (writing on walls, {"x,y": text}), objs (objects, {"x,y": {}}), shared ({slug, rev} of the Gallery map this came from), dirty
 let S = {
   w: SIZE, h: SIZE, cells: new Array(SIZE * SIZE).fill(0),
-  brush: 1, tool: 'pencil', grid: true, double: true, zoom: 1, panel: true,
+  brush: 1, tool: 'pencil', grid: true, zoom: 1, panel: true,
   name: '', ins: {}, objs: {}, shared: null, dirty: false,
 };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY)) || JSON.parse(localStorage.getItem('od.mapeditor.v2'));
   if (saved && saved.cells) S = { ...S, w: saved.w, h: saved.h, cells: saved.cells, brush: saved.brush ?? 1,
-    tool: saved.tool ?? 'pencil', grid: saved.grid ?? true, double: saved.double ?? true, zoom: saved.zoom ?? 1, panel: saved.panel ?? true,
+    tool: saved.tool ?? 'pencil', grid: saved.grid ?? true, zoom: saved.zoom ?? 1, panel: saved.panel ?? true,
     name: saved.name ?? '', ins: saved.ins ?? {}, objs: saved.objs ?? {}, shared: saved.shared ?? null, dirty: !!saved.dirty };
 } catch {}
 if (S.w !== SIZE || S.h !== SIZE) {   // maps are always 32 x 32: a draft of another size is cropped or padded
@@ -514,16 +513,12 @@ cv.addEventListener('pointerup', () => {
 cv.addEventListener('pointerleave', () => { hover = null; sPos.textContent = '–'; draw(); });
 
 // ---------------------------------------------------------------- text export
-function asText(double = S.double) {
+function asText() {   // one glyph per cell
   const rows = [];
   for (let y = 0; y < S.h; y++) {
     let r = '';
     for (let x = 0; x < S.w; x++) {
-      const [g, t, east] = cellLook(x, y);
-      if (!double) r += g;
-      else if (t === 'wall' || t === 'door') r += g + (east ? '═' : ' ');   // keep lines continuous
-      else if (t === 'empty' || t === 'floor') r += g + ' ';
-      else r += g + g;
+      r += cellLook(x, y)[0];
     }
     rows.push(r);
   }
@@ -932,7 +927,6 @@ function changed() {
 let syncGrid;
 document.fonts.ready.then(() => {
   syncGrid = bindSwitch('swGrid', 'grid');
-  bindSwitch('swDouble', 'double');
   buildBrush(); buildTools(); syncPanel(); syncControls(); syncUndo();
   requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('main').classList.add('anim')));
   sZoom.textContent = Math.round(S.zoom * 100) + '%';
