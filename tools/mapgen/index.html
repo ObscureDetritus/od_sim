@@ -156,8 +156,6 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
       <div class="section">
         <div class="sec-head">Grid</div>
         <div class="sec-body">
-          <div class="row slider"><label title="Columns">Width</label><input type="range" id="rW" min="4" max="64"><input class="ui-field num" id="nW"></div>
-          <div class="row slider"><label title="Rows">Height</label><input type="range" id="rH" min="4" max="64"><input class="ui-field num" id="nH"></div>
           <div class="row"><label title="Show cell lines (G)">Lines</label><div><button class="switch" id="swGrid"></button></div></div>
         </div>
       </div>
@@ -214,6 +212,11 @@ try {
     tool: saved.tool ?? 'pencil', grid: saved.grid ?? true, double: saved.double ?? true, zoom: saved.zoom ?? 1, panel: saved.panel ?? true,
     name: saved.name ?? '', ins: saved.ins ?? {}, objs: saved.objs ?? {}, shared: saved.shared ?? null, dirty: !!saved.dirty };
 } catch {}
+if (S.w !== SIZE || S.h !== SIZE) {   // maps are always 32 x 32: a draft of another size is cropped or padded
+  const next = new Array(SIZE * SIZE).fill(0);
+  for (let y = 0; y < Math.min(SIZE, S.h); y++) for (let x = 0; x < Math.min(SIZE, S.w); x++) next[y * SIZE + x] = S.cells[y * S.w + x] || 0;
+  S.w = S.h = SIZE; S.cells = next;
+}
 // The shared map library lives on the toolkit API (server/od_api.py). ?api=URL overrides the address.
 const API = (new URLSearchParams(location.search).get('api')
   || (['localhost', '127.0.0.1', ''].includes(location.hostname) ? 'http://127.0.0.1:8787' : 'https://api.obscuredetritus.online')).replace(/\/$/, '');
@@ -261,7 +264,7 @@ function restore(from, to) {
   to.push(snap());
   const m = from.pop(), resized = m.w !== S.w || m.h !== S.h;
   S.w = m.w; S.h = m.h; S.cells = m.cells; S.objs = m.objs || {};
-  if (resized) { syncControls(); layout(); }
+  if (resized) layout();
   changed(); syncUndo();
 }
 function syncUndo() { bUndo.disabled = !undo.length; bRedo.disabled = !redo.length; }
@@ -365,7 +368,7 @@ function draw() {
     drawTile(ctx, t, t === 'wall' ? wallMask(x, y) : 15, gx(x), gy(y), gx(x + 1) - gx(x), gy(y + 1) - gy(y));
   }
 
-  // objects: a yellow ✪ on top of the tile; graffiti: a yellow ﾒ on the wall. Both have a 1px outline in the paper colour.
+  // objects: a white ✪ on top of the tile; graffiti: a yellow ﾒ on the wall. Both have a 1px outline in the paper colour.
   // A wall with both shows them side by side.
   if (cell >= 6) {
     ctx.save();
@@ -387,7 +390,7 @@ function draw() {
       const [x, y] = k.split(',').map(Number);
       if (!canHold(x, y)) continue;
       const both = at(x, y) === 1 && !!S.ins[k]; ctx.font = both ? small : big;
-      mark(OBJ, css('--draft'), x, y, both ? -.22 : 0);
+      mark(OBJ, '#fff', x, y, both ? -.22 : 0);
     }
     ctx.restore();
   }
@@ -541,7 +544,7 @@ function importText(txt) {
     (chars.every(r => r.every((c, i) => i % 2 === 0 || c === ' ' || c === '═' || c === r[i - 1]))));
   const grid = dbl ? chars.map(r => r.filter((_, i) => i % 2 === 0)) : chars;
   checkpoint();
-  S.h = Math.min(64, grid.length); S.w = Math.min(64, Math.max(...grid.map(r => r.length)));
+  S.w = S.h = SIZE;   // maps are always 32 x 32: bigger files are cropped, smaller ones padded
   S.cells = new Array(S.w * S.h).fill(0);
   grid.slice(0, S.h).forEach((r, y) => r.slice(0, S.w).forEach((c, x) => set(x, y, lookup[c] ?? 0)));
   S.name = typeof meta.name === 'string' ? meta.name : ''; S.ins = {}; S.objs = readObjects(meta.objects);
@@ -602,27 +605,7 @@ function bindSwitch(id, key, after) {
   el.onclick = () => { S[key] = !S[key]; sync(); (after || changed)(); };
   sync(); return sync;
 }
-function resize(w, h) {
-  w = Math.max(4, Math.min(64, w | 0)); h = Math.max(4, Math.min(64, h | 0));
-  if (w === S.w && h === S.h) return;
-  checkpoint();
-  const next = new Array(w * h).fill(0);
-  for (let y = 0; y < Math.min(h, S.h); y++) for (let x = 0; x < Math.min(w, S.w); x++) next[y * w + x] = at(x, y);
-  S.w = w; S.h = h; S.cells = next; syncControls(); layout(); changed();
-}
-function syncControls() {
-  for (const [r, n, k] of [[rW, nW, 'w'], [rH, nH, 'h']]) {
-    r.value = S[k]; n.value = S[k]; r.style.setProperty('--p', ((S[k] - 4) / 60 * 100) + '%');
-  }
-}
-for (const [r, n, k] of [[rW, nW, 'w'], [rH, nH, 'h']]) {
-  r.oninput = () => resize(k === 'w' ? +r.value : S.w, k === 'h' ? +r.value : S.h);
-  r.ondblclick = () => resize(k === 'w' ? SIZE : S.w, k === 'h' ? SIZE : S.h);
-  n.onchange = () => resize(k === 'w' ? +n.value : S.w, k === 'h' ? +n.value : S.h);
-  n.onkeydown = e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault();
-    const d = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1);
-    resize(k === 'w' ? S.w + d : S.w, k === 'h' ? S.h + d : S.h); } };
-}
+function syncControls() {}   // maps are always SIZE x SIZE: nothing to sync
 document.querySelector('#secText .sec-head').onclick = () => secText.classList.toggle('open');
 
 // ---------------------------------------------------------------- shared library: name, save, gallery
@@ -678,7 +661,7 @@ bSave.onclick = () => saveMap();
 function loadMap(e) {   // e = {slug, rev, map}
   const m = e.map;
   undo.length = redo.length = 0; syncUndo();
-  S.w = m.width; S.h = m.height; S.cells = new Array(S.w * S.h).fill(0);
+  S.w = S.h = SIZE; S.cells = new Array(SIZE * SIZE).fill(0);   // older maps of another size are cropped or padded
   m.tiles.forEach((r, y) => [...r].forEach((c, x) => set(x, y, IDX[c] ?? 0)));
   S.name = m.name || e.slug; S.ins = m.inscriptions || {}; S.objs = readObjects(m.objects); S.shared = { slug: e.slug, rev: e.rev };
   loading = true; panX = panY = 0; syncControls(); syncName(); layout(); changed(); loading = false; S.dirty = false; saveState(); persist();
