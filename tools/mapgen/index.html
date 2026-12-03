@@ -42,7 +42,7 @@
 #selBlock .bt b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--value); font-weight: 600; overflow-wrap: anywhere; }
 #selBlock .bt span { color: var(--text-dim); display: block; overflow-wrap: anywhere; }
 #selBlock .bt a { color: var(--text-dim); }
-#selReroll { flex: none; }
+
 #selEdit .ft { display: flex; justify-content: space-between; gap: 6px; margin-top: 8px; }
 #wEdit .hd, #selEdit .hd { display: flex; justify-content: space-between; gap: 8px; color: var(--text-dim); font-size: 11px; margin-bottom: 4px; white-space: nowrap; }
 #wEdit input { width: 100%; }
@@ -161,10 +161,8 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
       <div class="hd"><span id="selWhere"></span><span>Enter applies · Esc</span></div>
       <div class="part" id="selIns"><label for="selText">Graffiti</label>
         <input class="ui-field" id="selText" maxlength="40" placeholder="nothing sprayed here (up to 40 characters)" autocomplete="off"></div>
-      <div class="part" id="selObj"><label for="selName">Object</label>
-        <div id="selBlock"></div>
-        <input class="ui-field" id="selName" maxlength="40" placeholder="name" autocomplete="off">
-        <textarea class="ui-field" id="selNote" maxlength="200" placeholder="what it is, what it holds"></textarea></div>
+      <div class="part" id="selObj"><label>Object</label>
+        <div id="selBlock"></div></div>
       <div class="part none" id="selNone"></div>
       <div class="ft"><button class="ui-btn" id="selToggle"></button><button class="ui-btn" id="selOk">Done</button></div>
     </div>
@@ -498,7 +496,7 @@ cv.addEventListener('pointermove', e => {
   hover = c; sPos.textContent = c ? `${c[0]}, ${c[1]}` : '–';
   const said = c && at(c[0], c[1]) === 1 && exposed(c[0], c[1]) ? S.ins[`${c[0]},${c[1]}`] : '';
   const ob = c && canHold(c[0], c[1]) ? S.objs[`${c[0]},${c[1]}`] : null;
-  const thing = ob ? `${OBJ} ${ob.name || (ob.block && blockLabel(ob.block)) || 'object'}` : '';
+  const thing = ob ? `${OBJ} ${(ob.block && blockLabel(ob.block)) || 'object'}` : '';
   sWall.textContent = [thing, said ? `“${said}”` : ''].filter(Boolean).join(' · '); cv.title = said || '';
   if (drag && c) {
     drag.cur = c;
@@ -532,8 +530,7 @@ function asText() {   // one glyph per cell
   }
   const said = shownWriting().map(([x, y, t]) => `(${x},${y}) ${t}`);   // what's written on the walls, under the map
   const things = shownObjects().map(([x, y]) => { const o = S.objs[`${x},${y}`];
-    return `(${x},${y}) ${OBJ} on ${TYPES[at(x, y)]}` + (o.name ? `: ${o.name}` : '') + (o.text ? ` · ${o.text}` : '')
-      + (o.block ? ` [${blockLabel(o.block)}]` : ''); });
+    return `(${x},${y}) ${OBJ} on ${TYPES[at(x, y)]}` + (o.block ? `: ${blockLabel(o.block)}` : ''); });
   return rows.join('\n') + (said.length ? '\n\nGraffiti:\n' + said.join('\n') : '') + (things.length ? '\n\nObjects:\n' + things.join('\n') : '');
 }
 function tileRows() {
@@ -547,9 +544,9 @@ function asJSON() {
 // [x, y] of objects on tiles that can hold them (others are kept while you draw, but not saved)
 const shownObjects = () => Object.keys(S.objs).map(k => k.split(',').map(Number))
   .filter(([x, y]) => canHold(x, y)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-const objectList = () => shownObjects().map(([x, y]) => {   // name and text only when filled in
+const objectList = () => shownObjects().map(([x, y]) => {
   const o = S.objs[`${x},${y}`], out = { x, y };
-  if (o.name) out.name = o.name; if (o.text) out.text = o.text; if (o.block) out.block = o.block;
+  if (o.block) out.block = o.block;
   return out;
 });
 const cleanLine = (t, n) => String(t ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -557,8 +554,8 @@ function readObjects(list) {
   const out = {};
   if (Array.isArray(list)) for (const o of list.slice(0, 1000))
     if (o && Number.isInteger(o.x) && Number.isInteger(o.y)) {
-      const v = {}, name = cleanLine(o.name, 40), text = cleanLine(o.text, 200), block = readBlock(o.block);
-      if (name) v.name = name; if (text) v.text = text; if (block) v.block = block;
+      const v = {}, block = readBlock(o.block);   // what an object is comes from its Are.na block
+      if (block) v.block = block;
       out[`${o.x},${o.y}`] = v;
     }
   return out;
@@ -851,16 +848,16 @@ function loadBlocks() {   // the whole channel, once per visit
     return all;
   })().catch(e => { blocksLoad = null; throw e; });
 }
-async function randomBlock(not) {
-  const all = await loadBlocks(), pool = all.length > 1 && not ? all.filter(b => b.id !== not) : all;
-  return pool[Math.floor(Math.random() * pool.length)];
+async function randomBlock() {
+  const all = await loadBlocks();
+  return all[Math.floor(Math.random() * all.length)];
 }
 // Give the object at k a random block (it arrives a moment after the object is placed).
-async function fillBlock(k, reroll = false) {
+async function fillBlock(k) {
   const cur = S.objs[k]; if (!cur) return;
   let b;
-  try { b = await randomBlock(reroll ? cur.block?.id : null); }
-  catch { flash("Can't reach Are.na: this object has no block yet. Try Reroll in the Select panel."); return; }
+  try { b = await randomBlock(); }
+  catch { flash("Can't reach Are.na: this object has no block yet. Remove it and place it again."); return; }
   if (S.objs[k] !== cur) return;   // removed or changed meanwhile
   S.objs[k] = { ...cur, block: b }; changed();
   if (selecting && `${selecting[0]},${selecting[1]}` === k) showBlock(S.objs[k]);
@@ -868,17 +865,14 @@ async function fillBlock(k, reroll = false) {
 function showBlock(o) {
   selBlock.replaceChildren();
   const b = o?.block;
-  const reroll = Object.assign(document.createElement('button'), { className: 'ui-btn', id: 'selReroll', textContent: 'Reroll',
-    title: `Swap for another random block from the ${OBJ_CHANNEL} channel` });
-  reroll.onclick = () => { const k = `${selecting[0]},${selecting[1]}`; checkpoint(); fillBlock(k, true); };
   const t = document.createElement('div'); t.className = 'bt';
-  if (!b) { t.append(Object.assign(document.createElement('span'), { textContent: 'Fetching a block from Are.na…' })); selBlock.append(t, reroll); return; }
+  if (!b) { t.append(Object.assign(document.createElement('span'), { textContent: 'Fetching a block from Are.na…' })); selBlock.append(t); return; }
   if (b.image) selBlock.append(Object.assign(document.createElement('img'), { src: b.image, alt: '' }));
   t.append(Object.assign(document.createElement('b'), { textContent: blockLabel(b), title: blockLabel(b) }));
   const sub = [b.class, b.text && b.title ? b.text.slice(0, 90) : ''].filter(Boolean).join(' · ');
   t.append(Object.assign(document.createElement('span'), { textContent: sub }));
   t.append(Object.assign(document.createElement('a'), { href: `https://www.are.na/block/${b.id}`, target: '_blank', rel: 'noopener', textContent: 'open on Are.na' }));
-  selBlock.append(t, reroll);
+  selBlock.append(t);
 }
 function placeObject(x, y, remove) {
   const k = `${x},${y}`;
@@ -899,7 +893,8 @@ function openSelect(x, y) {
   const k = `${x},${y}`, v = at(x, y), wall = v === 1 && exposed(x, y), o = canHold(x, y) ? S.objs[k] : null;
   selWhere.textContent = `${x}, ${y} · ${v === 1 && !wall ? 'solid rock' : LABEL[TYPES[v]].toLowerCase()}`;
   selIns.hidden = !wall || !!o; selText.value = S.ins[k] || '';   // a wall shows graffiti or an object, never both
-  selObj.hidden = !o; selName.value = o?.name || ''; selNote.value = o?.text || ''; if (o) showBlock(o);
+  selObj.hidden = !o; if (o) showBlock(o);
+  if (o && !o.block) fillBlock(k);   // objects placed before blocks existed get one now
   selNone.hidden = wall || !!o;
   selNone.textContent = canHold(x, y) ? 'Nothing here yet.' : 'Nothing can go here: objects sit on floors, walls and corridors, graffiti on walls.';
   selToggle.style.visibility = canHold(x, y) && !(wall && !o && S.ins[k]) ? '' : 'hidden'; selToggle.textContent = o ? 'Remove object' : `Add object ${OBJ}`;
@@ -907,7 +902,7 @@ function openSelect(x, y) {
   const left = Math.max(4, Math.min(ox + (x + 1) * cell + 6, CW - selEdit.offsetWidth - 4));
   const top = Math.max(4, Math.min(oy + y * cell, CH - selEdit.offsetHeight - 4));
   selEdit.style.left = left + 'px'; selEdit.style.top = top + 'px';
-  const first = !selIns.hidden ? selText : !selObj.hidden ? selName : selOk;
+  const first = !selIns.hidden ? selText : selOk;
   setTimeout(() => first.focus(), 0);   // after the click has finished
   draw();
 }
@@ -915,11 +910,6 @@ function closeSelect() { selEdit.classList.remove('open'); selecting = null; dra
 function applySelect() {
   if (!selecting) return;
   const [x, y] = selecting, k = `${x},${y}`;
-  if (!selObj.hidden && S.objs[k]) {
-    const next = {}, name = cleanLine(selName.value, 40), text = cleanLine(selNote.value, 200), block = S.objs[k].block;
-    if (name) next.name = name; if (text) next.text = text; if (block) next.block = block;
-    if (JSON.stringify(next) !== JSON.stringify(S.objs[k])) { checkpoint(); S.objs[k] = next; changed(); }
-  }
   if (!selIns.hidden) sprayAt(x, y, selText.value);
 }
 selOk.onclick = () => { applySelect(); closeSelect(); };
@@ -930,7 +920,6 @@ selToggle.onclick = () => {
   if (S.objs[k]) { delete S.objs[k]; flash(`Object removed from ${x}, ${y}.`); }
   else { S.objs[k] = {}; fillBlock(k); }
   changed(); selecting = null; openSelect(x, y);
-  if (S.objs[k]) setTimeout(() => selName.focus(), 0);
 };
 selEdit.addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); closeSelect(); }

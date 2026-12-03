@@ -468,8 +468,8 @@ def apply_soul(op):
 
 # ---------------------------------------------------------------- maps (MapGen's shared library, with writing on the walls)
 # One file per map: maps/SLUG.json = {name, width, height, legend, tiles, objects, inscriptions}.
-# objects = [{x, y, name?, text?, block?}]: things placed on top of a floor, wall or corridor (the tile stays), with an
-# optional name (40 characters), description (200) and the Are.na block they hold. MapGen places them; agents pick
+# objects = [{x, y, block?}]: things placed on top of a floor, wall or corridor (the tile stays), each holding an
+# Are.na block, which says what the object is. MapGen places them; agents pick
 # them up during a run ({"op": "pick"}), which takes them off the map for the next runs too. Like graffiti, picks
 # don't count as changes to the drawing, so they never block a MapGen save (a save puts back what MapGen sends).
 # inscriptions = {"x,y": "text"}: what is written on each wall. Saving the tiles never changes it; only wall
@@ -479,7 +479,6 @@ MAP_CHARS = set(MAP_LEGEND.values())
 COORD_RE = re.compile(r'(\d{1,2}),(\d{1,2})')
 MAX_INSCRIPTION, MAX_INSCRIPTIONS = 40, 1000
 MAX_OBJECTS = 1000
-MAX_OBJECT_NAME, MAX_OBJECT_TEXT = 40, 200
 # an object's Are.na block: plain data only. Pictures and files must live on Are.na's own hosts.
 BLOCK_CLASSES = {'Image', 'Text', 'Link', 'Media', 'Attachment', 'Channel'}
 BLOCK_URL = {'image': re.compile(r'https://images\.are\.na/[A-Za-z0-9._~%/=+-]{1,600}(\?[A-Za-z0-9._~%&=+-]{0,200})?'),
@@ -571,7 +570,7 @@ def clean_block(b):
 
 
 def clean_objects(items, tiles):
-    """[{x, y, name?, text?, block?}] on walls, floors and corridors only, one per cell, in reading order."""
+    """[{x, y, block?}] on walls, floors and corridors only, one per cell, in reading order."""
     seen = {}
     if not isinstance(items, list):
         return []
@@ -579,9 +578,6 @@ def clean_objects(items, tiles):
         x, y = (o.get('x'), o.get('y')) if isinstance(o, dict) else (None, None)
         if type(x) is int and type(y) is int and 0 <= y < len(tiles) and 0 <= x < len(tiles[y]) and tiles[y][x] in OBJECT_TILES:
             out = {'x': x, 'y': y}
-            for key, n in (('name', MAX_OBJECT_NAME), ('text', MAX_OBJECT_TEXT)):
-                if v := plain_line(o.get(key), n):
-                    out[key] = v
             if block := clean_block(o.get('block')):
                 out['block'] = block
             seen[(y, x)] = out
