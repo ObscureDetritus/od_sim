@@ -365,7 +365,7 @@ function draw() {
     drawTile(ctx, t, t === 'wall' ? wallMask(x, y) : 15, gx(x), gy(y), gx(x + 1) - gx(x), gy(y + 1) - gy(y));
   }
 
-  // objects: a yellow ✪ on top of the tile; graffiti: a white ﾒ on the wall. Both have a 1px outline in the paper colour.
+  // objects: a yellow ✪ on top of the tile; graffiti: a yellow ﾒ on the wall. Both have a 1px outline in the paper colour.
   // A wall with both shows them side by side.
   if (cell >= 6) {
     ctx.save();
@@ -380,7 +380,7 @@ function draw() {
       const [x, y] = k.split(',').map(Number);
       if (at(x, y) !== 1 || !exposed(x, y)) continue;
       const both = !!S.objs[k]; ctx.font = both ? small : big;
-      mark('ﾒ', '#fff', x, y, both ? .22 : 0);
+      mark('ﾒ', css('--draft'), x, y, both ? .22 : 0);
     }
     for (const k of Object.keys(S.objs)) {
       const [x, y] = k.split(',').map(Number);
