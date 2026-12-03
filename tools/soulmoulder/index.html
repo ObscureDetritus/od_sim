@@ -14,6 +14,12 @@
 .row { grid-template-columns: 110px minmax(0, 1fr); align-items: start; }
 .row > label { padding-top: 4px; }
 .row.slider { grid-template-columns: 110px 1fr 52px; align-items: center; }
+/* status: low or high, for what the character is and what it plays */
+.seg { display: inline-flex; border: 1px solid var(--well-border); border-radius: 2px; overflow: hidden; }
+.seg button { height: 22px; padding: 0 12px; background: var(--well); border: 0; color: var(--text-dim); }
+.seg button + button { border-left: 1px solid var(--well-border); }
+.seg button:hover { color: var(--text); }
+.seg button.on { background: var(--accent); color: var(--on-accent); }
 .row.slider > label { padding-top: 0; }
 textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: vertical; line-height: 1.35; display: block; }
 .ui-field::placeholder { color: #4a4a4a; }
@@ -100,7 +106,6 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
   <symbol id="i-x" viewBox="0 0 12 12"><path d="M3.5 3.5l5 5 M8.5 3.5l-5 5"/></symbol>
 </svg>
 
-<datalist id="dl-role"><option>Protagonist</option><option>Observer</option><option>Antagonist</option><option>Catalyst</option></datalist>
 <datalist id="dl-att"><option>Deferential</option><option>Suspicious</option><option>Collaborative</option><option>Dismissive</option><option>Protective</option><option>Hostile</option><option>Curious</option></datalist>
 <datalist id="dl-mem"><option>Core Belief</option><option>Event Record</option><option>Spatial Awareness</option></datalist>
 
@@ -152,11 +157,11 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
       <div class="section collapsible open">
         <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Core identity</div>
         <div class="sec-body">
-          <div class="row"><label title="Unique identifier or name">Entity ID</label><input class="ui-field" data-k="id" placeholder="Vessel_03"></div>
+          <div class="row"><label title="Unique identifier or name">Character ID</label><input class="ui-field" data-k="id" placeholder="Vessel_03"></div>
           <div class="row"><label title="A picture for this soul, from Are.na">Mask</label>
             <div class="mask-row"><div class="mask-box" id="maskBox"></div>
               <div class="mask-side"><div class="mask-btns"><button class="ui-btn" id="bMaskChoose">Choose</button><button class="ui-btn" id="bMaskRandom">Random</button><button class="ui-btn" id="bMaskRemove">Remove</button></div></div></div></div>
-          <div class="row"><label title="Protagonist, Observer, Antagonist, Catalyst, or your own">System role</label><input class="ui-field" data-k="role" list="dl-role" placeholder="Catalyst"></div>
+          <div class="row"><label title="Who this character is in the world: where it comes from, what it does, what it's known for">Base lore</label><textarea class="ui-field" data-k="lore" rows="2" placeholder="Perimeter warden of the sealed chamber since Cycle 1."></textarea></div>
           <div class="row"><label title="The core drive or narrative goal of the agent">Objective</label><textarea class="ui-field" data-k="objective" rows="2" placeholder="Extract information from Entity_B."></textarea></div>
         </div>
       </div>
@@ -164,8 +169,8 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
       <div class="section collapsible open">
         <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Improvisation and status</div>
         <div class="sec-body">
-          <div class="row slider"><label title="1 = absolute submissive / reactive, 10 = absolute dominant / proactive">Base status</label>
-            <input type="range" id="rStatus" min="1" max="10" step="1"><input class="ui-field num" id="nStatus"></div>
+          <div class="row"><label title="The character's actual status">Is</label><div class="seg" data-status="status_is"><button value="low">Low</button><button value="high">High</button></div></div>
+          <div class="row"><label title="The status the character plays: how it behaves, which can differ from what it is">Plays</label><div class="seg" data-status="status_plays"><button value="low">Low</button><button value="high">High</button></div></div>
           <div class="row"><label title="Triggers that raise or lower the status level">Modifiers</label><div class="list" data-list="modifiers"></div></div>
           <div class="row"><label title="How this soul treats each other character">Relations</label><div class="list" data-list="relations"></div></div>
         </div>
@@ -223,7 +228,7 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
 const KEY = 'od.soulmoulder.v1';
 const MASK_RE = /^https:\/\/images\.are\.na\/[A-Za-z0-9+\/=_-]{1,1500}(\?[A-Za-z0-9=&_-]{0,100})?$/;
 const blank = () => ({
-  id: '', mask: '', role: '', objective: '', status: 5,
+  id: '', mask: '', lore: '', objective: '', status_is: 'low', status_plays: 'low',
   modifiers: [], relations: [],
   origin: '', behaviour: [], secrets: [],
   tone: '', include: '', exclude: '',   // the output format is one of the Director's rules, not per soul
@@ -248,7 +253,9 @@ function upgrade(d) {
   const extra = [];
   if (typeof d.worldview === 'string' && d.worldview.trim()) extra.push({ rule: d.worldview.trim() });
   if (Array.isArray(d.negatives)) extra.push(...d.negatives.filter(r => r && String(r.rule || '').trim()).map(r => ({ rule: r.rule })));
-  delete d.worldview; delete d.negatives; delete d.actions; delete d.format;
+  if (typeof d.role === 'string' && d.role.trim() && !String(d.lore || '').trim()) d.lore = d.role.trim();   // System role becomes Base lore
+  if (typeof d.status === 'number') d.status_is = d.status_plays = d.status >= 6 ? 'high' : 'low';         // 1-10 becomes low/high
+  delete d.worldview; delete d.negatives; delete d.actions; delete d.format; delete d.role; delete d.status;
   if (extra.length) d.behaviour = [...extra, ...(d.behaviour || [])];
   return d;
 }
@@ -273,9 +280,9 @@ function toMarkdown() {
   const sub = (s) => L.push(`    *   ${ml(s)}`);
   L.push(`# SOUL TEMPLATE: ${S.id.trim() || '[Character_Name]'}`, '');
   L.push('## 1. Core Identity Definition');
-  f('Entity ID', S.id); f('System Role', S.role); f('Primary Objective Vector', S.objective);
+  f('Character ID', S.id); f('Base Lore', S.lore); f('Primary Objective Vector', S.objective);
   L.push('', '## 2. Improvisational Matrix & Status');
-  f('Base Status Level (1-10)', S.status);
+  f('Status (is)', S.status_is); f('Status (plays)', S.status_plays);
   f('Status Modifiers', ''); rows('modifiers').forEach(r => sub(r.amt.trim() ? `${r.amt.trim()} when ${r.trigger.trim()}` : r.trigger.trim()));
   f('Relational Dynamics', ''); rows('relations').forEach(r => sub(`*Target ${r.target.trim()}:* ${r.attitude.trim()}`));
   L.push('', '## 3. Epistemological State (Character Bible)');
@@ -314,11 +321,14 @@ function fromMarkdown(text) {
   }
   for (const { label, value, subs } of fields) {
     const v = value.trim(); let m;
-    if (label === 'Entity ID') out.id = v;
+    if (label === 'Character ID' || label === 'Entity ID') out.id = v;   // Entity ID: older files
     else if (label === 'Mask') out.mask = MASK_RE.test(v) ? v : '';
-    else if (label === 'System Role') out.role = v;
+    else if (label === 'Base Lore') out.lore = v;
+    else if (label === 'System Role') { if (v && !out.lore) out.lore = v; }   // older files
     else if (label === 'Primary Objective Vector') out.objective = v;
-    else if (label.startsWith('Base Status Level')) out.status = Math.min(10, Math.max(1, parseInt(v) || 5));
+    else if (label === 'Status (is)') out.status_is = v.toLowerCase() === 'high' ? 'high' : 'low';
+    else if (label === 'Status (plays)') out.status_plays = v.toLowerCase() === 'high' ? 'high' : 'low';
+    else if (label.startsWith('Base Status Level')) out.status_is = out.status_plays = (parseInt(v) || 5) >= 6 ? 'high' : 'low';   // older files
     else if (label === 'Status Modifiers') out.modifiers = subs.map(s => (m = s.match(/^([+\-−]?\d+)\s+(?:when\s+)?([\s\S]*)$/)) ? { amt: m[1], trigger: m[2] } : { amt: '', trigger: s });
     else if (label === 'Relational Dynamics') out.relations = subs.map(s => (m = s.match(/^\*Target (.+?):\*\s*([\s\S]*)$/)) ? { target: m[1], attitude: m[2] } : { target: s, attitude: '' });
     else if (label === 'Origin/Prior State') out.origin = v;
@@ -348,15 +358,10 @@ function bindScalars() {
   });
   syncStatus();
 }
-function syncStatus() {
-  rStatus.value = S.status; nStatus.value = S.status;
-  rStatus.style.setProperty('--p', ((S.status - 1) / 9 * 100) + '%');
+function syncStatus() {   // the Low/High buttons for "is" and "plays"
+  document.querySelectorAll('.seg[data-status]').forEach(g => g.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === S[g.dataset.status])));
 }
-rStatus.oninput = () => { S.status = +rStatus.value; syncStatus(); changed(); };
-rStatus.ondblclick = () => { S.status = 5; syncStatus(); changed(); };
-nStatus.onchange = () => { S.status = Math.min(10, Math.max(1, parseInt(nStatus.value) || 5)); syncStatus(); changed(); };
-nStatus.onkeydown = e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault();
-  S.status = Math.min(10, Math.max(1, S.status + (e.key === 'ArrowUp' ? 1 : -1))); syncStatus(); changed(); } };
+document.querySelectorAll('.seg[data-status] button').forEach(b => b.onclick = () => { S[b.parentElement.dataset.status] = b.value; syncStatus(); changed(); });
 
 function renderList(name) {
   const box = document.querySelector(`[data-list="${name}"]`), def = LISTS[name];
@@ -484,10 +489,10 @@ function changed() {
   const md = toMarkdown();
   $('#md').innerHTML = md.split('\n').map(l => l.startsWith('#') ? `<span class="hd">${esc(l)}</span>` : esc(l)).join('\n');
   $('#sFile').textContent = fileName();
-  const slots = [S.id, S.role, S.objective, S.origin, S.tone, S.include || S.exclude]
+  const slots = [S.id, S.lore, S.objective, S.origin, S.tone, S.include || S.exclude]
     .map(v => !!String(v).trim())
     .concat(Object.keys(LISTS).map(k => rows(k).length > 0));
-  const filled = slots.filter(Boolean).length + 1;               // base status always has a value
+  const filled = slots.filter(Boolean).length + 1;               // status always has a value
   $('#sFill').innerHTML = `<b>${filled}</b>&nbsp;/ ${slots.length + 1} fields`;
   $('#sWords').innerHTML = `<b>${(md.match(/\S+/g) || []).length}</b>&nbsp;words`;
   persist();
@@ -624,7 +629,7 @@ async function post(op) {
 
 async function saveShared(force = false) {
   const slug = slugOf(S.id);
-  if (!slug) { flash('Give the soul an Entity ID before saving.'); document.querySelector('[data-k="id"]').focus(); return; }
+  if (!slug) { flash('Give the soul a Character ID before saving.'); document.querySelector('[data-k="id"]').focus(); return; }
   const base = shared && shared.slug === slug ? shared.rev : null;   // renamed or new = not the soul we opened
   let res;
   const inventory = S.inventory.filter(it => String(it.text).trim());
@@ -665,7 +670,7 @@ async function showLibrary() {
     if (it.open > 0) pick.append(Object.assign(document.createElement('span'), { className: 'dot',
       title: it.open === 1 ? 'Someone else has this soul open right now' : `${it.open} other people have this soul open right now` }));
     pick.append(Object.assign(document.createElement('span'), { className: 'name', textContent: it.id }),
-                Object.assign(document.createElement('span'), { className: 'role', textContent: it.role }));
+                Object.assign(document.createElement('span'), { className: 'role', textContent: it.lore || '' }));
     pick.onclick = () => openShared(it.slug);
     const x = document.createElement('button'); x.className = 'x'; x.title = `Delete ${it.id}`;
     x.innerHTML = '<svg class="i s"><use href="#i-x"/></svg>';

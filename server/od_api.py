@@ -6,7 +6,7 @@ Python standard library only. Run it behind an HTTPS proxy (Caddy) on the Contab
 Data layout (OD_DATA, default: the folder this file is in):
   world/world.json   the world, with an id per entry so simultaneous edits don't clash (the working copy)
   world/world.md     the same world as markdown, rewritten after every change
-  souls/SLUG.md      one file per soul, in the Soul Moulder template; SLUG = Entity ID, lowercase, [a-z0-9_-].
+  souls/SLUG.md      one file per soul, in the Soul Moulder template; SLUG = Character ID, lowercase, [a-z0-9_-].
                      Its last section, "## 8. Inventory", lists what the soul holds (notes picked up on maps).
                      "## 6. Tools" lists only how the soul differs from the default tools (Added / Removed).
   stage_directions/tools.md   the Director's tool catalog: every tool agents can have, which ones every soul
@@ -33,7 +33,7 @@ World (World Eater):
        {"op": "replace", "facts": ["...", ...]}              (title/intro only honoured for key holders)
 
 Souls (Soul Moulder): one shared library of character souls, open to everyone like the world.
-  GET  /souls            -> {"souls": [{"slug", "id", "role", "mask", "rev", "updated"}]}
+  GET  /souls            -> {"souls": [{"slug", "id", "lore", "mask", "rev", "updated"}]}
   GET  /souls/SLUG       -> {"slug", "rev", "updated", "data"}   (data = the Soul Moulder form fields)
   GET  /souls/SLUG.md    -> the soul's .md file
   GET  /souls?session=ID -> each soul also gets "open": how many OTHER pages have it open right now
@@ -253,7 +253,7 @@ def apply(w, op):
 
 # ---------------------------------------------------------------- souls (Soul Moulder's shared library)
 # Only these fields are kept; anything else a visitor sends is dropped. Every value is plain text.
-SOUL_TEXT = ['id', 'role', 'objective', 'origin', 'tone', 'include', 'exclude']   # output format: the Director's rules.md
+SOUL_TEXT = ['id', 'lore', 'objective', 'origin', 'tone', 'include', 'exclude']   # output format: the Director's rules.md
 SOUL_LISTS = {'modifiers': ['amt', 'trigger'], 'relations': ['target', 'attitude'], 'secrets': ['secret', 'reveal'],
               'memories': ['kind', 'text'], 'behaviour': ['rule']}
 TOOL_NAME_RE = re.compile(r'[a-z][a-z0-9_]{0,31}')
@@ -360,7 +360,7 @@ def read_soul(slug):
         md = f.read()
     data = parse_soul_markdown(md)
     if not data['id'].strip():
-        data['id'] = slug   # a hand-made file without an Entity ID still gets a name
+        data['id'] = slug   # a hand-made file without a Character ID still gets a name
     entry = {'rev': soul_rev(md), 'updated': int(st.st_mtime), 'data': data, 'md': md}
     _soul_cache[slug] = (st.st_mtime_ns, st.st_size, entry)
     return entry
@@ -370,7 +370,7 @@ def parse_soul_markdown(text):
     """Same rules as Soul Moulder's fromMarkdown(): reads the soul template back into form fields."""
     out = {k: '' for k in SOUL_TEXT}
     out['mask'] = ''
-    out['status'] = 5
+    out['status_is'] = out['status_plays'] = 'low'   # status: what the character is, and what it plays
     out.update({k: [] for k in SOUL_LISTS})
     out['inventory'] = []
     out['tools_added'], out['tools_removed'] = [], []
@@ -391,13 +391,16 @@ def parse_soul_markdown(text):
             cur = None
     for fd in fields:
         label, v, subs = fd['label'], fd['value'].strip(), fd['subs']
-        if label == 'Entity ID': out['id'] = v
+        if label in ('Character ID', 'Entity ID'): out['id'] = v   # Entity ID: older files
         elif label == 'Mask': out['mask'] = v if MASK_RE.fullmatch(v) else ''   # a hand-edited bad link is ignored
-        elif label == 'System Role': out['role'] = v
+        elif label == 'Base Lore': out['lore'] = v
+        elif label == 'System Role' and v and not out['lore']: out['lore'] = v   # older files: the role becomes the lore
         elif label == 'Primary Objective Vector': out['objective'] = v
-        elif label.startswith('Base Status Level'):
+        elif label == 'Status (is)': out['status_is'] = 'high' if v.lower() == 'high' else 'low'
+        elif label == 'Status (plays)': out['status_plays'] = 'high' if v.lower() == 'high' else 'low'
+        elif label.startswith('Base Status Level'):   # older files: 1-5 = low, 6-10 = high, for both
             m = re.match(r'\s*([+-]?\d+)', v)
-            out['status'] = min(10, max(1, int(m.group(1)) if m and int(m.group(1)) else 5))
+            out['status_is'] = out['status_plays'] = 'high' if m and int(m.group(1)) >= 6 else 'low'
         elif label == 'Status Modifiers':
             out['modifiers'] = [{'amt': m.group(1), 'trigger': m.group(2)} if (m := re.match(r'^([+\-\u2212]?\d+)\s+(?:when\s+)?(.*)$', x, re.S))
                                 else {'amt': '', 'trigger': x} for x in subs]
@@ -437,10 +440,8 @@ def clean_soul(d):
     for k in SOUL_TEXT:
         out[k] = text_of(d.get(k, '') if d.get(k) is not None else '', 120 if k == 'id' else MAX_PUBLIC_TEXT)
     out['mask'] = clean_mask(d.get('mask'))
-    try:
-        out['status'] = min(10, max(1, int(d.get('status', 5))))
-    except (TypeError, ValueError):
-        out['status'] = 5
+    for k in ('status_is', 'status_plays'):
+        out[k] = 'high' if d.get(k) == 'high' else 'low'
     for k, cols in SOUL_LISTS.items():
         items = d.get(k) or []
         if not isinstance(items, list) or len(items) > MAX_SOUL_ITEMS:
@@ -457,7 +458,7 @@ def clean_soul(d):
             raise Bad(f'{k} must be a list of at most {MAX_SOUL_TOOLS} tool names')
         out[k] = list(dict.fromkeys(n for n in names if isinstance(n, str) and TOOL_NAME_RE.fullmatch(n)))
     if not slug_of(out['id']):
-        raise Bad('the soul needs an Entity ID')
+        raise Bad('the soul needs a Character ID')
     return out
 
 
@@ -470,9 +471,9 @@ def soul_markdown(d, inventory=()):
     f = lambda label, v: L.append(f'*   **{label}:**' + (' ' + ml(v) if str(v if v is not None else '').strip() else ''))
     sub = lambda x: L.append('    *   ' + ml(x))
     L += [f"# SOUL TEMPLATE: {d['id'].strip() or '[Character_Name]'}", '', '## 1. Core Identity Definition']
-    f('Entity ID', d['id']); f('System Role', d['role']); f('Primary Objective Vector', d['objective'])
+    f('Character ID', d['id']); f('Base Lore', d['lore']); f('Primary Objective Vector', d['objective'])
     L += ['', '## 2. Improvisational Matrix & Status']
-    f('Base Status Level (1-10)', d['status'])
+    f('Status (is)', d['status_is']); f('Status (plays)', d['status_plays'])
     f('Status Modifiers', '')
     for r in rows('modifiers'):
         sub(f"{r['amt'].strip()} when {r['trigger'].strip()}" if r['amt'].strip() else r['trigger'].strip())
@@ -532,7 +533,7 @@ def open_counts(exclude=None):
 
 
 def soul_summary(slug, e):
-    return {'slug': slug, 'id': e['data']['id'], 'role': e['data']['role'], 'mask': e['data'].get('mask', ''), 'rev': e['rev'], 'updated': e['updated']}
+    return {'slug': slug, 'id': e['data']['id'], 'lore': e['data']['lore'][:120], 'mask': e['data'].get('mask', ''), 'rev': e['rev'], 'updated': e['updated']}
 
 
 def apply_soul(op):
@@ -546,7 +547,7 @@ def apply_soul(op):
         slug = slug_of(data['id'])
         cur = read_soul(slug)
         if cur and not op.get('force') and base != cur['rev']:
-            return 409, {'error': 'someone else saved this soul since you opened it' if base is not None else 'a soul with this Entity ID already exists',
+            return 409, {'error': 'someone else saved this soul since you opened it' if base is not None else 'a soul with this Character ID already exists',
                          'conflict': True, 'current': {**soul_summary(slug, cur), 'data': cur['data']}}
         if not cur and len(soul_slugs()) >= MAX_SOULS:
             raise Bad('the soul library is full')
