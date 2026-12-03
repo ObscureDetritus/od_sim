@@ -376,10 +376,11 @@ function draw() {
       ctx.fillStyle = col; ctx.strokeText(ch, cx, cy); ctx.fillText(ch, cx, cy);
     };
     const big = `bold ${Math.round(cell * .8)}px ${FONT}`, small = `bold ${Math.round(cell * .55)}px ${FONT}`;
+    const gBig = `bold ${Math.round(cell * .95)}px ${FONT}`, gSmall = `bold ${Math.round(cell * .65)}px ${FONT}`;   // graffiti a touch bigger
     for (const k of Object.keys(S.ins)) {
       const [x, y] = k.split(',').map(Number);
       if (at(x, y) !== 1 || !exposed(x, y)) continue;
-      const both = !!S.objs[k]; ctx.font = both ? small : big;
+      const both = !!S.objs[k]; ctx.font = both ? gSmall : gBig;
       mark('ﾒ', css('--draft'), x, y, both ? .22 : 0);
     }
     for (const k of Object.keys(S.objs)) {
