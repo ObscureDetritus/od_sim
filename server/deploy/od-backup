@@ -1,5 +1,5 @@
 #!/bin/sh
-# /usr/local/sbin/od-backup — snapshot of the world and souls folders, run every 12 hours (00:00, 12:00)
+# /usr/local/sbin/od-backup — snapshot of the world, souls, maps and stage_directions folders, run every 12 hours (00:00, 12:00)
 # by /etc/cron.d/od-backup, kept 14 days.
 # Restore everything from one snapshot:
 #   systemctl stop obscuredetritus
@@ -9,6 +9,6 @@
 set -e
 d=/var/backups/obscuredetritus
 install -d -m 700 "$d"
-tar -czf "$d/od-$(date +%Y-%m-%d_%H%M).tar.gz" -C /opt/obscuredetritus $(cd /opt/obscuredetritus && ls -d world souls maps 2>/dev/null)
+tar -czf "$d/od-$(date +%Y-%m-%d_%H%M).tar.gz" -C /opt/obscuredetritus $(cd /opt/obscuredetritus && ls -d world souls maps stage_directions 2>/dev/null)
 find "$d" -name 'od-*.tar.gz' -mtime +14 -delete
 exit 0

@@ -45,6 +45,16 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
 #soulList .x { width: 22px; height: 22px; padding: 0; background: transparent; border: 0; color: var(--text-dim); display: inline-flex; align-items: center; justify-content: center; }
 #soulList .x:hover { background: var(--button-hover); color: var(--text); }
 #soulList .empty { padding: 10px 8px; color: var(--text-dim); }
+/* tools: the defaults minus what this soul lost, plus what it gained */
+#tools { display: flex; flex-direction: column; gap: 4px; }
+#tools .tl { display: grid; grid-template-columns: minmax(0, 1fr) 22px; gap: 4px; align-items: center; padding: 2px 0; border-bottom: 1px solid #141414; cursor: default; }
+#tools .tl b { color: var(--value); font-weight: 600; }
+#tools .tl .tag { color: var(--draft); font-size: 11px; margin-left: 6px; }
+#tools .x { width: 22px; height: 22px; padding: 0; background: transparent; border: 0; border-radius: 2px; color: var(--text-dim);
+  display: inline-flex; align-items: center; justify-content: center; }
+#tools .x:hover { background: var(--button-hover); color: var(--text); }
+#tools .addrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; margin-top: 2px; }
+#tools .none { color: var(--text-dim); }
 /* inventory: what the soul holds (filled during runs, read-only here) */
 #inv { display: flex; flex-direction: column; gap: 6px; }
 #inv .it { display: grid; grid-template-columns: 96px minmax(0, 1fr) 22px; gap: 4px; align-items: start; }
@@ -164,7 +174,7 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
         <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Epistemological state</div>
         <div class="sec-body">
           <div class="row"><label title="Strictly facts known to the agent before the simulation starts">Origin</label><textarea class="ui-field" data-k="origin" rows="3" placeholder="Woke in the entrance hall. Remembers nothing before the well."></textarea></div>
-          <div class="row"><label title="The filter through which the agent reads what it perceives">Worldview</label><textarea class="ui-field" data-k="worldview" rows="2" placeholder="Every room is a test."></textarea></div>
+          <div class="row"><label title="How this character behaves: habits, rules it lives by, what it would never do">Behaviour</label><div class="list" data-list="behaviour"></div></div>
           <div class="row"><label title="Known to the agent, never said aloud unless the reveal condition is met">Secrets</label><div class="list" data-list="secrets"></div></div>
         </div>
       </div>
@@ -186,11 +196,9 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
         </div>
       </div>
 
-      <div class="section collapsible" title="What this character can't do. For example, &quot;Corvo may not leave the gate&quot;, or &quot;Kip can't read notes&quot;.">
-        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Constraints</div>
-        <div class="sec-body">
-          <div class="row"><label title="Absolute rules it must not break">Never</label><div class="list" data-list="negatives"></div></div>
-        </div>
+      <div class="section collapsible open" title="What this character can do. Everyone starts with the default tools from the Director's stage directions; remove some, or add others">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Tools</div>
+        <div class="sec-body"><div class="row"><label title="The tools this soul has">Tools</label><div id="tools"></div></div></div>
       </div>
 
       <div class="section collapsible open" title="What this soul holds. Objects it picks up on maps land here too">
@@ -218,30 +226,39 @@ const DEFAULT_FORMAT = 'Internal reasoning must be enclosed in <thought> tags. S
 const blank = () => ({
   id: '', mask: '', role: '', objective: '', status: 5,
   modifiers: [], relations: [],
-  origin: '', worldview: '', secrets: [],
+  origin: '', behaviour: [], secrets: [],
   tone: '', include: '', exclude: '', format: DEFAULT_FORMAT,
-  memories: [], negatives: [],
+  memories: [], tools_added: [], tools_removed: [],
   inventory: [],   // [{kind: 'note', text, map?, x?, y?}]: map/x/y say where it was picked up
 });
 // Repeatable rows: [field, placeholder, column width, datalist]
 const LISTS = {
   modifiers: { add: 'Modifier', cols: [['amt', '+2', '52px'], ['trigger', 'discussing technology']] },
   relations: { add: 'Relation', cols: [['target', 'Entity_B'], ['attitude', 'Suspicious', null, 'dl-att']] },
+  behaviour: { add: 'Behaviour', cols: [['rule', 'Every room is a test.']] },
   secrets:   { add: 'Secret',   cols: [['secret', 'Knows the well is dry'], ['reveal', 'asked twice by the same entity']] },
   memories:  { add: 'Memory',   cols: [['kind', 'Core Belief', '120px', 'dl-mem'], ['text', 'The environment is structurally unstable.']] },
-  negatives: { add: 'Constraint', cols: [['rule', 'Corvo may not leave the gate.']] },
 };
 
 // The shared soul library lives on the toolkit API (server/worldeater_api.py). ?api=URL overrides the address.
 const API = (new URLSearchParams(location.search).get('api')
   || (['localhost', '127.0.0.1', ''].includes(location.hostname) ? 'http://127.0.0.1:8787' : 'https://api.obscuredetritus.online')).replace(/\/$/, '');
 
+// Drafts and files from before Behaviour and Tools: their worldview and constraints become behaviour.
+function upgrade(d) {
+  const extra = [];
+  if (typeof d.worldview === 'string' && d.worldview.trim()) extra.push({ rule: d.worldview.trim() });
+  if (Array.isArray(d.negatives)) extra.push(...d.negatives.filter(r => r && String(r.rule || '').trim()).map(r => ({ rule: r.rule })));
+  delete d.worldview; delete d.negatives; delete d.actions;
+  if (extra.length) d.behaviour = [...extra, ...(d.behaviour || [])];
+  return d;
+}
 let S = blank();
 // Which shared soul the form came from: { slug, rev } (null = not saved yet). dirty = edits since the last open/save.
 let shared = null, dirty = false;
 let invBase = [];   // the inventory as it was when this soul was opened or saved
 try {
-  const saved = JSON.parse(localStorage.getItem(KEY)); if (saved) S = { ...blank(), ...saved };
+  const saved = JSON.parse(localStorage.getItem(KEY)); if (saved) S = upgrade({ ...blank(), ...saved });
   const meta = JSON.parse(localStorage.getItem(KEY + '.meta')); if (meta) { shared = meta.shared || null; dirty = !!meta.dirty; invBase = meta.invBase || []; }
 } catch {}
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem(KEY + '.meta', JSON.stringify({ shared, dirty, invBase })); } catch {} };
@@ -263,7 +280,8 @@ function toMarkdown() {
   f('Status Modifiers', ''); rows('modifiers').forEach(r => sub(r.amt.trim() ? `${r.amt.trim()} when ${r.trigger.trim()}` : r.trigger.trim()));
   f('Relational Dynamics', ''); rows('relations').forEach(r => sub(`*Target ${r.target.trim()}:* ${r.attitude.trim()}`));
   L.push('', '## 3. Epistemological State (Character Bible)');
-  f('Origin/Prior State', S.origin); f('Worldview/Bias', S.worldview);
+  f('Origin/Prior State', S.origin);
+  f('Behaviour', ''); rows('behaviour').forEach(r => sub(r.rule.trim()));
   f('Hidden State (Secrets)', ''); rows('secrets').forEach(r => sub(`${r.secret.trim()}${r.reveal.trim() ? ` — *reveal when:* ${r.reveal.trim()}` : ''}`));
   L.push('', '## 4. Linguistic & Output Parameters');
   f('Syntax/Tone', S.tone);
@@ -273,8 +291,8 @@ function toMarkdown() {
   f('Output Formatting', S.format);
   L.push('', '## 5. Pre-loaded Memory');
   rows('memories').forEach((r, i) => f(`Memory_${String(i + 1).padStart(2, '0')} (${r.kind.trim() || 'Note'})`, r.text));
-  L.push('', '## 6. Hard Constraints');   // what everyone may do lives in the Director's stage directions
-  f('Negative Constraints', ''); rows('negatives').forEach(r => sub(r.rule.trim()));
+  L.push('', '## 6. Tools');   // only how this soul differs from the default tools in the Director's stage directions
+  f('Added', S.tools_added.join(', ')); f('Removed', S.tools_removed.join(', '));
   L.push('', '## 7. Mask');   // last, because the link is long
   f('Mask', S.mask);
   L.push('', '## 8. Inventory');   // what the soul holds; changes during runs
@@ -283,6 +301,7 @@ function toMarkdown() {
 }
 
 // ---------------------------------------------------------------- markdown in (reads files this tool exported)
+const toolNames = v => [...new Set(String(v || '').split(',').map(x => x.trim()).filter(x => /^[a-z][a-z0-9_]{0,31}$/.test(x)))];
 function fromMarkdown(text) {
   const out = blank(); out.format = '';
   const fields = [];                                  // [{label, value, subs: []}]
@@ -305,7 +324,8 @@ function fromMarkdown(text) {
     else if (label === 'Status Modifiers') out.modifiers = subs.map(s => (m = s.match(/^([+\-−]?\d+)\s+(?:when\s+)?([\s\S]*)$/)) ? { amt: m[1], trigger: m[2] } : { amt: '', trigger: s });
     else if (label === 'Relational Dynamics') out.relations = subs.map(s => (m = s.match(/^\*Target (.+?):\*\s*([\s\S]*)$/)) ? { target: m[1], attitude: m[2] } : { target: s, attitude: '' });
     else if (label === 'Origin/Prior State') out.origin = v;
-    else if (label === 'Worldview/Bias') out.worldview = v;
+    else if (label === 'Worldview/Bias') { if (v) out.behaviour.push({ rule: v }); }   // older files
+    else if (label === 'Behaviour') out.behaviour.push(...subs.map(s => ({ rule: s })));
     else if (label === 'Hidden State (Secrets)') out.secrets = subs.map(s => { const [a, b] = s.split(/\s+—\s+\*reveal when:\*\s*/); return { secret: a, reveal: b || '' }; });
     else if (label === 'Syntax/Tone') out.tone = v;
     else if (label === 'Lexical Constraints') for (const s of subs) {
@@ -314,7 +334,9 @@ function fromMarkdown(text) {
     }
     else if (label === 'Output Formatting') out.format = v;
     else if ((m = label.match(/^Memory_\d+ \((.*)\)$/))) out.memories.push({ kind: m[1], text: v });
-    else if (label === 'Negative Constraints') out.negatives = subs.map(s => ({ rule: s }));
+    else if (label === 'Negative Constraints') out.behaviour.push(...subs.map(s => ({ rule: s })));   // older files
+    else if (label === 'Added') out.tools_added = toolNames(v);
+    else if (label === 'Removed') out.tools_removed = toolNames(v);
     else if ((m = label.match(/^Note(?: \(([a-z0-9_-]{1,60}) (\d{1,2}),(\d{1,2})\))?$/))) out.inventory.push(m[1] ? { kind: 'note', text: v, map: m[1], x: +m[2], y: +m[3] } : { kind: 'note', text: v });
   }
   return out;
@@ -365,6 +387,59 @@ function renderList(name) {
   };
   box.appendChild(add);
 }
+// ---------------------------------------------------------------- tools: from the Director's catalog
+let catalog = null;   // [{name, default, text}] from the server's stage_directions/tools.md
+async function loadCatalog() {
+  try { catalog = (await (await fetch(API + '/stage_directions/tools', { cache: 'no-store' })).json()).tools; }
+  catch { catalog = null; }
+  renderTools();
+}
+function soulTools() {   // the defaults minus what this soul removed, plus what it added
+  const have = (catalog || []).filter(t => t.default && !S.tools_removed.includes(t.name)).map(t => t.name);
+  return [...have, ...S.tools_added.filter(n => !have.includes(n))];
+}
+function renderTools() {
+  const box = $('#tools'); box.replaceChildren();
+  if (!catalog) {
+    box.append(Object.assign(document.createElement('div'), { className: 'none',
+      textContent: "Can't load the tool list from the server." + (S.tools_added.length || S.tools_removed.length
+        ? ` This soul adds ${S.tools_added.join(', ') || 'nothing'} and removes ${S.tools_removed.join(', ') || 'nothing'}.` : '') }));
+    return;
+  }
+  const byName = Object.fromEntries(catalog.map(t => [t.name, t]));
+  for (const name of soulTools()) {
+    const t = byName[name], row = document.createElement('div'); row.className = 'tl';
+    const info = document.createElement('div');
+    info.append(Object.assign(document.createElement('b'), { textContent: name }));
+    if (!t?.default) info.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: 'added' }));
+    row.title = t ? t.text : 'Not in the Director\'s tool list any more.';   // what the tool does, on hover
+    const x = document.createElement('button'); x.className = 'x'; x.title = `Remove ${name}`;
+    x.innerHTML = '<svg class="i s"><use href="#i-x"/></svg>';
+    x.onclick = () => {
+      if (S.tools_added.includes(name)) S.tools_added = S.tools_added.filter(n => n !== name);
+      else S.tools_removed = [...S.tools_removed, name];
+      renderTools(); changed();
+    };
+    row.append(info, x); box.append(row);
+  }
+  const missing = catalog.filter(t => !soulTools().includes(t.name));
+  if (missing.length) {
+    const add = document.createElement('div'); add.className = 'addrow';
+    const pick = document.createElement('select'); pick.className = 'ui-field';
+    pick.append(new Option('Add a tool…', ''), ...missing.map(t => Object.assign(new Option(t.name + (t.default ? ' (default)' : ''), t.name), { title: t.text })));
+    const b = document.createElement('button'); b.className = 'ui-btn'; b.textContent = 'Add'; b.disabled = true;
+    pick.onchange = () => { b.disabled = !pick.value; };
+    b.onclick = () => {
+      const name = pick.value; if (!name) return;
+      if (S.tools_removed.includes(name)) S.tools_removed = S.tools_removed.filter(n => n !== name);
+      else S.tools_added = [...S.tools_added, name];
+      renderTools(); changed();
+    };
+    add.append(pick, b); box.append(add);
+  }
+  if (!soulTools().length) box.prepend(Object.assign(document.createElement('div'), { className: 'none', textContent: 'No tools: this soul can only talk.' }));
+}
+
 // Object types a soul can hold. Each type says which fields it has and how to edit them; only notes for now.
 const OBJECT_TYPES = {
   note: { label: 'Note', blank: () => ({ kind: 'note', text: '' }),
@@ -399,7 +474,7 @@ function renderInventory() {
   };
   box.append(add);
 }
-const renderAll = () => { bindScalars(); renderMask(); Object.keys(LISTS).forEach(renderList); renderInventory(); changed(); };
+const renderAll = () => { bindScalars(); renderMask(); Object.keys(LISTS).forEach(renderList); renderTools(); renderInventory(); changed(); };
 
 document.querySelectorAll('.section.collapsible .sec-head').forEach(h => h.onclick = () => h.parentElement.classList.toggle('open'));
 
@@ -412,7 +487,7 @@ function changed() {
   const md = toMarkdown();
   $('#md').innerHTML = md.split('\n').map(l => l.startsWith('#') ? `<span class="hd">${esc(l)}</span>` : esc(l)).join('\n');
   $('#sFile').textContent = fileName();
-  const slots = [S.id, S.role, S.objective, S.origin, S.worldview, S.tone, S.include || S.exclude, S.format]
+  const slots = [S.id, S.role, S.objective, S.origin, S.tone, S.include || S.exclude, S.format]
     .map(v => !!String(v).trim())
     .concat(Object.keys(LISTS).map(k => rows(k).length > 0));
   const filled = slots.filter(Boolean).length + 1;               // base status always has a value
@@ -423,7 +498,7 @@ function changed() {
 const fileName = () => (S.id.trim().replace(/[^\w.-]+/g, '_') || 'soul') + '.md';
 
 // ---------------------------------------------------------------- toolbar
-function load(data, from) { loading = true; S = { ...blank(), ...data }; invBase = from ? JSON.parse(JSON.stringify(S.inventory)) : []; shared = from; dirty = false; renderAll(); loading = false; persist(); saveState(); heartbeat(); }
+function load(data, from) { loading = true; S = upgrade({ ...blank(), ...data }); invBase = from ? JSON.parse(JSON.stringify(S.inventory)) : []; shared = from; dirty = false; renderAll(); loading = false; persist(); saveState(); heartbeat(); }
 
 bNew.onclick = async () => {
   if (dirty && !(await ask('Start a new soul?', 'Your unsaved changes to this soul will be lost.', 'Discard'))) return;
@@ -645,7 +720,7 @@ mExport.onclick = async e => {
   }
 };
 
-loading = true; renderAll(); loading = false; saveState(); heartbeat();
+loading = true; renderAll(); loading = false; saveState(); heartbeat(); loadCatalog();
 </script>
 </body>
 </html>

@@ -22,7 +22,7 @@
 #strip button.on { background: var(--accent); color: var(--on-accent); }
 #strip #brush button.on { background: transparent; border-color: var(--value); }   /* keep the tile visible when chosen */
 #strip #brush #bGraffiti { margin-top: 4px; }
-#strip #brush #bGraffiti.on, #strip #brush #bObject.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+#strip #brush #bGraffiti.on, #strip #brush #bObject.on, #strip #brush #bFixture.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 #strip .lbl { display: none; }
 #strip hr { width: 22px; border: 0; border-top: 1px solid var(--edge); margin: 4px 0; }
 .chipglyph { width: 18px; height: 18px; display: block; }
@@ -97,6 +97,7 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
   <symbol id="i-cog" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2 M8 12.5v2 M1.5 8h2 M12.5 8h2 M3.4 3.4l1.4 1.4 M11.2 11.2l1.4 1.4 M3.4 12.6l1.4-1.4 M11.2 4.8l1.4-1.4"/><circle cx="8" cy="8" r="4.6"/></symbol>
   <symbol id="i-spray" viewBox="0 0 16 16"><rect x="3.5" y="6.5" width="6" height="8" rx="1"/><path d="M5 6.5V4.5h3v2 M8 4.5h1.5"/><g stroke-width="1.6"><path d="M11.5 3.2h0 M13.6 2.2h0 M13.2 4.6h0 M14.8 5.8h0 M12.2 6.6h0"/></g></symbol>
   <symbol id="i-star" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4"/><path d="M8 1.5v13 M1.5 8h13"/></symbol>
+  <symbol id="i-piano" viewBox="0 0 16 16"><rect x="1.5" y="4.5" width="13" height="7"/><path d="M4.5 4.5v7 M7.5 4.5v7 M10.5 4.5v7"/><path d="M3.6 4.5h1.8v3.6H3.6z M6.6 4.5h1.8v3.6H6.6z M9.6 4.5h1.8v3.6H9.6z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-select" viewBox="0 0 16 16"><path d="M3.5 2l9 6.2-4 .8 2.3 4.6-1.6.8L6.9 9.8 3.5 12.6z"/></symbol>
   <symbol id="i-x" viewBox="0 0 12 12"><path d="M3.5 3.5l5 5 M8.5 3.5l-5 5"/></symbol>
   <symbol id="i-fill" viewBox="0 0 16 16"><path d="M3 8.5L8 3.5l5 5-5 5z M12.5 11.5c0 1 .7 1.6 1 2"/></symbol>
@@ -229,13 +230,13 @@ const SIZE = 32;   // default grid: 32 x 32
 let S = {
   w: SIZE, h: SIZE, cells: new Array(SIZE * SIZE).fill(0),
   brush: 1, tool: 'pencil', grid: true, zoom: 1, panel: true,
-  name: '', ins: {}, objs: {}, shared: null, dirty: false,
+  name: '', ins: {}, objs: {}, fixtures: [], fixRot: 0, shared: null, dirty: false,
 };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY)) || JSON.parse(localStorage.getItem('od.mapeditor.v2'));
   if (saved && saved.cells) S = { ...S, w: saved.w, h: saved.h, cells: saved.cells, brush: saved.brush ?? 1,
     tool: saved.tool ?? 'pencil', grid: saved.grid ?? true, zoom: saved.zoom ?? 1, panel: saved.panel ?? true,
-    name: saved.name ?? '', ins: saved.ins ?? {}, objs: saved.objs ?? {}, shared: saved.shared ?? null, dirty: !!saved.dirty };
+    name: saved.name ?? '', ins: saved.ins ?? {}, objs: saved.objs ?? {}, fixtures: saved.fixtures ?? [], fixRot: saved.fixRot ?? 0, shared: saved.shared ?? null, dirty: !!saved.dirty };
 } catch {}
 if (S.w !== SIZE || S.h !== SIZE) {   // maps are always 32 x 32: a draft of another size is cropped or padded
   const next = new Array(SIZE * SIZE).fill(0);
@@ -249,7 +250,18 @@ const slugOf = n => String(n || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g
 const IDX = Object.fromEntries(Object.entries(CANON).map(([t, ch]) => [ch, TYPES.indexOf(t)]));
 const MAXW = 40;
 // Objects sit on top of a floor, wall or corridor without changing the tile under them.
-const OBJ = '⌖', canHold = (x, y) => { const v = at(x, y); return v === 2 || v === 4 || (v === 1 && exposed(x, y)); };
+const OBJ = '⌖', canHold = (x, y) => { const v = at(x, y); return (v === 2 || v === 4 || (v === 1 && exposed(x, y))) && !fixtureAt(x, y); };
+// Fixtures: things built into the map that agents use but can't take. A piano is 3x1 (or 1x3 turned) on floor or corridor.
+const FIXTURES = { piano: { label: 'Piano', w: 3, h: 1 } };
+const fixtureCells = f => { const c = []; for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) c.push([f.x + i, f.y + j]); return c; };
+const fixtureFits = (f, ignore) => fixtureCells(f).every(([x, y]) => (at(x, y) === 2 || at(x, y) === 4) && x < S.w && y < S.h
+  && !S.objs[`${x},${y}`] && !S.fixtures.some(o => o !== ignore && fixtureCells(o).some(([a, b]) => a === x && b === y)));
+function fixtureAt(x, y) {   // the fixture covering x,y, if it still stands on floor or corridor
+  return S.fixtures.find(f => x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h && fixtureCells(f).every(([a, b]) => at(a, b) === 2 || at(a, b) === 4)) || null;
+}
+const shownFixtures = () => S.fixtures.filter(f => fixtureCells(f).every(([a, b]) => at(a, b) === 2 || at(a, b) === 4));
+const fixtureList = () => shownFixtures().map(f => ({ type: f.type, x: f.x, y: f.y, w: f.w, h: f.h }));
+const pianoShape = (x, y) => { const p = FIXTURES.piano; return S.fixRot ? { type: 'piano', x, y, w: p.h, h: p.w } : { type: 'piano', x, y, w: p.w, h: p.h }; };
 // For now a wall carries one thing: graffiti or a note, not both.
 const isWall = (x, y) => at(x, y) === 1 && exposed(x, y);
 const wallTaken = (x, y, by) => isWall(x, y) && (by === 'object' ? !!S.ins[`${x},${y}`] : !!S.objs[`${x},${y}`]);
@@ -285,13 +297,13 @@ function cellLook(x, y) {
 // ---------------------------------------------------------------- undo
 const undo = [], redo = [];
 // snapshots keep the size too, so undoing a resize or New gives back the exact map
-const snap = () => ({ w: S.w, h: S.h, cells: S.cells.slice(), objs: { ...S.objs } });
+const snap = () => ({ w: S.w, h: S.h, cells: S.cells.slice(), objs: { ...S.objs }, fixtures: S.fixtures.map(f => ({ ...f })) });
 function checkpoint() { undo.push(snap()); if (undo.length > 200) undo.shift(); redo.length = 0; syncUndo(); }
 function restore(from, to) {
   if (!from.length) return;
   to.push(snap());
   const m = from.pop(), resized = m.w !== S.w || m.h !== S.h;
-  S.w = m.w; S.h = m.h; S.cells = m.cells; S.objs = m.objs || {};
+  S.w = m.w; S.h = m.h; S.cells = m.cells; S.objs = m.objs || {}; S.fixtures = m.fixtures || [];
   if (resized) layout();
   changed(); syncUndo();
 }
@@ -396,6 +408,9 @@ function draw() {
     drawTile(ctx, t, t === 'wall' ? wallMask(x, y) : 15, gx(x), gy(y), gx(x + 1) - gx(x), gy(y + 1) - gy(y));
   }
 
+  // fixtures: a piano drawn across its cells (white keys, grey black keys)
+  for (const f of shownFixtures()) drawPiano(ctx, gx(f.x), gy(f.y), gx(f.x + f.w) - gx(f.x), gy(f.y + f.h) - gy(f.y), f.h > f.w);
+
   // objects: a blue ⌖ on top of the tile; graffiti: a yellow ﾒ on the wall. Both have a 1px outline in the paper colour.
   // A wall with both shows them side by side.
   if (cell >= 6) {
@@ -441,11 +456,27 @@ function draw() {
     ctx.strokeStyle = css('--draft'); ctx.strokeRect(ox + selecting[0] * cell + 1, oy + selecting[1] * cell + 1, cell - 2, cell - 2);
     ctx.strokeStyle = css('--accent');
   }
-  if (!(drag && (S.tool === 'rect' || S.tool === 'room')) && hover) {
+  if (S.tool === 'fixture' && hover && !fixtureAt(hover[0], hover[1])) {   // where the piano would go: green fits, red doesn't
+    const f = pianoShape(hover[0], hover[1]);
+    ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = fixtureFits(f) ? css('--ok') : '#ff5555';
+    ctx.strokeRect(ox + f.x * cell + 1, oy + f.y * cell + 1, f.w * cell - 2, f.h * cell - 2); ctx.restore();
+  } else if (!(drag && (S.tool === 'rect' || S.tool === 'room')) && hover) {
     ctx.strokeRect(ox + hover[0] * cell + 1, oy + hover[1] * cell + 1, cell - 2, cell - 2);
   }
 }
 
+function drawPiano(c, x, y, w, h, vertical) {   // a little keyboard: body, key lines, raised black keys
+  c.save();
+  if (vertical) { c.translate(x + w, y); c.rotate(Math.PI / 2); [w, h] = [h, w]; x = y = 0; }
+  const r = Math.round, pad = Math.max(1, r(h * .14)), bx = x + pad, by = y + pad, bw = w - 2 * pad, bh = h - 2 * pad;
+  c.fillStyle = '#e8e8e8'; c.fillRect(bx, by, bw, bh);
+  const keys = 7 * Math.max(1, Math.round(bw / (h * 1.1) / 7 * 3)) || 7, kw = bw / keys;
+  c.fillStyle = LOOK.paper;
+  for (let i = 1; i < keys; i++) c.fillRect(r(bx + i * kw), by, 1, bh);
+  for (let i = 0; i < keys - 1; i++) if ([0, 1, 3, 4, 5].includes(i % 7)) c.fillRect(r(bx + (i + .68) * kw), by, Math.max(1, r(kw * .64)), r(bh * .6));
+  c.strokeStyle = '#ffffff'; c.lineWidth = 1; c.strokeRect(bx + .5, by + .5, bw - 1, bh - 1);
+  c.restore();
+}
 const box = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
 function cellAt(e) {
   const r = cv.getBoundingClientRect();
@@ -485,6 +516,7 @@ cv.addEventListener('pointerdown', e => {
     e.preventDefault(); if (e.button === 0) openWrite(c[0], c[1]); return;
   }
   if (S.tool === 'object') { placeObject(c[0], c[1], e.button === 2); return; }
+  if (S.tool === 'fixture') { placeFixture(c[0], c[1], e.button === 2); return; }
   if (S.tool === 'select') { e.preventDefault(); if (e.button === 0) openSelect(c[0], c[1]); return; }
   cv.setPointerCapture(e.pointerId);
   const v = e.button === 2 ? 0 : S.brush;
@@ -500,7 +532,8 @@ cv.addEventListener('pointermove', e => {
   const said = c && at(c[0], c[1]) === 1 && exposed(c[0], c[1]) ? S.ins[`${c[0]},${c[1]}`] : '';
   const ob = c && canHold(c[0], c[1]) ? S.objs[`${c[0]},${c[1]}`] : null;
   const thing = ob ? `${OBJ} ${ob.text ? `“${ob.text}”` : 'blank note'}` : '';
-  sWall.textContent = [thing, said ? `“${said}”` : ''].filter(Boolean).join(' · '); cv.title = said || '';
+  const fx = c && fixtureAt(c[0], c[1]);
+  sWall.textContent = [fx ? FIXTURES[fx.type].label : '', thing, said ? `“${said}”` : ''].filter(Boolean).join(' · '); cv.title = said || '';
   if (drag && c) {
     drag.cur = c;
     if (S.tool === 'pencil') { line(drag.last, c, drag.v); drag.last = c; changed(); return; }
@@ -534,7 +567,9 @@ function asText() {   // one glyph per cell
   const said = shownWriting().map(([x, y, t]) => `(${x},${y}) ${t}`);   // what's written on the walls, under the map
   const things = shownObjects().map(([x, y]) => { const o = S.objs[`${x},${y}`];
     return `(${x},${y}) ${OBJ} on ${TYPES[at(x, y)]}` + (o.text ? `: ${o.text}` : ''); });
-  return rows.join('\n') + (said.length ? '\n\nGraffiti:\n' + said.join('\n') : '') + (things.length ? '\n\nNotes:\n' + things.join('\n') : '');
+  const fixed = shownFixtures().map(f => `(${f.x},${f.y}) ${f.type} ${f.w}×${f.h}`);
+  return rows.join('\n') + (said.length ? '\n\nGraffiti:\n' + said.join('\n') : '') + (things.length ? '\n\nNotes:\n' + things.join('\n') : '')
+    + (fixed.length ? '\n\nFixtures:\n' + fixed.join('\n') : '');
 }
 function tileRows() {
   const rows = [];
@@ -542,7 +577,7 @@ function tileRows() {
   return rows;
 }
 function asJSON() {
-  return JSON.stringify({ name: S.name.trim(), width: S.w, height: S.h, legend: CANON, tiles: tileRows(), objects: objectList(), inscriptions: S.ins }, null, 1);
+  return JSON.stringify({ name: S.name.trim(), width: S.w, height: S.h, legend: CANON, tiles: tileRows(), fixtures: fixtureList(), objects: objectList(), inscriptions: S.ins }, null, 1);
 }
 // [x, y] of objects on tiles that can hold them (others are kept while you draw, but not saved)
 const shownObjects = () => Object.keys(S.objs).map(k => k.split(',').map(Number))
@@ -553,6 +588,10 @@ const objectList = () => shownObjects().map(([x, y]) => {
   return out;
 });
 const cleanLine = (t, n) => String(t ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+function readFixtures(list) {
+  return (Array.isArray(list) ? list.slice(0, 100) : []).filter(f => f && FIXTURES[f.type] && [f.x, f.y, f.w, f.h].every(Number.isInteger))
+    .map(f => ({ type: f.type, x: f.x, y: f.y, w: f.w, h: f.h }));
+}
 function readObjects(list) {
   const out = {};
   if (Array.isArray(list)) for (const o of list.slice(0, 1000))
@@ -573,7 +612,7 @@ function download(name, text) {
 function importText(txt) {
   let rows, lookup = {}, json = false, meta = {};
   try { meta = JSON.parse(txt); rows = meta.tiles; json = true; }
-  catch { rows = txt.replace(/\r/g, '').split(/\n\n(?:Graffiti|Written on the walls|Objects|Notes):/)[0].split('\n').filter(r => r.length); }
+  catch { rows = txt.replace(/\r/g, '').split(/\n\n(?:Graffiti|Written on the walls|Objects|Notes|Fixtures):/)[0].split('\n').filter(r => r.length); }
   if (!json) {                                  // text: read it in the current glyphs first, canonical chars as fallback
     for (const ch of Object.values(BOX)) lookup[ch] = 1;
     for (const t of TYPES) if (t !== 'wall') lookup[G[t]] = TYPES.indexOf(t);   // ╬ reads as a door
@@ -588,7 +627,7 @@ function importText(txt) {
   S.w = S.h = SIZE;   // maps are always 32 x 32: bigger files are cropped, smaller ones padded
   S.cells = new Array(S.w * S.h).fill(0);
   grid.slice(0, S.h).forEach((r, y) => r.slice(0, S.w).forEach((c, x) => set(x, y, lookup[c] ?? 0)));
-  S.name = typeof meta.name === 'string' ? meta.name : ''; S.ins = {}; S.objs = readObjects(meta.objects);
+  S.name = typeof meta.name === 'string' ? meta.name : ''; S.ins = {}; S.objs = readObjects(meta.objects); S.fixtures = readFixtures(meta.fixtures);
   if (meta.inscriptions && typeof meta.inscriptions === 'object')
     for (const [k, t] of Object.entries(meta.inscriptions)) if (/^\d{1,2},\d{1,2}$/.test(k) && typeof t === 'string' && cleanWrite(t)) S.ins[k] = cleanWrite(t);
   S.shared = null;   // an imported file is a new, unsaved map
@@ -606,7 +645,7 @@ function glyphCanvas(types, s) {
     x.strokeStyle = 'rgba(255,255,255,.12)'; x.strokeRect(i * (s + 3) + .5, .5, s - 1, s - 1); });
   return c;
 }
-const ADDS = ['write', 'object', 'select'];   // tools that don't paint: picking a tile goes back to the pencil
+const ADDS = ['write', 'object', 'fixture', 'select'];   // tools that don't paint: picking a tile goes back to the pencil
 function buildBrush() {
   const box = document.getElementById('brush'); box.innerHTML = '';
   TYPES.forEach((t, i) => {
@@ -625,7 +664,11 @@ function buildBrush() {
   o.title = `Note (O) · click a floor, wall or corridor to place a ${OBJ} note with a random text from Are.na; click again or right-click to remove it`;
   o.innerHTML = '<svg class="i"><use href="#i-star"/></svg>';
   o.onclick = () => { S.tool = 'object'; buildTools(); persist(); };
-  box.append(g, o);
+  const fb = document.createElement('button'); fb.id = 'bFixture'; fb.className = S.tool === 'fixture' ? 'on' : '';
+  fb.title = 'Piano (P) · click floor or corridor to place a 3×1 piano; E turns it; click it again or right-click to remove it';
+  fb.innerHTML = '<svg class="i"><use href="#i-piano"/></svg>';
+  fb.onclick = () => { S.tool = 'fixture'; buildTools(); persist(); };
+  box.append(g, o, fb);
 }
 function syncPanel() {
   document.getElementById('main').classList.toggle('nopanel', !S.panel);
@@ -698,10 +741,11 @@ async function saveMap(force = false) {
   }
   const base = S.shared && S.shared.slug === slug ? S.shared.rev : null;   // renamed or new = not the map we opened
   let res;
-  try { res = await post({ op: 'save', data: { name: S.name.trim(), width: S.w, height: S.h, tiles: tileRows(), objects: objectList(), inscriptions: S.ins }, base_rev: base, force }); }
+  try { res = await post({ op: 'save', data: { name: S.name.trim(), width: S.w, height: S.h, tiles: tileRows(), fixtures: fixtureList(), objects: objectList(), inscriptions: S.ins }, base_rev: base, force }); }
   catch { flash("Can't reach the server. Your map is kept in this browser; try saving again later."); return; }
   if (res.status === 200) {
     S.shared = { slug: res.body.slug, rev: res.body.rev }; S.ins = res.body.inscriptions || {};
+    if (res.body.fixtures) S.fixtures = readFixtures(res.body.fixtures);
     if (res.body.objects) S.objs = readObjects(res.body.objects);   // the server drops objects on walls someone sprayed meanwhile   // the walls' writing lives on the server
     S.dirty = false; saveState(); draw(); changed(); S.dirty = false; saveState(); persist();
     flash(`Saved ${S.name.trim()} for everyone.`); return;
@@ -722,7 +766,7 @@ function loadMap(e) {   // e = {slug, rev, map}
   undo.length = redo.length = 0; syncUndo();
   S.w = S.h = SIZE; S.cells = new Array(SIZE * SIZE).fill(0);   // older maps of another size are cropped or padded
   m.tiles.forEach((r, y) => [...r].forEach((c, x) => set(x, y, IDX[c] ?? 0)));
-  S.name = m.name || e.slug; S.ins = m.inscriptions || {}; S.objs = readObjects(m.objects); S.shared = { slug: e.slug, rev: e.rev };
+  S.name = m.name || e.slug; S.ins = m.inscriptions || {}; S.objs = readObjects(m.objects); S.fixtures = readFixtures(m.fixtures); S.shared = { slug: e.slug, rev: e.rev };
   loading = true; panX = panY = 0; syncControls(); syncName(); layout(); changed(); loading = false; S.dirty = false; saveState(); persist();
 }
 async function showLibrary() {
@@ -868,6 +912,15 @@ async function fillNote(k) {
 function showNote(o) {
   selNote.textContent = o?.text || 'Fetching a text from Are.na…';
 }
+function placeFixture(x, y, remove) {
+  const hit = fixtureAt(x, y);
+  if (hit) { checkpoint(); S.fixtures = S.fixtures.filter(f => f !== hit); flash(`Piano removed from ${hit.x}, ${hit.y}.`); changed(); return; }
+  if (remove) return;
+  const f = pianoShape(x, y);
+  if (!fixtureFits(f)) { flash(`A piano needs ${f.w}×${f.h} free floor or corridor: no walls, notes or other fixtures. E turns it.`); return; }
+  checkpoint(); S.fixtures = [...S.fixtures.filter(o => fixtureCells(o).every(([a, b]) => at(a, b) === 2 || at(a, b) === 4)), f];
+  flash(`Piano placed at ${x}, ${y}.`); changed();
+}
 function placeObject(x, y, remove) {
   const k = `${x},${y}`;
   if (!canHold(x, y)) { flash(`Notes go on floors, walls and corridors.`); return; }
@@ -889,9 +942,12 @@ function openSelect(x, y) {
   selIns.hidden = !wall || !!o; selText.value = S.ins[k] || '';   // a wall shows graffiti or a note, never both
   selObj.hidden = !o; if (o) showNote(o);
   if (o && !o.text) fillNote(k);   // blank notes (placed offline, or before notes had text) get one now
-  selNone.hidden = wall || !!o;
-  selNone.textContent = canHold(x, y) ? 'Nothing here yet.' : 'Nothing can go here: notes sit on floors, walls and corridors, graffiti on walls.';
-  selToggle.style.visibility = canHold(x, y) && !(wall && !o && S.ins[k]) ? '' : 'hidden'; selToggle.textContent = o ? 'Remove note' : `Add note ${OBJ}`;
+  const fx = fixtureAt(x, y);
+  selNone.hidden = (wall || !!o) && !fx;
+  selNone.textContent = fx ? `${FIXTURES[fx.type].label}, ${fx.w}×${fx.h}, from ${fx.x},${fx.y}. Agents with the play_piano tool can play it.`
+    : canHold(x, y) ? 'Nothing here yet.' : 'Nothing can go here: notes sit on floors, walls and corridors, graffiti on walls.';
+  selToggle.style.visibility = fx || (canHold(x, y) && !(wall && !o && S.ins[k])) ? '' : 'hidden';
+  selToggle.textContent = fx ? `Remove ${FIXTURES[fx.type].label.toLowerCase()}` : o ? 'Remove note' : `Add note ${OBJ}`;
   selEdit.classList.add('open');
   const left = Math.max(4, Math.min(ox + (x + 1) * cell + 6, CW - selEdit.offsetWidth - 4));
   const top = Math.max(4, Math.min(oy + y * cell, CH - selEdit.offsetHeight - 4));
@@ -909,6 +965,8 @@ function applySelect() {
 selOk.onclick = () => { applySelect(); closeSelect(); };
 selToggle.onclick = () => {
   const [x, y] = selecting, k = `${x},${y}`;
+  const fx = fixtureAt(x, y);
+  if (fx) { checkpoint(); S.fixtures = S.fixtures.filter(f => f !== fx); flash(`Piano removed from ${fx.x}, ${fx.y}.`); changed(); selecting = null; openSelect(x, y); return; }
   if (!S.objs[k] && isWall(x, y) && cleanWrite(selText.value)) { flash('Wipe the graffiti first: a wall holds graffiti or a note, not both.'); return; }
   applySelect(); checkpoint();
   if (S.objs[k]) { delete S.objs[k]; flash(`Note removed from ${x}, ${y}.`); }
@@ -928,7 +986,7 @@ bNew.onclick = async () => {   // a new map starts at the default size, unnamed 
   const name = await askName('New map', 'Give it a name. You can change it later by clicking it at the top.', 'Create');
   if (!name) return;
   checkpoint(); S.w = S.h = SIZE; S.cells = new Array(SIZE * SIZE).fill(0);
-  S.name = name; S.ins = {}; S.objs = {}; S.shared = null;
+  S.name = name; S.ins = {}; S.objs = {}; S.fixtures = []; S.shared = null;
   loading = true; syncControls(); syncName(); layout(); changed(); loading = false; S.dirty = false; saveState(); persist();
 };
 bOpen.onclick = () => file.click();
@@ -957,7 +1015,8 @@ document.addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? restore(redo, undo) : restore(undo, redo); return; }
   if (mod) return;
   if ('123456'.includes(e.key)) { S.brush = +e.key - 1; if (ADDS.includes(S.tool)) S.tool = 'pencil'; buildTools(); persist(); }
-  const tk = { v: 'select', b: 'pencil', r: 'rect', m: 'room', f: 'fill', w: 'write', o: 'object' }[e.key.toLowerCase()];
+  const tk = { v: 'select', b: 'pencil', r: 'rect', m: 'room', f: 'fill', w: 'write', o: 'object', p: 'fixture' }[e.key.toLowerCase()];
+  if (e.key.toLowerCase() === 'e' && S.tool === 'fixture') { S.fixRot = S.fixRot ? 0 : 1; persist(); draw(); flash(`Piano turned ${S.fixRot ? 'upright (1×3)' : 'flat (3×1)'}.`); }
   if (tk) { S.tool = tk; buildTools(); persist(); }
   if (e.key.toLowerCase() === 'g') { S.grid = !S.grid; syncGrid(); changed(); }
 });

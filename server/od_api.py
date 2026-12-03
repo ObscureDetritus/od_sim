@@ -8,6 +8,9 @@ Data layout (OD_DATA, default: the folder this file is in):
   world/world.md     the same world as markdown, rewritten after every change
   souls/SLUG.md      one file per soul, in the Soul Moulder template; SLUG = Entity ID, lowercase, [a-z0-9_-].
                      Its last section, "## 8. Inventory", lists what the soul holds (notes picked up on maps).
+                     "## 6. Tools" lists only how the soul differs from the default tools (Added / Removed).
+  stage_directions/tools.md   the Director's tool catalog: every tool agents can have, which ones every soul
+                     gets by default, and what each does (written for the model). Edited by hand for now.
   maps/SLUG/         one folder per map:
     map.json           the drawing: {name, width, height, legend, tiles}
     walls/X_Y.md       the graffiti on wall X,Y (just the text)
@@ -57,8 +60,19 @@ Maps (MapGen): a shared library of maps whose walls can be written on. The writi
                               the map for good and goes into the soul's inventory
                             {"op": "drop", "slug", "x", "y", "soul", "item"}   SOUL puts down inventory item ITEM
                               (its index) as a note at X,Y (a floor, wall or corridor with nothing on it)
+                            {"op": "play", "slug", "x", "y", "soul", "score"}   SOUL plays SCORE on the piano at X,Y
+                              (needs the play_piano tool; up to 1 minute; nothing is kept once it ends).
+                              SCORE: "tempo 100: C4 q, E4 q, G4 h | C4+E4+G4 w"  notes A-G with # or b and an
+                              octave 0-8, r = rest, + = chord; lengths w h q e s, "." = dotted. Tempo 40-240.
                             {"op": "delete", "slug", "base_rev"}
                             REV is a fingerprint of the drawing only, so wall writes and picks never block a save.
+
+Stage directions (the Director):
+  GET  /stage_directions/tools      -> {"tools": [{"name", "default", "text"}]}
+  GET  /stage_directions/tools.md   -> the catalog as markdown
+  GET  /status                      -> {"now", "activities": [{"id", "soul", "doing", "map", "x", "y", "since", "until"}]}
+                                       what souls are doing right now (memory only; e.g. playing the piano)
+  GET  /status/ID.mid               -> the MIDI of a piece being played (only while it plays)
 
   GET  /health           -> {"ok", "rev", "locked", "public_add"}
   GET  /auth             -> 200 if header X-World-Key is right (or no key is set), else 401
@@ -88,6 +102,8 @@ ENV = lambda name, default: os.environ.get('OD_' + name, default)
 KEY = ENV('KEY', '')
 ROOT = ENV('DATA', os.path.dirname(os.path.abspath(__file__)))
 WORLD_DIR, SOULS_DIR, MAPS_DIR = os.path.join(ROOT, 'world'), os.path.join(ROOT, 'souls'), os.path.join(ROOT, 'maps')
+STAGE_DIR = os.path.join(ROOT, 'stage_directions')
+TOOLS_MD = os.path.join(STAGE_DIR, 'tools.md')
 DATA = os.path.join(WORLD_DIR, 'world.json')
 WORLD_MD = os.path.join(WORLD_DIR, 'world.md')
 ORIGINS = {o.strip() for o in ENV(
@@ -234,9 +250,11 @@ def apply(w, op):
 
 # ---------------------------------------------------------------- souls (Soul Moulder's shared library)
 # Only these fields are kept; anything else a visitor sends is dropped. Every value is plain text.
-SOUL_TEXT = ['id', 'role', 'objective', 'origin', 'worldview', 'tone', 'include', 'exclude', 'format']
+SOUL_TEXT = ['id', 'role', 'objective', 'origin', 'tone', 'include', 'exclude', 'format']
 SOUL_LISTS = {'modifiers': ['amt', 'trigger'], 'relations': ['target', 'attitude'], 'secrets': ['secret', 'reveal'],
-              'memories': ['kind', 'text'], 'negatives': ['rule']}
+              'memories': ['kind', 'text'], 'behaviour': ['rule']}
+TOOL_NAME_RE = re.compile(r'[a-z][a-z0-9_]{0,31}')
+MAX_SOUL_TOOLS = 40
 MAX_SOUL_ITEMS = 40
 # The inventory: what a soul holds, e.g. notes picked up on maps. It changes during runs, so like graffiti on a map
 # it belongs to the server: Soul Moulder saves keep it as it is, and it doesn't count towards the soul's REV.
@@ -352,6 +370,8 @@ def parse_soul_markdown(text):
     out['status'] = 5
     out.update({k: [] for k in SOUL_LISTS})
     out['inventory'] = []
+    out['tools_added'], out['tools_removed'] = [], []
+    tool_names = lambda v: [n for n in (x.strip() for x in v.split(',')) if TOOL_NAME_RE.fullmatch(n)][:MAX_SOUL_TOOLS]
     fields, cur, last_sub = [], None, False
     for raw in text.replace('\r', '').split('\n'):
         m = re.match(r'^\*\s+\*\*(.+?):\*\*\s?(.*)$', raw)
@@ -382,7 +402,8 @@ def parse_soul_markdown(text):
             out['relations'] = [{'target': m.group(1), 'attitude': m.group(2)} if (m := re.match(r'^\*Target (.+?):\*\s*(.*)$', x, re.S))
                                 else {'target': x, 'attitude': ''} for x in subs]
         elif label == 'Origin/Prior State': out['origin'] = v
-        elif label == 'Worldview/Bias': out['worldview'] = v
+        elif label == 'Worldview/Bias' and v: out['behaviour'].append({'rule': v})   # older files: becomes behaviour
+        elif label == 'Behaviour': out['behaviour'] += [{'rule': x} for x in subs]
         elif label == 'Hidden State (Secrets)':
             out['secrets'] = [dict(zip(('secret', 'reveal'), (re.split(r'\s+\u2014\s+\*reveal when:\*\s*', x, maxsplit=1) + [''])[:2])) for x in subs]
         elif label == 'Syntax/Tone': out['tone'] = v
@@ -392,7 +413,9 @@ def parse_soul_markdown(text):
                 if (m := re.match(r'^\*Never use:\*\s*(.*)$', x)): out['exclude'] = m.group(1)
         elif label == 'Output Formatting': out['format'] = v
         elif (m := re.match(r'^Memory_\d+ \((.*)\)$', label)): out['memories'].append({'kind': m.group(1), 'text': v})
-        elif label == 'Negative Constraints': out['negatives'] = [{'rule': x} for x in subs]
+        elif label == 'Negative Constraints': out['behaviour'] += [{'rule': x} for x in subs]   # older files: becomes behaviour
+        elif label == 'Added': out['tools_added'] = tool_names(v)
+        elif label == 'Removed': out['tools_removed'] = tool_names(v)
         elif (m := INVENTORY_RE.match(label)) and len(out['inventory']) < MAX_INVENTORY:
             it = {'kind': 'note', 'text': plain_line(v, MAX_NOTE)}
             if m.group(1):   # where it was picked up
@@ -426,6 +449,11 @@ def clean_soul(d):
                 raise Bad(f'{k} items must be objects')
             rows.append({c: text_of(it.get(c, '') if it.get(c) is not None else '', MAX_PUBLIC_TEXT) for c in cols})
         out[k] = rows
+    for k in ('tools_added', 'tools_removed'):   # how this soul's tools differ from the defaults
+        names = d.get(k) or []
+        if not isinstance(names, list) or len(names) > MAX_SOUL_TOOLS:
+            raise Bad(f'{k} must be a list of at most {MAX_SOUL_TOOLS} tool names')
+        out[k] = list(dict.fromkeys(n for n in names if isinstance(n, str) and TOOL_NAME_RE.fullmatch(n)))
     if not slug_of(out['id']):
         raise Bad('the soul needs an Entity ID')
     return out
@@ -450,7 +478,10 @@ def soul_markdown(d, inventory=()):
     for r in rows('relations'):
         sub(f"*Target {r['target'].strip()}:* {r['attitude'].strip()}")
     L += ['', '## 3. Epistemological State (Character Bible)']
-    f('Origin/Prior State', d['origin']); f('Worldview/Bias', d['worldview'])
+    f('Origin/Prior State', d['origin'])
+    f('Behaviour', '')
+    for r in rows('behaviour'):
+        sub(r['rule'].strip())
     f('Hidden State (Secrets)', '')
     for r in rows('secrets'):
         sub(r['secret'].strip() + (f" — *reveal when:* {r['reveal'].strip()}" if r['reveal'].strip() else ''))
@@ -465,10 +496,9 @@ def soul_markdown(d, inventory=()):
     L += ['', '## 5. Pre-loaded Memory']
     for i, r in enumerate(rows('memories')):
         f(f"Memory_{i + 1:02d} ({r['kind'].strip() or 'Note'})", r['text'])
-    L += ['', '## 6. Hard Constraints']   # what everyone may do lives in the Director's stage directions
-    f('Negative Constraints', '')
-    for r in rows('negatives'):
-        sub(r['rule'].strip())
+    L += ['', '## 6. Tools']   # only how this soul differs from the default tools in stage_directions/tools.md
+    f('Added', ', '.join(d.get('tools_added') or []))
+    f('Removed', ', '.join(d.get('tools_removed') or []))
     L += ['', '## 7. Mask']   # last, because the link is long
     f('Mask', d.get('mask', ''))
     L += ['', INVENTORY_HEAD]   # what the soul holds; changes during runs
@@ -540,6 +570,146 @@ def apply_soul(op):
         return 200, {'deleted': slug}
     raise Bad('unknown op')
 
+# ---------------------------------------------------------------- stage directions: the Director's tool catalog
+# stage_directions/tools.md lists every tool an agent can have. "(default)" tools are given to every soul; a soul's
+# file adds or removes tools by name. The runner gives each agent exactly its resulting list.
+DEFAULT_TOOLS_MD = """# Tools
+
+Every tool an agent can have. Tools marked (default) are given to every soul; a soul can add or remove tools
+in Soul Moulder. Each line is what the agent is told the tool does.
+
+*   **move** (default): Move one cell north, south, east or west.
+*   **read** (default): Read a note, or the graffiti on a wall, next to you.
+*   **write** (default): Write up to 40 characters on a wall next to you.
+*   **pick_up** (default): Pick up a note on or next to you. It goes into your inventory and stays with you.
+*   **drop** (default): Put a note from your inventory down next to you.
+*   **play_piano**: Play up to one minute of music on a piano next to you. Write it as a score, e.g. "tempo 90: C4 q, E4 q, G4 h | C4+E4+G4 w": notes A-G with # or b and an octave, r for a rest, + for a chord; lengths w h q e s, a dot makes it one and a half times longer.
+"""
+TOOL_LINE_RE = re.compile(r'^\*\s+\*\*([a-z][a-z0-9_]{0,31})\*\*( \(default\))?:\s*(.*)$')
+_tools_cache = [None, None]
+
+
+def read_tools():
+    """[{name, default, text}] from stage_directions/tools.md (re-read when the file changes)."""
+    try:
+        st = os.stat(TOOLS_MD)
+    except OSError:
+        return parse_tools(DEFAULT_TOOLS_MD)
+    if _tools_cache[0] != st.st_mtime_ns:
+        try:
+            with open(TOOLS_MD, encoding='utf-8') as f:
+                _tools_cache[:] = [st.st_mtime_ns, parse_tools(f.read())]
+        except OSError:
+            return parse_tools(DEFAULT_TOOLS_MD)
+    return _tools_cache[1]
+
+
+def parse_tools(text):
+    out, seen = [], set()
+    for line in text.replace('\r', '').split('\n'):
+        if (m := TOOL_LINE_RE.match(line)) and m.group(1) not in seen:
+            seen.add(m.group(1))
+            out.append({'name': m.group(1), 'default': bool(m.group(2)), 'text': m.group(3).strip()})
+    return out
+
+
+def soul_tools(data):
+    """The tools a soul has: the defaults, minus what it removed, plus what it added."""
+    have = [t['name'] for t in read_tools() if t['default'] and t['name'] not in data.get('tools_removed', [])]
+    return have + [n for n in data.get('tools_added', []) if n not in have]
+
+
+# ---------------------------------------------------------------- status: what souls are doing right now (memory only)
+activities = {}   # id -> {id, soul, doing, map, x, y, since, until, midi?}
+MAX_PIECE_SECONDS = 60
+
+
+def current_activities():
+    now = time.time()
+    for k in [k for k, a in activities.items() if a['until'] <= now]:
+        del activities[k]
+    return [{k: v for k, v in a.items() if k != 'midi'} for a in activities.values()]
+
+
+# A score is plain text, e.g. "tempo 90: C4 q, E4 q, G4 h | C4+E4+G4 w"; the server writes the MIDI itself.
+NOTE_RE = re.compile(r'([A-Ga-g])([#b]?)(\d)')
+LENGTHS = {'w': 4, 'h': 2, 'q': 1, 'e': .5, 's': .25}
+SEMITONE = {'c': 0, 'd': 2, 'e': 4, 'f': 5, 'g': 7, 'a': 9, 'b': 11}
+
+
+def parse_score(score):
+    """-> (tempo, [(midi notes, beats)], seconds). Raises Bad with a message an agent can act on."""
+    if not isinstance(score, str) or not score.strip():
+        raise Bad('the score is empty')
+    if len(score) > 4000:
+        raise Bad('the score is too long')
+    text, tempo = score.strip(), 100
+    if m := re.match(r'^tempo\s*=?\s*(\d{2,3})\s*[:;]?\s*', text, re.I):
+        tempo, text = int(m.group(1)), text[m.end():]
+        if not 40 <= tempo <= 240:
+            raise Bad('tempo must be between 40 and 240')
+    events = []
+    for tok in re.split(r'[,|\n]+', text):
+        tok = tok.strip()
+        if not tok:
+            continue
+        parts = tok.split()
+        if len(parts) != 2:
+            raise Bad(f'"{tok}" should be a note and a length, like "C4 q"')
+        pitch, length = parts
+        dotted = length.endswith('.')
+        beats = LENGTHS.get(length.rstrip('.').lower())
+        if beats is None:
+            raise Bad(f'"{length}" is not a length (w h q e s, with an optional dot)')
+        beats *= 1.5 if dotted else 1
+        notes = []
+        if pitch.lower() not in ('r', 'rest'):
+            for p in pitch.split('+'):
+                m = NOTE_RE.fullmatch(p)
+                if not m:
+                    raise Bad(f'"{p}" is not a note (like C4, F#3, Bb5)')
+                n = 12 * (int(m.group(3)) + 1) + SEMITONE[m.group(1).lower()] + {'#': 1, 'b': -1, '': 0}[m.group(2)]
+                if not 21 <= n <= 108:
+                    raise Bad(f'{p} is outside the piano')
+                notes.append(n)
+            if len(notes) > 8:
+                raise Bad('a chord can have at most 8 notes')
+        events.append((notes, beats))
+        if len(events) > 600:
+            raise Bad('the score has too many notes')
+    if not events:
+        raise Bad('the score has no notes')
+    seconds = sum(b for _, b in events) * 60 / tempo
+    if seconds > MAX_PIECE_SECONDS:
+        raise Bad(f'the piece lasts {seconds:.0f} seconds; the most is {MAX_PIECE_SECONDS}')
+    return tempo, events, seconds
+
+
+def score_midi(tempo, events):
+    """A one-track MIDI file (acoustic grand piano) for the parsed score."""
+    def vlq(n):
+        out = [n & 0x7F]
+        while n > 0x7F:
+            n >>= 7
+            out.insert(0, (n & 0x7F) | 0x80)
+        return bytes(out)
+    ppq, trk, wait = 480, bytearray(), 0
+    trk += b'\x00\xff\x51\x03' + (60_000_000 // tempo).to_bytes(3, 'big') + b'\x00\xc0\x00'   # tempo, piano
+    for notes, beats in events:
+        ticks = round(beats * ppq)
+        if not notes:
+            wait += ticks
+            continue
+        for i, n in enumerate(notes):
+            trk += vlq(wait if i == 0 else 0) + bytes([0x90, n, 80])
+        for i, n in enumerate(notes):
+            trk += vlq(ticks if i == 0 else 0) + bytes([0x80, n, 0])
+        wait = 0
+    trk += vlq(wait) + b'\xff\x2f\x00'
+    return b'MThd' + (6).to_bytes(4, 'big') + (0).to_bytes(2, 'big') + (1).to_bytes(2, 'big') + ppq.to_bytes(2, 'big') \
+        + b'MTrk' + len(trk).to_bytes(4, 'big') + bytes(trk)
+
+
 # ---------------------------------------------------------------- maps (MapGen's shared library, with writing on the walls)
 # One folder per map: maps/SLUG/map.json (the drawing), maps/SLUG/walls/X_Y.md (graffiti), maps/SLUG/notes/X_Y.md
 # (notes). Each wall or note is its own small file, so a spray or a pick only touches that one file. The API still
@@ -558,6 +728,11 @@ MAX_INSCRIPTION, MAX_INSCRIPTIONS = 40, 1000
 MAX_OBJECTS = 1000
 MAX_NOTE = 2000   # characters of text on a note, one plain line
 OBJECT_TILES = set('#.:')   # wall, floor, corridor
+# fixtures = [{type, x, y, w, h}]: things built into the map that agents use but can't take, like a piano (3x1, or
+# 1x3 turned). They're part of the drawing, stand on floor or corridor, and don't overlap each other or notes.
+FIXTURES = {'piano': (3, 1)}
+FIXTURE_TILES = set('.:')
+MAX_FIXTURES = 100
 _map_cache = {}
 
 
@@ -634,7 +809,31 @@ def map_stamp(slug):
 
 def tiles_rev(m):
     """Fingerprint of the drawing only: graffiti and objects change during runs, so they never block a MapGen save."""
-    return fingerprint(json.dumps([m['width'], m['height'], m['tiles']]))
+    return fingerprint(json.dumps([m['width'], m['height'], m['tiles']] + ([m['fixtures']] if m.get('fixtures') else [])))
+
+
+def clean_fixtures(items, tiles):
+    """[{type, x, y, w, h}] that fit the map, stand on floor or corridor, and don't overlap. Others are dropped."""
+    out, taken = [], set()
+    if not isinstance(items, list):
+        return out
+    for f in items[:MAX_FIXTURES]:
+        if not isinstance(f, dict) or f.get('type') not in FIXTURES:
+            continue
+        x, y, w, h = (f.get(k) for k in ('x', 'y', 'w', 'h'))
+        size = FIXTURES[f['type']]
+        if not all(type(v) is int for v in (x, y, w, h)) or (w, h) not in (size, size[::-1]):
+            continue
+        cells = {(x + i, y + j) for i in range(w) for j in range(h)}
+        if any(not (0 <= cy < len(tiles) and 0 <= cx < len(tiles[cy]) and tiles[cy][cx] in FIXTURE_TILES) for cx, cy in cells) or cells & taken:
+            continue
+        taken |= cells
+        out.append({'type': f['type'], 'x': x, 'y': y, 'w': w, 'h': h})
+    return out
+
+
+def fixture_at(m, x, y):
+    return next((f for f in m.get('fixtures', []) if f['x'] <= x < f['x'] + f['w'] and f['y'] <= y < f['y'] + f['h']), None)
 
 
 def read_map(slug):
@@ -655,8 +854,10 @@ def read_map(slug):
     ins = read_items(os.path.join(d, 'walls'), MAX_INSCRIPTION)
     notes = read_items(os.path.join(d, 'notes'), MAX_NOTE)
     objs = clean_objects([{'x': int(k.split(',')[0]), 'y': int(k.split(',')[1]), 'text': t} for k, t in notes.items()], m['tiles'])
+    fixtures = clean_fixtures(m.get('fixtures'), m['tiles'])
+    objs = [o for o in objs if not fixture_at({'fixtures': fixtures}, o['x'], o['y'])]
     m = {'name': m.get('name') or slug, 'width': m['width'], 'height': m['height'], 'legend': MAP_LEGEND,
-         'tiles': m['tiles'], 'objects': objs, 'inscriptions': ins}
+         'tiles': m['tiles'], 'fixtures': fixtures, 'objects': objs, 'inscriptions': ins}
     entry = {'rev': tiles_rev(m), 'updated': stamp[0] // 10 ** 9, 'map': m}
     _map_cache[slug] = (stamp, entry)
     return entry
@@ -747,7 +948,8 @@ def write_map(slug, m, walls=False):
             write_file(item_path(slug, 'walls', x, y), t + '\n')
     os.makedirs(os.path.join(d, 'walls'), exist_ok=True)
     os.makedirs(os.path.join(d, 'notes'), exist_ok=True)
-    drawing = {'name': m['name'], 'width': m['width'], 'height': m['height'], 'legend': MAP_LEGEND, 'tiles': m['tiles']}
+    drawing = {'name': m['name'], 'width': m['width'], 'height': m['height'], 'legend': MAP_LEGEND, 'tiles': m['tiles'],
+               'fixtures': m.get('fixtures', [])}
     write_file(os.path.join(d, 'map.json'), json.dumps(drawing, ensure_ascii=False, indent=1))
     _map_cache.pop(slug, None)
 
@@ -800,12 +1002,13 @@ def apply_map(op):
         # the drawing comes from MapGen; the writing stays as it is (a new map may bring its own)
         ins = cur['map']['inscriptions'] if cur else clean_inscriptions(d.get('inscriptions'))
         # for now a wall holds graffiti or an object, not both: graffiti already there wins
+        fixtures = clean_fixtures(d.get('fixtures'), tiles)
         objs = [o for o in clean_objects(d.get('objects'), tiles)
-                if not (tiles[o['y']][o['x']] == '#' and ins.get(f"{o['x']},{o['y']}"))]
+                if not (tiles[o['y']][o['x']] == '#' and ins.get(f"{o['x']},{o['y']}")) and not fixture_at({'fixtures': fixtures}, o['x'], o['y'])]
         m = {'name': name, 'width': w, 'height': h, 'legend': MAP_LEGEND, 'tiles': tiles,
-             'objects': objs, 'inscriptions': ins}
+             'fixtures': fixtures, 'objects': objs, 'inscriptions': ins}
         write_map(slug, m, walls=not cur)
-        return 200, {'slug': slug, 'rev': tiles_rev(m), 'inscriptions': ins, 'objects': objs}
+        return 200, {'slug': slug, 'rev': tiles_rev(m), 'inscriptions': ins, 'objects': objs, 'fixtures': fixtures}
     if kind == 'write':
         slug, x, y = op.get('slug'), op.get('x'), op.get('y')
         cur = read_map(slug) if isinstance(slug, str) and SLUG_RE.fullmatch(slug) else None
@@ -854,12 +1057,38 @@ def apply_map(op):
             raise Bad('notes go on floors, walls and corridors')
         if hit:
             raise Bad('there is already a note here')
+        if fixture_at(cur['map'], x, y):
+            raise Bad('there is a fixture here')
         if tile == '#' and cur['map']['inscriptions'].get(f'{x},{y}'):
             raise Bad('this wall has graffiti on it')   # a wall holds graffiti or a note, not both
         item = inv.pop(i)
         write_item(slug, 'notes', x, y, item['text'])   # onto the map first,
         set_inventory(who, soul['md'], inv)              # then out of the soul's hands
         return 200, {'slug': slug, 'soul': who, 'dropped': {'x': x, 'y': y, 'text': item['text']}, 'inventory': inv}
+    if kind == 'play':   # a soul plays a score on a piano; nothing is kept once the piece ends
+        slug, x, y, who = op.get('slug'), op.get('x'), op.get('y'), op.get('soul')
+        cur = read_map(slug) if isinstance(slug, str) and SLUG_RE.fullmatch(slug) else None
+        if not cur:
+            raise Bad('no such map')
+        soul = read_soul(who) if isinstance(who, str) and SLUG_RE.fullmatch(who) else None
+        if not soul:
+            raise Bad('no such soul')
+        if 'play_piano' not in soul_tools(soul['data']):
+            raise Bad(f"{soul['data']['id']} can't play the piano")
+        piano = fixture_at(cur['map'], x, y) if type(x) is int and type(y) is int else None
+        if not piano or piano['type'] != 'piano':
+            raise Bad('there is no piano here')
+        tempo, events, seconds = parse_score(op.get('score'))
+        busy = current_activities()
+        if any(a['map'] == slug and (a['x'], a['y']) == (piano['x'], piano['y']) for a in busy):
+            raise Bad('someone is already playing this piano')
+        if any(a['soul'] == who for a in busy):
+            raise Bad(f"{soul['data']['id']} is busy")
+        now = time.time()
+        act = {'id': secrets.token_hex(6), 'soul': who, 'doing': 'playing the piano', 'map': slug,
+               'x': piano['x'], 'y': piano['y'], 'since': round(now, 2), 'until': round(now + seconds, 2)}
+        activities[act['id']] = {**act, 'midi': score_midi(tempo, events)}
+        return 200, {**act, 'seconds': round(seconds, 1), 'midi': f"/status/{act['id']}.mid"}
     if kind == 'delete':
         slug = op.get('slug')
         cur = read_map(slug) if isinstance(slug, str) and SLUG_RE.fullmatch(slug) else None
@@ -959,6 +1188,24 @@ class Handler(BaseHTTPRequestHandler):
             if m.group(2):
                 return self.reply(200, e['map'])
             return self.reply(200, {'slug': m.group(1), 'rev': e['rev'], 'updated': e['updated'], 'map': e['map']})
+        if url.path in ('/stage_directions/tools', '/stage_directions/tools.md'):
+            if url.path.endswith('.md'):
+                try:
+                    with open(TOOLS_MD, encoding='utf-8') as f:
+                        return self.reply(200, f.read(), 'text/markdown; charset=utf-8')
+                except OSError:
+                    return self.reply(200, DEFAULT_TOOLS_MD, 'text/markdown; charset=utf-8')
+            return self.reply(200, {'tools': read_tools()})
+        if url.path == '/status':
+            with lock:
+                return self.reply(200, {'now': round(time.time(), 2), 'activities': current_activities()})
+        if m := re.fullmatch(r'/status/([0-9a-f]{12})\.mid', url.path):
+            with lock:
+                current_activities()
+                a = activities.get(m.group(1))
+            if not a:
+                return self.reply(404, {'error': 'nothing is playing with this id'})
+            return self.reply(200, a['midi'], 'audio/midi')
         if url.path == '/health':
             return self.reply(200, {'ok': True, 'rev': w['rev'], 'locked': bool(KEY), 'public_add': PUBLIC_ADD})
         if url.path == '/auth':   # lets the page check a key before showing edit controls
@@ -1026,7 +1273,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(204)
 
     def maps_op(self, op):
-        if not allow(self.visitor(), 'wall' if op.get('op') in ('write', 'pick', 'drop') else 'map'):   # run-time changes share the wall limit
+        if not allow(self.visitor(), 'wall' if op.get('op') in ('write', 'pick', 'drop', 'play') else 'map'):   # run-time changes share the wall limit
             return self.reply(429, {'error': 'Too many changes at once. Try again in a minute.'})
         try:
             with lock:
@@ -1060,6 +1307,11 @@ if __name__ == '__main__':
     os.makedirs(SOULS_DIR, exist_ok=True)
     os.makedirs(MAPS_DIR, exist_ok=True)
     migrate_maps()
+    if not os.path.exists(TOOLS_MD):
+        try:
+            write_file(TOOLS_MD, DEFAULT_TOOLS_MD)
+        except OSError as e:
+            print(f'stage_directions: could not write {TOOLS_MD} ({e}); serving the built-in catalog', flush=True)
     if not os.path.exists(WORLD_MD):
         write_file(WORLD_MD, to_markdown(WORLD))
     print(f'Obscure Detritus API on http://{HOST}:{PORT}  key={"set" if KEY else "OFF (open editing)"}  data={ROOT}', flush=True)

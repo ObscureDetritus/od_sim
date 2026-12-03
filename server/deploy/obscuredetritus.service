@@ -9,11 +9,11 @@ WorkingDirectory=/opt/obscuredetritus
 EnvironmentFile=/etc/obscuredetritus.env
 ExecStart=/usr/bin/python3 /opt/obscuredetritus/od_api.py
 Restart=always
-# sandbox: it can only write the world, souls and maps folders and can't see the rest of the system
+# sandbox: it can only write the world, souls, maps and stage_directions folders and can't see the rest of the system
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/opt/obscuredetritus/world /opt/obscuredetritus/souls /opt/obscuredetritus/maps
+ReadWritePaths=/opt/obscuredetritus/world /opt/obscuredetritus/souls /opt/obscuredetritus/maps /opt/obscuredetritus/stage_directions
 PrivateTmp=true
 PrivateDevices=true
 ProtectKernelTunables=true
