@@ -46,15 +46,16 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
 #soulList .x:hover { background: var(--button-hover); color: var(--text); }
 #soulList .empty { padding: 10px 8px; color: var(--text-dim); }
 /* tools: the defaults minus what this soul lost, plus what it gained */
-#tools { display: flex; flex-direction: column; gap: 4px; }
-#tools .tl { display: grid; grid-template-columns: minmax(0, 1fr) 22px; gap: 4px; align-items: center; padding: 2px 0; border-bottom: 1px solid #141414; cursor: default; }
-#tools .tl b { color: var(--value); font-weight: 600; }
-#tools .tl .tag { color: var(--draft); font-size: 11px; margin-left: 6px; }
-#tools .x { width: 22px; height: 22px; padding: 0; background: transparent; border: 0; border-radius: 2px; color: var(--text-dim);
+#tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 4px; }
+#tools .tl { display: grid; grid-template-columns: minmax(0, 1fr) 20px; align-items: center; height: 24px; padding-left: 6px;
+  background: var(--well); border: 1px solid var(--well-border); border-radius: 2px; cursor: default; }
+#tools .tl b { color: var(--value); font-weight: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tools .tl .tag { color: var(--draft); font-size: 11px; margin-left: 5px; }
+#tools .x { width: 20px; height: 22px; padding: 0; background: transparent; border: 0; border-radius: 2px; color: var(--text-dim);
   display: inline-flex; align-items: center; justify-content: center; }
 #tools .x:hover { background: var(--button-hover); color: var(--text); }
-#tools .addrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; margin-top: 2px; }
-#tools .none { color: var(--text-dim); }
+#tools .addrow { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+#tools .none { grid-column: 1 / -1; color: var(--text-dim); }
 /* inventory: what the soul holds (filled during runs, read-only here) */
 #inv { display: flex; flex-direction: column; gap: 6px; }
 #inv .it { display: grid; grid-template-columns: 96px minmax(0, 1fr) 22px; gap: 4px; align-items: start; }
