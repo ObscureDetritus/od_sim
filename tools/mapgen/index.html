@@ -21,8 +21,7 @@
 #strip button:hover { background: var(--button-hover); }
 #strip button.on { background: var(--accent); color: var(--on-accent); }
 #strip #brush button.on { background: transparent; border-color: var(--value); }   /* keep the tile visible when chosen */
-#strip #brush #bGraffiti { margin-top: 4px; color: var(--draft); }
-#strip #brush #bObject { color: var(--draft); }
+#strip #brush #bGraffiti { margin-top: 4px; }
 #strip #brush #bGraffiti.on, #strip #brush #bObject.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 #strip .lbl { display: none; }
 #strip hr { width: 22px; border: 0; border-top: 1px solid var(--edge); margin: 4px 0; }
@@ -194,11 +193,12 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 const TYPES = ['empty', 'wall', 'floor', 'door', 'corridor', 'stairs'];
 const LABEL = { empty: 'Empty', wall: 'Wall', floor: 'Floor', door: 'Door', corridor: 'Corridor', stairs: 'Stairs' };
 const CANON = { empty: ' ', wall: '#', floor: '.', door: '+', corridor: ':', stairs: '%' };   // glyph-independent save format
-// The PC Rogue look (1985) in grey only: double-line walls, ╬ doors, · floor, ▒ corridors, stairs as a black ≡ on a grey cell.
+// The PC Rogue look (1985, CGA colours): brown double-line walls, ╬ doors, green · floor, grey ▒ corridors,
+// stairs as a black ≡ on a green cell.
 const G = { empty: ' ', wall: '╬', floor: '·', door: '╬', corridor: '▒', stairs: '≡' };
 const LOOK = { paper: '#000000', ink: '#aaaaaa', void: '#3a3a3a',
-  fg: { empty: '#000000', wall: '#bbbbbb', floor: '#bbbbbb', door: '#bbbbbb', corridor: '#999999', stairs: '#000000' },
-  bg: { stairs: '#bbbbbb' } };
+  fg: { empty: '#000000', wall: '#aa5500', floor: '#55ff55', door: '#aa5500', corridor: '#aaaaaa', stairs: '#000000' },
+  bg: { stairs: '#00aa00' } };
 const KEY = 'od.mapeditor.v3';
 const SIZE = 32;   // default grid: 32 x 32
 
