@@ -52,8 +52,14 @@
 #sMsg, #sWall { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 #sWall { max-width: 30%; }
 @media (max-width: 1000px) { #toolbar .r { gap: 3px; } #toolbar .ui-btn { padding: 0 7px; } #sCounts { display: none; } }   /* seven buttons fit */
-@media (max-width: 760px) { #toolbar .ui-btn { padding: 0 5px; font-size: 11px; } #toolbar .title { display: none; } }
+@media (max-width: 760px) { #toolbar .ui-btn { padding: 0 5px; font-size: 11px; } #toolbar .title, #toolbar .slash { display: none; } }
 /* dialogs: gallery, confirmations */
+#toolbar .slash { color: var(--text-dim); padding: 0 2px; }
+#fName { field-sizing: content; min-width: 8ch; max-width: 34ch; background: transparent; border: 1px solid transparent; border-radius: 2px;
+  color: var(--text); font: inherit; padding: 3px 5px; text-overflow: ellipsis; }
+#fName:hover { border-color: var(--edge); } #fName:focus { border-color: var(--value); outline: none; background: #0a0a0a; }
+#fName:placeholder-shown { color: var(--draft); } #fName::placeholder { color: var(--text-dim); font-style: italic; }
+#nameIn { width: 100%; box-sizing: border-box; }
 dialog.dlg { background: #0a0a0a; color: var(--text); border: 1px solid var(--edge); border-radius: 2px; padding: 14px 16px 12px;
   width: min(440px, calc(100vw - 32px)); box-shadow: 0 8px 30px rgba(0,0,0,.6); }
 dialog.dlg::backdrop { background: rgba(0,0,0,.6); }
@@ -102,6 +108,14 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
   <div id="mapList"></div>
   <div class="btns"><span></span><button class="ui-btn" id="bCloseOpen">Close</button></div>
 </dialog>
+<dialog class="dlg" id="dName">
+  <form method="dialog">
+    <h2 id="nameTitle"></h2>
+    <p id="nameText"></p>
+    <input class="ui-field" id="nameIn" maxlength="80" placeholder="The Red Abbey" autocomplete="off">
+    <div class="btns"><button class="ui-btn" value="cancel" formnovalidate>Cancel</button><button class="ui-btn" value="ok" id="nameOk"></button></div>
+  </form>
+</dialog>
 <dialog class="dlg" id="dAsk">
   <form method="dialog">
     <h2 id="askTitle"></h2>
@@ -116,6 +130,8 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
       <a class="tool home" href="../../index.html" title="All tools"><svg class="i"><use href="#i-home"/></svg></a>
       <div class="vsep"></div>
       <div class="title" id="title">MapGen</div>
+      <span class="slash">/</span>
+      <input id="fName" maxlength="80" placeholder="untitled" spellcheck="false" autocomplete="off" title="The map's name in the Gallery · click to rename">
     </div>
     <div></div>
     <div class="r">
@@ -163,14 +179,6 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
     </div>
     </div>
     <div id="side">
-      <div class="section">
-        <div class="sec-head">Map</div>
-        <div class="sec-body">
-          <div class="row"><label title="The map's name in the Gallery">Name</label><input class="ui-field" id="fName" placeholder="The Red Abbey" maxlength="80"></div>
-          <div class="row"><label title="Walls with graffiti on them">Graffiti</label><span id="sWritten" style="color:var(--text-dim)"></span></div>
-          <div class="row"><label title="Notes placed on floors, walls and corridors">Notes</label><span id="sObjects" style="color:var(--text-dim)"></span></div>
-        </div>
-      </div>
       <div class="section">
         <div class="sec-head">Grid</div>
         <div class="sec-body">
@@ -653,6 +661,19 @@ function saveState() {
 }
 function syncName() { if (document.activeElement !== fName) fName.value = S.name; }
 fName.oninput = () => { S.name = fName.value; changed(); };
+fName.onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); fName.blur(); } };
+fName.onblur = () => { S.name = fName.value.trim(); syncName(); };
+// Ask for a map's name; resolves to the trimmed name, or null if cancelled. Empty names aren't accepted.
+function askName(title, text, okLabel, initial = '') {
+  nameTitle.textContent = title; nameText.textContent = text; nameOk.textContent = okLabel; nameIn.value = initial;
+  const sync = () => { nameOk.disabled = !slugOf(nameIn.value); };
+  nameIn.oninput = sync; sync();
+  return new Promise(resolve => {
+    dName.returnValue = 'cancel';
+    dName.addEventListener('close', () => resolve(dName.returnValue === 'ok' && slugOf(nameIn.value) ? nameIn.value.trim() : null), { once: true });
+    dName.showModal(); nameIn.focus(); nameIn.select();
+  });
+}
 
 // yes/no dialog; the text goes in as plain text, never as HTML
 function ask(title, text, okLabel) {
@@ -670,7 +691,11 @@ async function post(op) {
 
 async function saveMap(force = false) {
   const slug = slugOf(S.name);
-  if (!slug) { flash('Give the map a name before saving.'); if (!S.panel) { S.panel = true; syncPanel(); } fName.focus(); return; }
+  if (!slug) {   // no name, no save
+    const name = await askName('Name this map', 'Maps are saved for everyone under their name.', 'Save');
+    if (!name) { flash('Not saved: the map needs a name.'); return; }
+    S.name = name; syncName(); changed(); return saveMap(force);
+  }
   const base = S.shared && S.shared.slug === slug ? S.shared.rev : null;   // renamed or new = not the map we opened
   let res;
   try { res = await post({ op: 'save', data: { name: S.name.trim(), width: S.w, height: S.h, tiles: tileRows(), objects: objectList(), inscriptions: S.ins }, base_rev: base, force }); }
@@ -763,7 +788,7 @@ async function refreshShared() {
   } catch {}
 }
 setInterval(refreshShared, 10000);
-function refreshCounts() { const nw = shownWriting().length; sWritten.textContent = nw ? `${nw} wall${nw === 1 ? '' : 's'}` : 'none yet · use Graffiti (W)'; document.getElementById('text').textContent = asText(); }
+function refreshCounts() { document.getElementById('text').textContent = asText(); }
 
 // ---------------------------------------------------------------- writing on walls
 const cleanWrite = t => String(t).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAXW);
@@ -898,8 +923,10 @@ bUndo.onclick = () => restore(undo, redo);
 bRedo.onclick = () => restore(redo, undo);
 bNew.onclick = async () => {   // a new map starts at the default size, unnamed and unsaved
   if (S.dirty && !(await ask('Start a new map?', 'Your unsaved changes to this map will be lost.', 'Discard'))) return;
+  const name = await askName('New map', 'Give it a name. You can change it later by clicking it at the top.', 'Create');
+  if (!name) return;
   checkpoint(); S.w = S.h = SIZE; S.cells = new Array(SIZE * SIZE).fill(0);
-  S.name = ''; S.ins = {}; S.objs = {}; S.shared = null;
+  S.name = name; S.ins = {}; S.objs = {}; S.shared = null;
   loading = true; syncControls(); syncName(); layout(); changed(); loading = false; S.dirty = false; saveState(); persist();
 };
 bOpen.onclick = () => file.click();
@@ -947,10 +974,6 @@ function changed() {
   const n = [0, 0, 0, 0, 0, 0]; S.cells.forEach(v => n[v]++);
   sCounts.innerHTML = `<b>${n[1]}</b>&nbsp;wall <b>${n[2]}</b>&nbsp;floor <b>${n[3]}</b>&nbsp;door <b>${n[4]}</b>&nbsp;corridor <b>${n[5]}</b>&nbsp;stairs`;
   sSize.textContent = `${S.w} × ${S.h}`;
-  const nw = shownWriting().length;
-  sWritten.textContent = nw ? `${nw} wall${nw === 1 ? '' : 's'}` : 'none yet · use Graffiti (W)';
-  const no = shownObjects().length;
-  sObjects.textContent = no ? `${no} ${OBJ}` : 'none yet · use Note (O)';
   persist();
 }
 
