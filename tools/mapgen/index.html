@@ -37,7 +37,6 @@
 #selEdit input, #selEdit textarea { width: 100%; box-sizing: border-box; } #selEdit textarea { height: 64px; resize: vertical; margin-top: 4px; font: inherit; }
 #selEdit .none { color: var(--text-dim); font-size: 11px; }
 #selNote { max-height: 160px; overflow-y: auto; color: var(--value); line-height: 1.4; overflow-wrap: anywhere; }
-#selNote a { color: var(--text-dim); font-size: 11px; }
 
 #selEdit .ft { display: flex; justify-content: space-between; gap: 6px; margin-top: 8px; }
 #wEdit .hd, #selEdit .hd { display: flex; justify-content: space-between; gap: 8px; color: var(--text-dim); font-size: 11px; margin-bottom: 4px; white-space: nowrap; }
@@ -840,9 +839,7 @@ async function fillNote(k) {
   if (selecting && `${selecting[0]},${selecting[1]}` === k) showNote(S.objs[k]);
 }
 function showNote(o) {
-  selNote.replaceChildren(document.createTextNode(o?.text || 'Fetching a text from Are.na…'));
-  if (o?.block) selNote.append(document.createElement('br'),
-    Object.assign(document.createElement('a'), { href: `https://www.are.na/block/${o.block}`, target: '_blank', rel: 'noopener', textContent: 'open on Are.na' }));
+  selNote.textContent = o?.text || 'Fetching a text from Are.na…';
 }
 function placeObject(x, y, remove) {
   const k = `${x},${y}`;
