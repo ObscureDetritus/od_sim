@@ -7,7 +7,7 @@ Data layout (OD_DATA, default: the folder this file is in):
   world/world.json   the world, with an id per entry so simultaneous edits don't clash (the working copy)
   world/world.md     the same world as markdown, rewritten after every change
   souls/SLUG.md      one file per soul, in the Soul Moulder template; SLUG = Character ID, lowercase, [a-z0-9_-].
-                     Its last section, "## 8. Inventory", lists what the soul holds (notes picked up on maps).
+                     Its last section, "## 7. Inventory", lists what the soul holds (notes picked up on maps).
                      "## 6. Tools" lists only how the soul differs from the default tools (Added / Removed).
   stage_directions/tools.md   the Director's tool catalog: every tool agents can have, which ones every soul
                      gets by default, and what each does (written for the model). Edited by hand for now.
@@ -491,7 +491,9 @@ def soul_markdown(d, inventory=()):
     sub = lambda x: L.append('    *   ' + ml(x))
     L += [f"# SOUL TEMPLATE: {d['id'].strip() or '[Character_Name]'}", '', '## 1. Core Identity']
     f('Character ID', d['id']); f('Lore', d['lore'])
-    L += ['', '## 2. Improvisational Matrix & Status']
+    L += ['', '## 2. Mask']
+    f('Mask', d.get('mask', ''))
+    L += ['', '## 3. Improvisational Matrix & Status']
     f('Status (is)', d['status_is']); f('Status (plays)', d['status_plays'])
     f('Status Modifiers', '')   # what makes the played status go high or low
     for r in rows('modifiers'):
@@ -500,7 +502,7 @@ def soul_markdown(d, inventory=()):
     f('Relational Dynamics', '')
     for r in rows('relations'):
         sub(f"*Target {r['target'].strip()}:* {r['attitude'].strip()}")
-    L += ['', '## 3. Psychological Profile']
+    L += ['', '## 4. Psychological Profile']
     f('Goals', d['goals'])
     f('Behaviour', '')
     for r in rows('behaviour'):
@@ -511,7 +513,7 @@ def soul_markdown(d, inventory=()):
     f('Memories', '')
     for r in rows('memories'):
         sub(r['text'].strip())
-    L += ['', '## 4. Language']
+    L += ['', '## 5. Language']
     f('Syntax/Tone', d['tone'])
     f('Always Use', '')
     for r in rows('include'):
@@ -519,11 +521,9 @@ def soul_markdown(d, inventory=()):
     f('Never Use', '')
     for r in rows('exclude'):
         sub(r['word'].strip())
-    L += ['', '## 5. Tools']   # only how this soul differs from the default tools in stage_directions/tools.md
+    L += ['', '## 6. Tools']   # only how this soul differs from the default tools in stage_directions/tools.md
     f('Added', ', '.join(d.get('tools_added') or []))
     f('Removed', ', '.join(d.get('tools_removed') or []))
-    L += ['', '## 6. Mask']   # last but one, because the link is long
-    f('Mask', d.get('mask', ''))
     L += ['', INVENTORY_HEAD]   # what the soul holds; changes during runs
     for it in inventory:
         f(inventory_label(it), it['text'])

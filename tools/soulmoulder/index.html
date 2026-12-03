@@ -285,23 +285,23 @@ function toMarkdown() {
   L.push(`# SOUL TEMPLATE: ${S.id.trim() || '[Character_Name]'}`, '');
   L.push('## 1. Core Identity');
   f('Character ID', S.id); f('Lore', S.lore);
-  L.push('', '## 2. Improvisational Matrix & Status');
+  L.push('', '## 2. Mask');
+  f('Mask', S.mask);
+  L.push('', '## 3. Improvisational Matrix & Status');
   f('Status (is)', S.status_is); f('Status (plays)', S.status_plays);
   f('Status Modifiers', ''); rows('modifiers').filter(r => r.when.trim()).forEach(r => sub(`plays ${r.to} when ${r.when.trim().replace(/^when\s+/i, '')}`));
   f('Relational Dynamics', ''); rows('relations').forEach(r => sub(`*Target ${r.target.trim()}:* ${r.attitude.trim()}`));
-  L.push('', '## 3. Psychological Profile');
+  L.push('', '## 4. Psychological Profile');
   f('Goals', S.goals);
   f('Behaviour', ''); rows('behaviour').forEach(r => sub(r.rule.trim()));
   f('Hidden State (Secrets)', ''); rows('secrets').forEach(r => sub(`${r.secret.trim()}${r.reveal.trim() ? ` — *reveal when:* ${r.reveal.trim()}` : ''}`));
   f('Memories', ''); rows('memories').forEach(r => sub(r.text.trim()));
-  L.push('', '## 4. Language');
+  L.push('', '## 5. Language');
   f('Syntax/Tone', S.tone);
   f('Always Use', ''); rows('include').forEach(r => sub(r.word.trim()));
   f('Never Use', ''); rows('exclude').forEach(r => sub(r.word.trim()));
-  L.push('', '## 5. Tools');   // only how this soul differs from the default tools in the Director's stage directions
+  L.push('', '## 6. Tools');   // only how this soul differs from the default tools in the Director's stage directions
   f('Added', S.tools_added.join(', ')); f('Removed', S.tools_removed.join(', '));
-  L.push('', '## 6. Mask');   // last, because the link is long
-  f('Mask', S.mask);
   L.push('', '## 7. Inventory');   // what the soul holds; changes during runs
   (S.inventory || []).filter(it => String(it.text).trim()).forEach(it => f(it.map ? `Note (${it.map} ${it.x},${it.y})` : 'Note', it.text));
   return L.join('\n') + '\n';
