@@ -29,10 +29,15 @@
 #work { background: transparent; position: relative; overflow: hidden; min-width: 0; }
 #work canvas { display: block; }
 /* writing on walls */
-#wEdit { position: absolute; z-index: 5; display: none; background: #0a0a0a; border: 1px solid var(--edge); border-radius: 2px;
+#wEdit, #selEdit { position: absolute; z-index: 5; display: none; background: #0a0a0a; border: 1px solid var(--edge); border-radius: 2px;
   padding: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.6); width: 260px; }
-#wEdit.open { display: block; }
-#wEdit .hd { display: flex; justify-content: space-between; gap: 8px; color: var(--text-dim); font-size: 11px; margin-bottom: 4px; white-space: nowrap; }
+#wEdit.open, #selEdit.open { display: block; }
+#selEdit { width: 290px; }
+#selEdit .part { margin-top: 6px; } #selEdit .part > label { display: block; color: var(--text-dim); font-size: 11px; margin-bottom: 3px; }
+#selEdit input, #selEdit textarea { width: 100%; box-sizing: border-box; } #selEdit textarea { height: 64px; resize: vertical; margin-top: 4px; font: inherit; }
+#selEdit .none { color: var(--text-dim); font-size: 11px; }
+#selEdit .ft { display: flex; justify-content: space-between; gap: 6px; margin-top: 8px; }
+#wEdit .hd, #selEdit .hd { display: flex; justify-content: space-between; gap: 8px; color: var(--text-dim); font-size: 11px; margin-bottom: 4px; white-space: nowrap; }
 #wEdit input { width: 100%; }
 #wEdit .ft { display: flex; justify-content: space-between; margin-top: 5px; color: var(--text-dim); font-size: 11px; }
 /* save status: green when saved for everyone, yellow while it's a draft */
@@ -84,6 +89,7 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
   <symbol id="i-cog" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2 M8 12.5v2 M1.5 8h2 M12.5 8h2 M3.4 3.4l1.4 1.4 M11.2 11.2l1.4 1.4 M3.4 12.6l1.4-1.4 M11.2 4.8l1.4-1.4"/><circle cx="8" cy="8" r="4.6"/></symbol>
   <symbol id="i-spray" viewBox="0 0 16 16"><rect x="3.5" y="6.5" width="6" height="8" rx="1"/><path d="M5 6.5V4.5h3v2 M8 4.5h1.5"/><g stroke-width="1.6"><path d="M11.5 3.2h0 M13.6 2.2h0 M13.2 4.6h0 M14.8 5.8h0 M12.2 6.6h0"/></g></symbol>
   <symbol id="i-star" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4"/><path d="M8 1.5v13 M1.5 8h13"/></symbol>
+  <symbol id="i-select" viewBox="0 0 16 16"><path d="M3.5 2l9 6.2-4 .8 2.3 4.6-1.6.8L6.9 9.8 3.5 12.6z"/></symbol>
   <symbol id="i-x" viewBox="0 0 12 12"><path d="M3.5 3.5l5 5 M8.5 3.5l-5 5"/></symbol>
   <symbol id="i-fill" viewBox="0 0 16 16"><path d="M3 8.5L8 3.5l5 5-5 5z M12.5 11.5c0 1 .7 1.6 1 2"/></symbol>
 </svg>
@@ -130,6 +136,7 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
   <div id="main">
     <div id="strip">
       <div class="grp" id="tools">
+        <button data-t="select" title="Select (V) · click a cell to see and edit what's on it: graffiti, objects"><svg class="i"><use href="#i-select"/></svg></button>
         <button data-t="pencil" title="Pencil (B) · right-drag erases"><svg class="i"><use href="#i-pencil"/></svg></button>
         <button data-t="rect" title="Rectangle (R) · fills with the tile"><svg class="i"><use href="#i-rect"/></svg></button>
         <button data-t="room" title="Room (M) · wall outline with floor inside"><svg class="i"><use href="#i-room"/></svg></button>
@@ -143,6 +150,16 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
       <div id="wEdit"><div class="hd"><span id="wWhere"></span><span>Enter writes · Esc cancels</span></div>
         <input class="ui-field" id="wText" maxlength="40" placeholder="spray on the wall (empty wipes it)" autocomplete="off">
         <div class="ft"><span id="wCount"></span><span id="wShare"></span></div></div>
+    <div id="selEdit">
+      <div class="hd"><span id="selWhere"></span><span>Enter applies · Esc</span></div>
+      <div class="part" id="selIns"><label for="selText">Graffiti</label>
+        <input class="ui-field" id="selText" maxlength="40" placeholder="nothing sprayed here (up to 40 characters)" autocomplete="off"></div>
+      <div class="part" id="selObj"><label for="selName">Object</label>
+        <input class="ui-field" id="selName" maxlength="40" placeholder="name" autocomplete="off">
+        <textarea class="ui-field" id="selNote" maxlength="200" placeholder="what it is, what it holds"></textarea></div>
+      <div class="part none" id="selNone"></div>
+      <div class="ft"><button class="ui-btn" id="selToggle"></button><button class="ui-btn" id="selOk">Done</button></div>
+    </div>
     </div>
     <div id="side">
       <div class="section">
@@ -408,7 +425,12 @@ function draw() {
   if (drag && (S.tool === 'rect' || S.tool === 'room')) {
     const [bx0, by0, bx1, by1] = box(drag.start, drag.cur);
     ctx.strokeRect(ox + bx0 * cell + 1, oy + by0 * cell + 1, (bx1 - bx0 + 1) * cell - 2, (by1 - by0 + 1) * cell - 2);
-  } else if (hover) {
+  }
+  if (selecting) {
+    ctx.strokeStyle = css('--draft'); ctx.strokeRect(ox + selecting[0] * cell + 1, oy + selecting[1] * cell + 1, cell - 2, cell - 2);
+    ctx.strokeStyle = css('--accent');
+  }
+  if (!(drag && (S.tool === 'rect' || S.tool === 'room')) && hover) {
     ctx.strokeRect(ox + hover[0] * cell + 1, oy + hover[1] * cell + 1, cell - 2, cell - 2);
   }
 }
@@ -452,6 +474,7 @@ cv.addEventListener('pointerdown', e => {
     e.preventDefault(); if (e.button === 0) openWrite(c[0], c[1]); return;
   }
   if (S.tool === 'object') { placeObject(c[0], c[1], e.button === 2); return; }
+  if (S.tool === 'select') { e.preventDefault(); if (e.button === 0) openSelect(c[0], c[1]); return; }
   cv.setPointerCapture(e.pointerId);
   const v = e.button === 2 ? 0 : S.brush;
   checkpoint();
@@ -464,7 +487,8 @@ cv.addEventListener('pointermove', e => {
   const c = cellAt(e);
   hover = c; sPos.textContent = c ? `${c[0]}, ${c[1]}` : '–';
   const said = c && at(c[0], c[1]) === 1 && exposed(c[0], c[1]) ? S.ins[`${c[0]},${c[1]}`] : '';
-  const thing = c && canHold(c[0], c[1]) && S.objs[`${c[0]},${c[1]}`] ? `${OBJ} object` : '';
+  const ob = c && canHold(c[0], c[1]) ? S.objs[`${c[0]},${c[1]}`] : null;
+  const thing = ob ? `${OBJ} ${ob.name || 'object'}` : '';
   sWall.textContent = [thing, said ? `“${said}”` : ''].filter(Boolean).join(' · '); cv.title = said || '';
   if (drag && c) {
     drag.cur = c;
@@ -501,7 +525,8 @@ function asText(double = S.double) {
     rows.push(r);
   }
   const said = shownWriting().map(([x, y, t]) => `(${x},${y}) ${t}`);   // what's written on the walls, under the map
-  const things = shownObjects().map(([x, y]) => `(${x},${y}) ${OBJ} on ${TYPES[at(x, y)]}`);
+  const things = shownObjects().map(([x, y]) => { const o = S.objs[`${x},${y}`];
+    return `(${x},${y}) ${OBJ} on ${TYPES[at(x, y)]}` + (o.name ? `: ${o.name}` : '') + (o.text ? ` · ${o.text}` : ''); });
   return rows.join('\n') + (said.length ? '\n\nGraffiti:\n' + said.join('\n') : '') + (things.length ? '\n\nObjects:\n' + things.join('\n') : '');
 }
 function tileRows() {
@@ -515,11 +540,20 @@ function asJSON() {
 // [x, y] of objects on tiles that can hold them (others are kept while you draw, but not saved)
 const shownObjects = () => Object.keys(S.objs).map(k => k.split(',').map(Number))
   .filter(([x, y]) => canHold(x, y)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-const objectList = () => shownObjects().map(([x, y]) => ({ x, y }));
+const objectList = () => shownObjects().map(([x, y]) => {   // name and text only when filled in
+  const o = S.objs[`${x},${y}`], out = { x, y };
+  if (o.name) out.name = o.name; if (o.text) out.text = o.text;
+  return out;
+});
+const cleanLine = (t, n) => String(t ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 function readObjects(list) {
   const out = {};
   if (Array.isArray(list)) for (const o of list.slice(0, 1000))
-    if (o && Number.isInteger(o.x) && Number.isInteger(o.y)) out[`${o.x},${o.y}`] = {};
+    if (o && Number.isInteger(o.x) && Number.isInteger(o.y)) {
+      const v = {}, name = cleanLine(o.name, 40), text = cleanLine(o.text, 200);
+      if (name) v.name = name; if (text) v.text = text;
+      out[`${o.x},${o.y}`] = v;
+    }
   return out;
 }
 // [x, y, text] for writing on walls that are currently drawn (writing on other spots is kept but hidden)
@@ -565,7 +599,7 @@ function glyphCanvas(types, s) {
     x.strokeStyle = 'rgba(255,255,255,.12)'; x.strokeRect(i * (s + 3) + .5, .5, s - 1, s - 1); });
   return c;
 }
-const ADDS = ['write', 'object'];   // tools that add to a tile instead of painting it
+const ADDS = ['write', 'object', 'select'];   // tools that don't paint: picking a tile goes back to the pencil
 function buildBrush() {
   const box = document.getElementById('brush'); box.innerHTML = '';
   TYPES.forEach((t, i) => {
@@ -715,7 +749,7 @@ bCloseOpen.onclick = () => dOpen.close();
 
 // Keep the walls' writing current while a saved map is open (agents may write on it during a run).
 async function refreshShared() {
-  if (!S.shared || document.hidden || wEdit.classList.contains('open')) return;
+  if (!S.shared || document.hidden || wEdit.classList.contains('open') || selEdit.classList.contains('open')) return;
   try {
     const r = await fetch(`${API}/maps/${encodeURIComponent(S.shared.slug)}`, { cache: 'no-store' });
     if (r.status === 404) { S.shared = null; saveState(); persist(); flash('This map was deleted from the Gallery; it is now a draft.'); return; }
@@ -751,8 +785,12 @@ wText.onkeydown = e => {
 wText.onblur = () => setTimeout(() => { if (document.activeElement !== wText && !wEdit.contains(document.activeElement)) closeWrite(); }, 150);
 async function commitWrite() {
   if (!writing) return;
-  const [x, y] = writing, text = cleanWrite(wText.value), k = `${x},${y}`;
-  closeWrite();
+  const [x, y] = writing; closeWrite();
+  return sprayAt(x, y, wText.value);
+}
+async function sprayAt(x, y, raw) {
+  const text = cleanWrite(raw), k = `${x},${y}`;
+  if (text === (S.ins[k] || '')) return;   // nothing changed
   if (!S.shared) {   // a draft keeps its writing until the map is saved
     if (text) S.ins[k] = text; else delete S.ins[k];
     changed(); flash(text ? 'Sprayed. Save the map to share it.' : 'Graffiti wiped.'); return;
@@ -775,6 +813,51 @@ function placeObject(x, y, remove) {
   else { S.objs[k] = {}; flash(`${OBJ} placed on the ${TYPES[at(x, y)]} at ${x}, ${y}.`); }
   changed();
 }
+
+// ---------------------------------------------------------------- select: what's on a cell
+let selecting = null;   // [x, y] of the cell open in the Select panel
+function openSelect(x, y) {
+  if (selecting) applySelect();   // clicking another cell keeps what you typed
+  selecting = [x, y];
+  const k = `${x},${y}`, v = at(x, y), wall = v === 1 && exposed(x, y), o = canHold(x, y) ? S.objs[k] : null;
+  selWhere.textContent = `${x}, ${y} · ${v === 1 && !wall ? 'solid rock' : LABEL[TYPES[v]].toLowerCase()}`;
+  selIns.hidden = !wall; selText.value = S.ins[k] || '';
+  selObj.hidden = !o; selName.value = o?.name || ''; selNote.value = o?.text || '';
+  selNone.hidden = wall || !!o;
+  selNone.textContent = canHold(x, y) ? 'Nothing here yet.' : 'Nothing can go here: objects sit on floors, walls and corridors, graffiti on walls.';
+  selToggle.style.visibility = canHold(x, y) ? '' : 'hidden'; selToggle.textContent = o ? 'Remove object' : `Add object ${OBJ}`;
+  selEdit.classList.add('open');
+  const left = Math.max(4, Math.min(ox + (x + 1) * cell + 6, CW - selEdit.offsetWidth - 4));
+  const top = Math.max(4, Math.min(oy + y * cell, CH - selEdit.offsetHeight - 4));
+  selEdit.style.left = left + 'px'; selEdit.style.top = top + 'px';
+  const first = !selIns.hidden ? selText : !selObj.hidden ? selName : selOk;
+  setTimeout(() => first.focus(), 0);   // after the click has finished
+  draw();
+}
+function closeSelect() { selEdit.classList.remove('open'); selecting = null; draw(); }
+function applySelect() {
+  if (!selecting) return;
+  const [x, y] = selecting, k = `${x},${y}`;
+  if (!selObj.hidden && S.objs[k]) {
+    const next = {}, name = cleanLine(selName.value, 40), text = cleanLine(selNote.value, 200);
+    if (name) next.name = name; if (text) next.text = text;
+    if (JSON.stringify(next) !== JSON.stringify(S.objs[k])) { checkpoint(); S.objs[k] = next; changed(); }
+  }
+  if (!selIns.hidden) sprayAt(x, y, selText.value);
+}
+selOk.onclick = () => { applySelect(); closeSelect(); };
+selToggle.onclick = () => {
+  const [x, y] = selecting, k = `${x},${y}`;
+  applySelect(); checkpoint();
+  if (S.objs[k]) { delete S.objs[k]; flash(`Object removed from ${x}, ${y}.`); }
+  else S.objs[k] = {};
+  changed(); selecting = null; openSelect(x, y);
+  if (S.objs[k]) setTimeout(() => selName.focus(), 0);
+};
+selEdit.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); closeSelect(); }
+  if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); applySelect(); closeSelect(); }   // descriptions are one line
+});
 
 // ---------------------------------------------------------------- toolbar, status, keys
 bUndo.onclick = () => restore(undo, redo);
@@ -801,7 +884,7 @@ sZoom.onclick = resetView;
 document.addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; if (!drag) cv.style.cursor = ''; } });
 
 document.addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') return;
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
   if (e.key === ' ') { e.preventDefault(); if (!spaceDown) { spaceDown = true; if (!drag) cv.style.cursor = 'grab'; } return; }
   if (e.key === '0' && !e.metaKey && !e.ctrlKey) { resetView(); return; }
   if ((e.key === '=' || e.key === '+') && !e.metaKey) { zoomTo(S.zoom * 1.25); return; }
@@ -811,7 +894,7 @@ document.addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? restore(redo, undo) : restore(undo, redo); return; }
   if (mod) return;
   if ('123456'.includes(e.key)) { S.brush = +e.key - 1; if (ADDS.includes(S.tool)) S.tool = 'pencil'; buildTools(); persist(); }
-  const tk = { b: 'pencil', r: 'rect', m: 'room', f: 'fill', w: 'write', o: 'object' }[e.key.toLowerCase()];
+  const tk = { v: 'select', b: 'pencil', r: 'rect', m: 'room', f: 'fill', w: 'write', o: 'object' }[e.key.toLowerCase()];
   if (tk) { S.tool = tk; buildTools(); persist(); }
   if (e.key.toLowerCase() === 'g') { S.grid = !S.grid; syncGrid(); changed(); }
 });

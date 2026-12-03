@@ -468,7 +468,8 @@ def apply_soul(op):
 
 # ---------------------------------------------------------------- maps (MapGen's shared library, with writing on the walls)
 # One file per map: maps/SLUG.json = {name, width, height, legend, tiles, objects, inscriptions}.
-# objects = [{x, y}]: things placed on top of a floor, wall or corridor (the tile stays). Part of the drawing.
+# objects = [{x, y, name?, text?}]: things placed on top of a floor, wall or corridor (the tile stays), with an
+# optional name (40 characters) and description (200). Part of the drawing.
 # inscriptions = {"x,y": "text"}: what is written on each wall. Saving the tiles never changes it; only wall
 # writes do, so writing persists from run to run. Text on a spot that is no longer a wall is kept but not shown.
 MAP_LEGEND = {'empty': ' ', 'wall': '#', 'floor': '.', 'door': '+', 'corridor': ':', 'stairs': '%'}
@@ -476,6 +477,7 @@ MAP_CHARS = set(MAP_LEGEND.values())
 COORD_RE = re.compile(r'(\d{1,2}),(\d{1,2})')
 MAX_INSCRIPTION, MAX_INSCRIPTIONS = 40, 1000
 MAX_OBJECTS = 1000
+MAX_OBJECT_NAME, MAX_OBJECT_TEXT = 40, 200
 OBJECT_TILES = set('#.:')   # wall, floor, corridor
 _map_cache = {}
 
@@ -545,15 +547,22 @@ def clean_inscription(t):
 
 
 def clean_objects(items, tiles):
-    """[{x, y}] on walls, floors and corridors only, one per cell, in reading order."""
-    seen = set()
+    """[{x, y, name?, text?}] on walls, floors and corridors only, one per cell, in reading order. Text is one plain line."""
+    seen = {}
     if not isinstance(items, list):
         return []
     for o in items[:MAX_OBJECTS]:
         x, y = (o.get('x'), o.get('y')) if isinstance(o, dict) else (None, None)
         if type(x) is int and type(y) is int and 0 <= y < len(tiles) and 0 <= x < len(tiles[y]) and tiles[y][x] in OBJECT_TILES:
-            seen.add((y, x))
-    return [{'x': x, 'y': y} for y, x in sorted(seen)]
+            out = {'x': x, 'y': y}
+            for key, n in (('name', MAX_OBJECT_NAME), ('text', MAX_OBJECT_TEXT)):
+                v = o.get(key)
+                if isinstance(v, str):
+                    v = re.sub(r'\s+', ' ', ''.join(c for c in v if c.isprintable() or c.isspace())).strip()[:n]
+                    if v:
+                        out[key] = v
+            seen[(y, x)] = out
+    return [seen[k] for k in sorted(seen)]
 
 
 def clean_inscriptions(d):
