@@ -549,7 +549,7 @@ const shownObjects = () => Object.keys(S.objs).map(k => k.split(',').map(Number)
   .filter(([x, y]) => canHold(x, y)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
 const objectList = () => shownObjects().map(([x, y]) => {
   const o = S.objs[`${x},${y}`], out = { x, y };
-  if (o.text) out.text = o.text; if (o.block) out.block = o.block;
+  if (o.text) out.text = o.text;
   return out;
 });
 const cleanLine = (t, n) => String(t ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -558,7 +558,7 @@ function readObjects(list) {
   if (Array.isArray(list)) for (const o of list.slice(0, 1000))
     if (o && Number.isInteger(o.x) && Number.isInteger(o.y)) {
       const v = {}, text = cleanLine(o.text, MAXNOTE);   // a note: text from Are.na; agents read it, nobody writes on it
-      if (text) v.text = text; if (Number.isInteger(o.block) && o.block > 0) v.block = o.block;
+      if (text) v.text = text;
       out[`${o.x},${o.y}`] = v;
     }
   return out;
@@ -839,6 +839,8 @@ async function sprayAt(x, y, raw) {
 // on notes; agents read them and can pick them up during a run, which takes them off the saved map for good.
 const MAXNOTE = 2000, NOTE_CHANNEL = 'npc-dialogues';   // https://www.are.na/alex-declino/npc-dialogues
 let notesLoad = null;
+// Are.na sends text with HTML entities (&amp; …): turn them back into characters. DOMParser runs no scripts.
+const unescapeHTML = t => new DOMParser().parseFromString(String(t ?? ''), 'text/html').documentElement.textContent;
 function loadNotes() {   // every text block in the channel, once per visit
   return notesLoad ??= (async () => {
     const all = [];
@@ -846,7 +848,7 @@ function loadNotes() {   // every text block in the channel, once per visit
       const r = await fetch(`https://api.are.na/v2/channels/${NOTE_CHANNEL}/contents?per=100&page=${page}`);
       if (!r.ok) throw new Error('arena');
       const items = (await r.json()).contents || [];
-      for (const b of items) { const text = cleanLine(b.content, MAXNOTE); if (b.class === 'Text' && text && Number.isInteger(b.id)) all.push({ text, block: b.id }); }
+      for (const b of items) { const text = cleanLine(unescapeHTML(b.content), MAXNOTE); if (b.class === 'Text' && text) all.push(text); }
       if (items.length < 100) break;
     }
     if (!all.length) throw new Error('empty');
@@ -860,7 +862,7 @@ async function fillNote(k) {
   try { const all = await loadNotes(); n = all[Math.floor(Math.random() * all.length)]; }
   catch { flash("Can't reach Are.na: this note is blank for now. Open it with Select (V) later to fill it."); return; }
   if (S.objs[k] !== cur) return;   // removed meanwhile
-  S.objs[k] = { text: n.text, block: n.block }; changed();
+  S.objs[k] = { text: n }; changed();
   if (selecting && `${selecting[0]},${selecting[1]}` === k) showNote(S.objs[k]);
 }
 function showNote(o) {

@@ -7,7 +7,10 @@ Data layout (OD_DATA, default: the folder this file is in):
   world/world.json   the world, with an id per entry so simultaneous edits don't clash (the working copy)
   world/world.md     the same world as markdown, rewritten after every change
   souls/SLUG.md      one file per soul, in the Soul Moulder template; SLUG = Entity ID, lowercase, [a-z0-9_-]
-  maps/SLUG.json     one file per map: {name, width, height, legend, tiles, inscriptions}
+  maps/SLUG/         one folder per map:
+    map.json           the drawing: {name, width, height, legend, tiles}
+    walls/X_Y.md       the graffiti on wall X,Y (just the text)
+    notes/X_Y.md       the note on cell X,Y (just the text)
 
 World (World Eater):
   GET  /world            -> {"rev", "title", "intro", "facts": [{"id", "text"}]}
@@ -40,13 +43,15 @@ Souls (Soul Moulder): one shared library of character souls, open to everyone li
 Maps (MapGen): a shared library of maps whose walls can be written on. The writing persists between runs.
   GET  /maps             -> {"maps": [{"slug", "name", "width", "height", "written", "rev", "updated"}]}
   GET  /maps/SLUG        -> {"slug", "rev", "updated", "map": {...}}
-  GET  /maps/SLUG.json   -> the map file itself (tiles + inscriptions), for other tools
+  GET  /maps/SLUG.json   -> the whole map in one piece (tiles + objects + inscriptions), for other tools
+  GET  /maps/SLUG/walls/X_Y.md, /maps/SLUG/notes/X_Y.md -> one wall's graffiti or one note, as text
   POST /maps/ops         -> {"op": "save", "data": {"name", "width", "height", "tiles": [...]}, "base_rev", "force"}
                               saves the drawing; the walls' writing is never changed by a save
                             {"op": "write", "slug", "x", "y", "text"}   write on a wall (40 characters, one line;
                               "" wipes it). Only wall tiles ("#") can be written on.
+                            {"op": "pick", "slug", "x", "y"}   pick a note up: it leaves the map for good
                             {"op": "delete", "slug", "base_rev"}
-                            REV is a fingerprint of the drawing only, so wall writes never block a save.
+                            REV is a fingerprint of the drawing only, so wall writes and picks never block a save.
 
   GET  /health           -> {"ok", "rev", "locked", "public_add"}
   GET  /auth             -> 200 if header X-World-Key is right (or no key is set), else 401
@@ -67,7 +72,7 @@ Safety: nothing a visitor sends is ever executed, evaluated or passed to a shell
 from the slug pattern above, so a visitor can't reach any other path. Text is stored as plain text and
 returned as JSON or markdown.
 """
-import hashlib, hmac, json, os, re, secrets, tempfile, threading, time
+import hashlib, hmac, json, os, re, secrets, shutil, tempfile, threading, time
 from collections import defaultdict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs
@@ -467,9 +472,11 @@ def apply_soul(op):
     raise Bad('unknown op')
 
 # ---------------------------------------------------------------- maps (MapGen's shared library, with writing on the walls)
-# One file per map: maps/SLUG.json = {name, width, height, legend, tiles, objects, inscriptions}.
-# objects = [{x, y, text?, block?}]: notes placed on top of a floor, wall or corridor (the tile stays). Each holds the
-# text (up to 2000 characters) of a random block from the Are.na channel npc-dialogues; block is that block's id.
+# One folder per map: maps/SLUG/map.json (the drawing), maps/SLUG/walls/X_Y.md (graffiti), maps/SLUG/notes/X_Y.md
+# (notes). Each wall or note is its own small file, so a spray or a pick only touches that one file. The API still
+# hands the map out in one piece: {name, width, height, legend, tiles, objects, inscriptions}.
+# objects = [{x, y, text}]: notes placed on top of a floor, wall or corridor (the tile stays). Each holds the
+# text (up to 2000 characters) of a random block from the Are.na channel npc-dialogues.
 # Only MapGen places them (agents read them, they can't write on them); agents pick
 # them up during a run ({"op": "pick"}), which takes them off the map for the next runs too. Like graffiti, picks
 # don't count as changes to the drawing, so they never block a MapGen save (a save puts back what MapGen sends).
@@ -485,10 +492,19 @@ OBJECT_TILES = set('#.:')   # wall, floor, corridor
 _map_cache = {}
 
 
-def map_path(slug):
+ITEM_RE = re.compile(r'(\d{1,2})_(\d{1,2})\.md')
+ITEM_KINDS = ('walls', 'notes')
+
+
+def map_dir(slug):
     if not SLUG_RE.fullmatch(slug or ''):
         raise Bad('invalid map name')
-    return os.path.join(MAPS_DIR, slug + '.json')   # slug can only be [a-z0-9_-], so this stays inside maps/
+    return os.path.join(MAPS_DIR, slug)   # slug can only be [a-z0-9_-], so this stays inside maps/
+
+
+def item_path(slug, kind, x, y):
+    assert kind in ITEM_KINDS and type(x) is int and type(y) is int
+    return os.path.join(map_dir(slug), kind, f'{x}_{y}.md')
 
 
 def map_slugs():
@@ -496,7 +512,55 @@ def map_slugs():
         names = os.listdir(MAPS_DIR)
     except OSError:
         return []
-    return sorted(n[:-5] for n in names if n.endswith('.json') and SLUG_RE.fullmatch(n[:-5]))
+    return sorted(n for n in names if SLUG_RE.fullmatch(n) and os.path.isfile(os.path.join(MAPS_DIR, n, 'map.json')))
+
+
+def read_items(folder, limit):
+    """{"x,y": text} from the X_Y.md files in a map's walls/ or notes/ folder."""
+    out = {}
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return out
+    for n in names[:MAX_INSCRIPTIONS + MAX_OBJECTS]:
+        if c := ITEM_RE.fullmatch(n):
+            try:
+                with open(os.path.join(folder, n), encoding='utf-8') as f:
+                    t = plain_line(f.read(limit * 4), limit)
+            except (OSError, UnicodeDecodeError):
+                continue
+            if t:
+                out[f'{int(c.group(1))},{int(c.group(2))}'] = t
+    return out
+
+
+def write_item(slug, kind, x, y, text):
+    """One wall's graffiti or one note: write its file, or remove it when the text is empty."""
+    path = item_path(slug, kind, x, y)
+    if text:
+        write_file(path, text + '\n')
+    else:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+    _map_cache.pop(slug, None)
+
+
+def map_stamp(slug):
+    """Changes whenever the drawing, a wall or a note changes, also when a file is edited by hand on the server."""
+    d = map_dir(slug)
+    try:
+        out = [os.stat(os.path.join(d, 'map.json')).st_mtime_ns]
+    except OSError:
+        return (0,)
+    for kind in ITEM_KINDS:
+        try:
+            with os.scandir(os.path.join(d, kind)) as it:
+                out.append(hash(tuple(sorted((e.name, e.stat().st_mtime_ns) for e in it))))
+        except OSError:
+            out.append(0)
+    return tuple(out)
 
 
 def tiles_rev(m):
@@ -505,25 +569,27 @@ def tiles_rev(m):
 
 
 def read_map(slug):
-    path = map_path(slug)
-    try:
-        st = os.stat(path)
-    except OSError:
+    d = map_dir(slug)
+    stamp = map_stamp(slug)
+    if not stamp[0]:
         _map_cache.pop(slug, None)
         return None
     hit = _map_cache.get(slug)
-    if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
-        return hit[2]
+    if hit and hit[0] == stamp:
+        return hit[1]
     try:
-        with open(path, encoding='utf-8') as f:
+        with open(os.path.join(d, 'map.json'), encoding='utf-8') as f:
             m = json.load(f)
         clean_tiles(m)
     except (OSError, ValueError, Bad):
-        return None   # a damaged file is skipped rather than crashing the list
-    m.setdefault('inscriptions', {})
-    m['objects'] = clean_objects(m.get('objects'), m['tiles'])
-    entry = {'rev': tiles_rev(m), 'updated': int(st.st_mtime), 'map': m}
-    _map_cache[slug] = (st.st_mtime_ns, st.st_size, entry)
+        return None   # a damaged map is skipped rather than crashing the list
+    ins = read_items(os.path.join(d, 'walls'), MAX_INSCRIPTION)
+    notes = read_items(os.path.join(d, 'notes'), MAX_NOTE)
+    objs = clean_objects([{'x': int(k.split(',')[0]), 'y': int(k.split(',')[1]), 'text': t} for k, t in notes.items()], m['tiles'])
+    m = {'name': m.get('name') or slug, 'width': m['width'], 'height': m['height'], 'legend': MAP_LEGEND,
+         'tiles': m['tiles'], 'objects': objs, 'inscriptions': ins}
+    entry = {'rev': tiles_rev(m), 'updated': stamp[0] // 10 ** 9, 'map': m}
+    _map_cache[slug] = (stamp, entry)
     return entry
 
 
@@ -554,7 +620,7 @@ def plain_line(v, n):
 
 
 def clean_objects(items, tiles):
-    """[{x, y, text?, block?}] on walls, floors and corridors only, one per cell, in reading order. Text is one plain line."""
+    """[{x, y, text?}] on walls, floors and corridors only, one per cell, in reading order. Text is one plain line."""
     seen = {}
     if not isinstance(items, list):
         return []
@@ -564,8 +630,6 @@ def clean_objects(items, tiles):
             out = {'x': x, 'y': y}
             if text := plain_line(o.get('text'), MAX_NOTE):
                 out['text'] = text
-            if type(o.get('block')) is int and 0 < o['block'] < 10 ** 12:
-                out['block'] = o['block']   # the Are.na block the text came from
             seen[(y, x)] = out
     return [seen[k] for k in sorted(seen)]
 
@@ -593,8 +657,56 @@ def map_summary(slug, e):
             'written': shown, 'objects': len(m['objects']), 'rev': e['rev'], 'updated': e['updated']}
 
 
-def write_map(slug, m):
-    write_file(map_path(slug), json.dumps(m, ensure_ascii=False, indent=1))
+def write_map(slug, m, walls=False):
+    """Save: the notes MapGen sent (and, for a new map, its graffiti), then map.json last, so an interrupted save
+    leaves the old drawing in place. Graffiti on an existing map is never touched by a save."""
+    d = map_dir(slug)
+    keep = {f"{o['x']}_{o['y']}.md" for o in m['objects'] if o.get('text')}
+    try:
+        old = os.listdir(os.path.join(d, 'notes'))
+    except OSError:
+        old = []
+    for n in old:
+        if ITEM_RE.fullmatch(n) and n not in keep:
+            os.remove(os.path.join(d, 'notes', n))   # notes MapGen no longer has
+    for o in m['objects']:
+        if o.get('text'):
+            write_file(item_path(slug, 'notes', o['x'], o['y']), o['text'] + '\n')
+    if walls:
+        for k, t in m['inscriptions'].items():
+            x, y = (int(v) for v in k.split(','))
+            write_file(item_path(slug, 'walls', x, y), t + '\n')
+    os.makedirs(os.path.join(d, 'walls'), exist_ok=True)
+    os.makedirs(os.path.join(d, 'notes'), exist_ok=True)
+    drawing = {'name': m['name'], 'width': m['width'], 'height': m['height'], 'legend': MAP_LEGEND, 'tiles': m['tiles']}
+    write_file(os.path.join(d, 'map.json'), json.dumps(drawing, ensure_ascii=False, indent=1))
+    _map_cache.pop(slug, None)
+
+
+def migrate_maps():
+    """Maps saved before folders (maps/SLUG.json with everything inside) become maps/SLUG/ folders."""
+    try:
+        names = os.listdir(MAPS_DIR)
+    except OSError:
+        return
+    for n in names:
+        slug = n[:-5]
+        if not (n.endswith('.json') and SLUG_RE.fullmatch(slug)):
+            continue
+        path = os.path.join(MAPS_DIR, n)
+        try:
+            with open(path, encoding='utf-8') as f:
+                old = json.load(f)
+            clean_tiles(old)
+        except (OSError, ValueError, Bad):
+            continue
+        if not os.path.exists(os.path.join(MAPS_DIR, slug, 'map.json')):
+            m = {'name': old.get('name') or slug, 'width': old['width'], 'height': old['height'], 'tiles': old['tiles'],
+                 'objects': clean_objects(old.get('objects'), old['tiles']),
+                 'inscriptions': clean_inscriptions(old.get('inscriptions'))}
+            write_map(slug, m, walls=True)
+        os.remove(path)
+        print(f'maps: moved {n} into the folder {slug}/', flush=True)
 
 
 def apply_map(op):
@@ -623,7 +735,7 @@ def apply_map(op):
                 if not (tiles[o['y']][o['x']] == '#' and ins.get(f"{o['x']},{o['y']}"))]
         m = {'name': name, 'width': w, 'height': h, 'legend': MAP_LEGEND, 'tiles': tiles,
              'objects': objs, 'inscriptions': ins}
-        write_map(slug, m)
+        write_map(slug, m, walls=not cur)
         return 200, {'slug': slug, 'rev': tiles_rev(m), 'inscriptions': ins, 'objects': objs}
     if kind == 'write':
         slug, x, y = op.get('slug'), op.get('x'), op.get('y')
@@ -635,15 +747,15 @@ def apply_map(op):
         text = clean_inscription(op.get('text', ''))
         if text and any(o['x'] == x and o['y'] == y for o in cur['map'].get('objects', [])):
             raise Bad('this wall has an object on it')   # a wall holds graffiti or an object, not both
-        m = json.loads(json.dumps(cur['map']))
+        ins = dict(cur['map']['inscriptions'])
         if text:
-            if f'{x},{y}' not in m['inscriptions'] and len(m['inscriptions']) >= MAX_INSCRIPTIONS:
+            if f'{x},{y}' not in ins and len(ins) >= MAX_INSCRIPTIONS:
                 raise Bad('this map has no room for more writing')
-            m['inscriptions'][f'{x},{y}'] = text
+            ins[f'{x},{y}'] = text
         else:
-            m['inscriptions'].pop(f'{x},{y}', None)   # writing nothing wipes the wall
-        write_map(slug, m)
-        return 200, {'slug': slug, 'x': x, 'y': y, 'text': text, 'inscriptions': m['inscriptions']}
+            ins.pop(f'{x},{y}', None)   # writing nothing wipes the wall
+        write_item(slug, 'walls', x, y, text)   # only this wall's file changes
+        return 200, {'slug': slug, 'x': x, 'y': y, 'text': text, 'inscriptions': ins}
     if kind == 'pick':   # an agent picks an object up: it leaves the map, for this run and the next ones
         slug, x, y = op.get('slug'), op.get('x'), op.get('y')
         cur = read_map(slug) if isinstance(slug, str) and SLUG_RE.fullmatch(slug) else None
@@ -653,10 +765,8 @@ def apply_map(op):
         hit = next((o for o in objs if o['x'] == x and o['y'] == y), None) if type(x) is int and type(y) is int else None
         if not hit:
             raise Bad('no object here')
-        m = json.loads(json.dumps(cur['map']))
-        m['objects'] = [o for o in m['objects'] if not (o['x'] == x and o['y'] == y)]
-        write_map(slug, m)
-        return 200, {'slug': slug, 'picked': hit, 'objects': m['objects']}
+        write_item(slug, 'notes', x, y, '')   # the note's file goes
+        return 200, {'slug': slug, 'picked': hit, 'objects': [o for o in objs if not (o['x'] == x and o['y'] == y)]}
     if kind == 'delete':
         slug = op.get('slug')
         cur = read_map(slug) if isinstance(slug, str) and SLUG_RE.fullmatch(slug) else None
@@ -664,7 +774,7 @@ def apply_map(op):
             raise Bad('no such map')
         if not op.get('force') and base is not None and base != cur['rev']:
             return 409, {'error': 'someone else changed this map since you opened it', 'conflict': True, 'current': map_summary(slug, cur)}
-        os.remove(map_path(slug))
+        shutil.rmtree(map_dir(slug))   # the whole folder: drawing, graffiti, notes
         _map_cache.pop(slug, None)
         return 200, {'deleted': slug}
     raise Bad('unknown op')
@@ -732,6 +842,20 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 lst = [map_summary(k, e) for k in map_slugs() if (e := read_map(k))]
             return self.reply(200, {'maps': sorted(lst, key=lambda x: x['name'].lower())})
+        m = re.fullmatch(r'/maps/([a-z0-9_-]{1,60})/(walls|notes)/(\d{1,2})_(\d{1,2})(?:\.md)?', url.path)
+        if m:   # one wall's graffiti or one note, as text (only what the map currently shows)
+            with lock:
+                e = read_map(m.group(1))
+            if not e:
+                return self.reply(404, {'error': 'no such map'})
+            x, y = int(m.group(3)), int(m.group(4))
+            if m.group(2) == 'walls':
+                t = e['map']['inscriptions'].get(f'{x},{y}') if is_wall(e['map'], x, y) else None
+            else:
+                t = next((o.get('text') for o in e['map']['objects'] if o['x'] == x and o['y'] == y), None)
+            if not t:
+                return self.reply(404, {'error': f'nothing on {m.group(2)[:-1]} {x},{y}'})
+            return self.reply(200, t + '\n', 'text/markdown; charset=utf-8')
         m = re.fullmatch(r'/maps/([a-z0-9_-]{1,60})(\.json)?', url.path)
         if m:
             with lock:
@@ -842,6 +966,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     os.makedirs(SOULS_DIR, exist_ok=True)
     os.makedirs(MAPS_DIR, exist_ok=True)
+    migrate_maps()
     if not os.path.exists(WORLD_MD):
         write_file(WORLD_MD, to_markdown(WORLD))
     print(f'Obscure Detritus API on http://{HOST}:{PORT}  key={"set" if KEY else "OFF (open editing)"}  data={ROOT}', flush=True)
