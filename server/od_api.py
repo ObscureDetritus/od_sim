@@ -15,7 +15,8 @@ Data layout (OD_DATA, default: the folder this file is in):
     orchestrator.md        the Orchestrator as a character: name, lore, tone, behaviour
     rules.md           rules every agent follows: output format and a list of rules
     tools.md           every tool agents can have, which ones every soul gets by default, and what each does
-    structure.md       how an event is paced: beats in order, each with what happens and when it moves on
+    play_structure.md  how an event is paced: the tick length, then beats in order, each with an id, a duration in
+                       ticks, what happens, when it ends early, and the actions the Orchestrator runs at given ticks
   maps/SLUG/         one folder per map:
     map.json           the drawing: {name, width, height, legend, tiles}
     walls/X_Y.md       the graffiti on wall X,Y (just the text)
@@ -76,7 +77,7 @@ Stage directions (the Orchestrator):
   GET  /stage_directions/tools      -> {"tools": [{"name", "default", "text"}]}
   GET  /stage_directions/tools.md   -> the catalog as markdown
   GET  /stage_directions/rules.md   -> the rules every agent follows (e.g. how to format its output)
-  GET  /stage_directions/orchestrator.md, /stage_directions/structure.md -> the Orchestrator as a character; the pacing
+  GET  /stage_directions/orchestrator.md, /stage_directions/play_structure.md -> the Orchestrator as a character; the pacing
   GET  /stage_directions            -> {"rev", "data": {"orchestrator", "rules", "tools", "structure"}} (the Orchestrator page)
   POST /stage_directions/ops        -> {"op": "save", "data": {...}, "base_rev", "force"}: writes all four files;
                                        409 {"conflict": true} when someone else saved since BASE_REV
@@ -116,7 +117,7 @@ STAGE_DIR = os.path.join(ROOT, 'stage_directions')
 TOOLS_MD = os.path.join(STAGE_DIR, 'tools.md')
 RULES_MD = os.path.join(STAGE_DIR, 'rules.md')
 ORCHESTRATOR_MD = os.path.join(STAGE_DIR, 'orchestrator.md')
-STRUCTURE_MD = os.path.join(STAGE_DIR, 'structure.md')
+STRUCTURE_MD = os.path.join(STAGE_DIR, 'play_structure.md')   # was structure.md
 DATA = os.path.join(WORLD_DIR, 'world.json')
 WORLD_MD = os.path.join(WORLD_DIR, 'world.md')
 ORIGINS = {o.strip() for o in ENV(
@@ -634,11 +635,26 @@ The Orchestrator as a character: how it speaks to the cast and runs the event.
 *   **Syntax/Tone:**
 *   **Behaviour:**
 """
-DEFAULT_STRUCTURE_MD = """# Structure
+PLAY_STRUCTURE_INTRO = ('How an event is paced: beats in order. Each lasts a number of ticks, can end early when its condition is met, '
+                        'and runs actions at given ticks.')
+DEFAULT_STRUCTURE_MD = f"""# Play Structure
 
-How an event is paced: beats in order, each with what happens and when it moves on.
+{PLAY_STRUCTURE_INTRO}
 
+*   **Tick Length:** 1 s
 """
+# What the Orchestrator can do at a tick: each action type and its fields (text / audio file / choice / number).
+ARENA_AUDIO_RE = re.compile(r'https://(attachments\.are\.na/[A-Za-z0-9._~%/=+-]{1,400}(\?[A-Za-z0-9._~%&=+-]{0,200})?|(www\.)?are\.na/block/\d{1,12})')
+ACTIONS = {
+    'play_music':   {'file': 'file', 'loop': ('yes', 'no'), 'volume': (0, 100)},
+    'sound_effect': {'file': 'file', 'volume': (0, 100)},
+    'speak':        {'text': 'text', 'voice': 'line', 'rate': (0.5, 2), 'pitch': (0, 2)},
+    'show_text':    {'text': 'text', 'seconds': (1, 600)},
+    'message_cast': {'text': 'text', 'to': 'line'},
+}
+ACTION_RE = re.compile(r'^\*At tick (\d{1,6}):\*\s*([a-z_]+)\s*(.*)$', re.S)
+ATTR_RE = re.compile(r'([a-z]+)=("(?:[^"\\]|\\.)*")')
+MAX_TICKS = 100000
 TOOL_LINE_RE = re.compile(r'^\*\s+\*\*([a-z][a-z0-9_]{0,31})\*\*( \(default\))?:\s*(.*)$')
 _tools_cache = [None, None]
 
@@ -710,13 +726,28 @@ def read_stage():
         elif fd['label'] == 'Rules': rules['rules'] = [{'rule': x} for x in fd['subs']]
     if not rules['format'] and (m := re.search(r'^## Output format\n(.*?)(?=\n#|\Z)', texts[1], re.S | re.M)):
         rules['format'] = m.group(1).strip()   # the first rules.md had the format under a heading
-    structure = []
+    structure = {'tick': 1.0, 'beats': []}
     for fd in md_fields(texts[3]):
-        if m := re.match(r'^Beat \d+(?: \((.*)\))?$', fd['label']):
-            until = next((m2.group(1) for x in fd['subs'] if (m2 := re.match(r'^\*Moves on when:\*\s*(.*)$', x, re.S))), '')
-            structure.append({'name': m.group(1) or '', 'happens': fd['value'].strip(), 'until': until})
+        if fd['label'] == 'Tick Length' and (m := re.match(r'^\s*([\d.]+)', fd['value'])):
+            structure['tick'] = clamp_num(m.group(1), 0.1, 60, 1.0)
+        elif m := re.match(r'^Beat \d+(?: \((.*)\))?$', fd['label']):
+            beat = {'id': m.group(1) or '', 'duration': 0, 'happens': fd['value'].strip(), 'until': '', 'actions': []}
+            for x in fd['subs']:
+                if m2 := re.match(r'^\*Duration:\*\s*(\d+)', x):
+                    beat['duration'] = int(m2.group(1))
+                elif m2 := re.match(r'^\*Moves on when:\*\s*(.*)$', x, re.S):
+                    beat['until'] = m2.group(1).strip()
+                elif m2 := ACTION_RE.match(x):
+                    act = {'at': int(m2.group(1)), 'type': m2.group(2)}
+                    for k, v in ATTR_RE.findall(m2.group(3)):
+                        try:
+                            act[k] = json.loads(v)
+                        except ValueError:
+                            pass
+                    beat['actions'].append(act)
+            structure['beats'].append(beat)
     return {'rev': fingerprint('\x00'.join(texts)),
-            'data': {'orchestrator': orchestrator, 'rules': rules, 'tools': parse_tools(texts[2]), 'structure': structure}}
+            'data': {'orchestrator': orchestrator, 'rules': rules, 'tools': parse_tools(texts[2]), 'structure': clean_structure(structure)}}
 
 
 def clean_stage(d):
@@ -735,7 +766,58 @@ def clean_stage(d):
                          'behaviour': [r for r in items(dr.get('behaviour'), ['rule']) if r['rule']]},
             'rules': {'format': t(ru.get('format')), 'rules': [r for r in items(ru.get('rules'), ['rule']) if r['rule']]},
             'tools': tools,
-            'structure': [b for b in items(d.get('structure'), ['name', 'happens', 'until'], 60) if any(b.values())]}
+            'structure': clean_structure(d.get('structure'))}
+
+
+def clamp_num(v, lo, hi, default):
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return default
+    return default if x != x else min(hi, max(lo, x))
+
+
+def clean_action(a):
+    """One action: a known type, its fields checked (audio only from Are.na), everything else dropped."""
+    if not isinstance(a, dict) or a.get('type') not in ACTIONS:
+        return None
+    out = {'at': int(clamp_num(a.get('at'), 0, MAX_TICKS, 0)), 'type': a['type']}
+    for k, kind in ACTIONS[a['type']].items():
+        v = a.get(k)
+        if kind == 'file':
+            v = v.strip() if isinstance(v, str) else ''
+            out[k] = v if ARENA_AUDIO_RE.fullmatch(v) else ''
+        elif kind == 'text':
+            out[k] = text_of(v if isinstance(v, str) else '', MAX_PUBLIC_TEXT).strip()
+        elif kind == 'line':
+            out[k] = plain_line(v, 120)
+        elif isinstance(kind, tuple) and isinstance(kind[0], str):
+            out[k] = v if v in kind else kind[0]
+        else:
+            lo, hi = kind
+            x = clamp_num(v, lo, hi, None)
+            out[k] = (int(x) if float(x).is_integer() else round(x, 2)) if x is not None else (hi if k == 'volume' else 1)
+    return out
+
+
+def clean_structure(st):
+    """{tick, beats: [{id, duration, happens, until, actions}]}. Older pages sent a plain list of beats."""
+    if isinstance(st, list):
+        st = {'beats': st}
+    st = st if isinstance(st, dict) else {}
+    beats = []
+    for b in (st.get('beats') if isinstance(st.get('beats'), list) else [])[:60]:
+        if not isinstance(b, dict):
+            continue
+        bid = re.sub(r'[^a-z0-9_-]+', '_', str(b.get('id') or b.get('name') or '').strip().lower()).strip('_')[:40]
+        beat = {'id': bid, 'duration': int(clamp_num(b.get('duration'), 0, MAX_TICKS, 0)),
+                'happens': text_of(b.get('happens') if isinstance(b.get('happens'), str) else '', MAX_PUBLIC_TEXT).strip(),
+                'until': plain_line(b.get('until'), 300),
+                'actions': [x for x in (clean_action(a) for a in (b.get('actions') if isinstance(b.get('actions'), list) else [])[:40]) if x]}
+        beat['actions'].sort(key=lambda a: a['at'])
+        if beat['id'] or beat['happens'] or beat['duration'] or beat['actions'] or beat['until']:
+            beats.append(beat)
+    return {'tick': clamp_num(st.get('tick'), 0.1, 60, 1.0), 'beats': beats}
 
 
 def stage_markdown(d):
@@ -750,11 +832,17 @@ def stage_markdown(d):
              f('Output Format', ru['format']), f('Rules', '')] + [sub(r['rule']) for r in ru['rules']]
     tools = DEFAULT_TOOLS_MD.split('\n*   **', 1)[0].rstrip('\n').split('\n') + [''] + \
         [f"*   **{x['name']}**{' (default)' if x['default'] else ''}: {x['text']}" for x in d['tools']]
-    structure = ['# Structure', '', 'How an event is paced: beats in order, each with what happens and when it moves on.', '']
-    for i, b in enumerate(d['structure']):
-        structure.append(f(f"Beat {i + 1}" + (f" ({b['name']})" if b['name'] else ''), b['happens']))
+    st = d['structure']
+    tick = st['tick']
+    structure = ['# Play Structure', '', PLAY_STRUCTURE_INTRO, '', f"*   **Tick Length:** {int(tick) if float(tick).is_integer() else tick} s"]
+    for i, b in enumerate(st['beats']):
+        structure.append(f(f"Beat {i + 1}" + (f" ({b['id']})" if b['id'] else ''), b['happens']))
+        structure.append(sub(f"*Duration:* {b['duration']} ticks"))
         if b['until']:
             structure.append(sub(f"*Moves on when:* {b['until']}"))
+        for a in b['actions']:
+            attrs = ' '.join(f'{k}={json.dumps(str(a[k]), ensure_ascii=False)}' for k in ACTIONS[a['type']])
+            structure.append(f"    *   *At tick {a['at']}:* {a['type']} {attrs}")
     return {ORCHESTRATOR_MD: '\n'.join(orchestrator) + '\n', RULES_MD: '\n'.join(rules) + '\n',
             TOOLS_MD: '\n'.join(tools) + '\n', STRUCTURE_MD: '\n'.join(structure) + '\n'}
 
@@ -1352,7 +1440,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == '/stage_directions':
             with lock:
                 return self.reply(200, read_stage())
-        if url.path in ('/stage_directions/orchestrator.md', '/stage_directions/director.md', '/stage_directions/structure.md'):
+        if url.path in ('/stage_directions/orchestrator.md', '/stage_directions/director.md', '/stage_directions/play_structure.md',
+                        '/stage_directions/structure.md'):
             path, default = (STRUCTURE_MD, DEFAULT_STRUCTURE_MD) if 'structure' in url.path else (ORCHESTRATOR_MD, DEFAULT_ORCHESTRATOR_MD)
             return self.reply(200, read_text(path, default), 'text/markdown; charset=utf-8')
         if url.path in ('/stage_directions/rules', '/stage_directions/rules.md'):
@@ -1502,6 +1591,11 @@ if __name__ == '__main__':
         write_file(ORCHESTRATOR_MD, text)
         os.remove(old)
         print('stage_directions: director.md is now orchestrator.md', flush=True)
+    old = os.path.join(STAGE_DIR, 'structure.md')   # the play structure was called the structure before
+    if os.path.exists(old) and not os.path.exists(STRUCTURE_MD):
+        write_file(STRUCTURE_MD, read_text(old, DEFAULT_STRUCTURE_MD).replace('# Structure\n', '# Play Structure\n', 1))
+        os.remove(old)
+        print('stage_directions: structure.md is now play_structure.md', flush=True)
     for path, text in ((TOOLS_MD, DEFAULT_TOOLS_MD), (RULES_MD, DEFAULT_RULES_MD), (ORCHESTRATOR_MD, DEFAULT_ORCHESTRATOR_MD),
                        (STRUCTURE_MD, DEFAULT_STRUCTURE_MD)):   # the Orchestrator's starting files
         if not os.path.exists(path):

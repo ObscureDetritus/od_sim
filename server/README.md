@@ -18,7 +18,7 @@ On the server everything lives in one folder:
 │   ├── orchestrator.md  the Orchestrator as a character (all four files are edited in the Orchestrator page)
 │   ├── rules.md       rules every agent follows, e.g. the output format
 │   ├── tools.md       every tool agents can have, which ones are default
-│   └── structure.md   how an event is paced: beats, what happens, when each moves on
+│   └── play_structure.md  how an event is paced: tick length, beats with durations, conditions and actions
 └── maps/
     └── <name>/        one folder per map
         ├── map.json   the drawing (name, size, tiles)
