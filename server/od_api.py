@@ -493,7 +493,7 @@ def soul_markdown(d, inventory=()):
     f('Character ID', d['id']); f('Lore', d['lore'])
     L += ['', '## 2. Mask']
     f('Mask', d.get('mask', ''))
-    L += ['', '## 3. Improvisational Matrix & Status']
+    L += ['', '## 3. Status Transactions']
     f('Status (is)', d['status_is']); f('Status (plays)', d['status_plays'])
     f('Status Modifiers', '')   # what makes the played status go high or low
     for r in rows('modifiers'):

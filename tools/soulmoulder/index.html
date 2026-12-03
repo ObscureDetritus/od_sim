@@ -166,7 +166,7 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
       </div>
 
       <div class="section collapsible open">
-        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Improvisation and status</div>
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Status transactions</div>
         <div class="sec-body">
           <div class="row"><label title="The character's actual status">Is</label><div class="seg" data-status="status_is"><button value="low">Low</button><button value="high">High</button></div></div>
           <div class="row"><label title="The status the character plays: how it behaves, which can differ from what it is">Plays</label><div class="seg" data-status="status_plays"><button value="low">Low</button><button value="high">High</button></div></div>
@@ -287,7 +287,7 @@ function toMarkdown() {
   f('Character ID', S.id); f('Lore', S.lore);
   L.push('', '## 2. Mask');
   f('Mask', S.mask);
-  L.push('', '## 3. Improvisational Matrix & Status');
+  L.push('', '## 3. Status Transactions');
   f('Status (is)', S.status_is); f('Status (plays)', S.status_plays);
   f('Status Modifiers', ''); rows('modifiers').filter(r => r.when.trim()).forEach(r => sub(`plays ${r.to} when ${r.when.trim().replace(/^when\s+/i, '')}`));
   f('Relational Dynamics', ''); rows('relations').forEach(r => sub(`*Target ${r.target.trim()}:* ${r.attitude.trim()}`));
