@@ -186,7 +186,6 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
           <div class="row"><label title="How it speaks">Syntax and tone</label><input class="ui-field" data-k="tone" placeholder="Clinical, fragmented, metric-focused."></div>
           <div class="row"><label title="Words it must use, comma separated">Always use</label><input class="ui-field" data-k="include" placeholder="vector, threshold"></div>
           <div class="row"><label title="Words it must never use, comma separated">Never use</label><input class="ui-field" data-k="exclude" placeholder="feel, hope"></div>
-          <div class="row"><label title="How reasoning and speech are structured in its output">Output format</label><textarea class="ui-field" data-k="format" rows="2"></textarea></div>
         </div>
       </div>
 
@@ -223,12 +222,11 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
 // ---------------------------------------------------------------- model
 const KEY = 'od.soulmoulder.v1';
 const MASK_RE = /^https:\/\/images\.are\.na\/[A-Za-z0-9+\/=_-]{1,1500}(\?[A-Za-z0-9=&_-]{0,100})?$/;
-const DEFAULT_FORMAT = 'Internal reasoning must be enclosed in <thought> tags. Speech must be plain text.';
 const blank = () => ({
   id: '', mask: '', role: '', objective: '', status: 5,
   modifiers: [], relations: [],
   origin: '', behaviour: [], secrets: [],
-  tone: '', include: '', exclude: '', format: DEFAULT_FORMAT,
+  tone: '', include: '', exclude: '',   // the output format is one of the Director's rules, not per soul
   memories: [], tools_added: [], tools_removed: [],
   inventory: [],   // [{kind: 'note', text, map?, x?, y?}]: map/x/y say where it was picked up
 });
@@ -250,7 +248,7 @@ function upgrade(d) {
   const extra = [];
   if (typeof d.worldview === 'string' && d.worldview.trim()) extra.push({ rule: d.worldview.trim() });
   if (Array.isArray(d.negatives)) extra.push(...d.negatives.filter(r => r && String(r.rule || '').trim()).map(r => ({ rule: r.rule })));
-  delete d.worldview; delete d.negatives; delete d.actions;
+  delete d.worldview; delete d.negatives; delete d.actions; delete d.format;
   if (extra.length) d.behaviour = [...extra, ...(d.behaviour || [])];
   return d;
 }
@@ -289,7 +287,6 @@ function toMarkdown() {
   f('Lexical Constraints', '');
   if (list(S.include).length) sub(`*Always use:* ${list(S.include).join(', ')}`);
   if (list(S.exclude).length) sub(`*Never use:* ${list(S.exclude).join(', ')}`);
-  f('Output Formatting', S.format);
   L.push('', '## 5. Pre-loaded Memory');
   rows('memories').forEach((r, i) => f(`Memory_${String(i + 1).padStart(2, '0')} (${r.kind.trim() || 'Note'})`, r.text));
   L.push('', '## 6. Tools');   // only how this soul differs from the default tools in the Director's stage directions
@@ -304,7 +301,7 @@ function toMarkdown() {
 // ---------------------------------------------------------------- markdown in (reads files this tool exported)
 const toolNames = v => [...new Set(String(v || '').split(',').map(x => x.trim()).filter(x => /^[a-z][a-z0-9_]{0,31}$/.test(x)))];
 function fromMarkdown(text) {
-  const out = blank(); out.format = '';
+  const out = blank();
   const fields = [];                                  // [{label, value, subs: []}]
   let cur = null, lastSub = false;
   for (const raw of text.replace(/\r/g, '').split('\n')) {
@@ -333,7 +330,6 @@ function fromMarkdown(text) {
       if ((m = s.match(/^\*Always use:\*\s*(.*)$/))) out.include = m[1];
       if ((m = s.match(/^\*Never use:\*\s*(.*)$/))) out.exclude = m[1];
     }
-    else if (label === 'Output Formatting') out.format = v;
     else if ((m = label.match(/^Memory_\d+ \((.*)\)$/))) out.memories.push({ kind: m[1], text: v });
     else if (label === 'Negative Constraints') out.behaviour.push(...subs.map(s => ({ rule: s })));   // older files
     else if (label === 'Added') out.tools_added = toolNames(v);
@@ -488,7 +484,7 @@ function changed() {
   const md = toMarkdown();
   $('#md').innerHTML = md.split('\n').map(l => l.startsWith('#') ? `<span class="hd">${esc(l)}</span>` : esc(l)).join('\n');
   $('#sFile').textContent = fileName();
-  const slots = [S.id, S.role, S.objective, S.origin, S.tone, S.include || S.exclude, S.format]
+  const slots = [S.id, S.role, S.objective, S.origin, S.tone, S.include || S.exclude]
     .map(v => !!String(v).trim())
     .concat(Object.keys(LISTS).map(k => rows(k).length > 0));
   const filled = slots.filter(Boolean).length + 1;               // base status always has a value

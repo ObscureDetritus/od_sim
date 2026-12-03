@@ -11,6 +11,7 @@ Data layout (OD_DATA, default: the folder this file is in):
                      "## 6. Tools" lists only how the soul differs from the default tools (Added / Removed).
   stage_directions/tools.md   the Director's tool catalog: every tool agents can have, which ones every soul
                      gets by default, and what each does (written for the model). Edited by hand for now.
+  stage_directions/rules.md   the Director's rules every agent follows, e.g. the output format. Edited by hand for now.
   maps/SLUG/         one folder per map:
     map.json           the drawing: {name, width, height, legend, tiles}
     walls/X_Y.md       the graffiti on wall X,Y (just the text)
@@ -70,6 +71,7 @@ Maps (MapGen): a shared library of maps whose walls can be written on. The writi
 Stage directions (the Director):
   GET  /stage_directions/tools      -> {"tools": [{"name", "default", "text"}]}
   GET  /stage_directions/tools.md   -> the catalog as markdown
+  GET  /stage_directions/rules.md   -> the rules every agent follows (e.g. how to format its output)
   GET  /status                      -> {"now", "activities": [{"id", "soul", "doing", "map", "x", "y", "since", "until"}]}
                                        what souls are doing right now (memory only; e.g. playing the piano)
   GET  /status/ID.mid               -> the MIDI of a piece being played (only while it plays)
@@ -104,6 +106,7 @@ ROOT = ENV('DATA', os.path.dirname(os.path.abspath(__file__)))
 WORLD_DIR, SOULS_DIR, MAPS_DIR = os.path.join(ROOT, 'world'), os.path.join(ROOT, 'souls'), os.path.join(ROOT, 'maps')
 STAGE_DIR = os.path.join(ROOT, 'stage_directions')
 TOOLS_MD = os.path.join(STAGE_DIR, 'tools.md')
+RULES_MD = os.path.join(STAGE_DIR, 'rules.md')
 DATA = os.path.join(WORLD_DIR, 'world.json')
 WORLD_MD = os.path.join(WORLD_DIR, 'world.md')
 ORIGINS = {o.strip() for o in ENV(
@@ -250,7 +253,7 @@ def apply(w, op):
 
 # ---------------------------------------------------------------- souls (Soul Moulder's shared library)
 # Only these fields are kept; anything else a visitor sends is dropped. Every value is plain text.
-SOUL_TEXT = ['id', 'role', 'objective', 'origin', 'tone', 'include', 'exclude', 'format']
+SOUL_TEXT = ['id', 'role', 'objective', 'origin', 'tone', 'include', 'exclude']   # output format: the Director's rules.md
 SOUL_LISTS = {'modifiers': ['amt', 'trigger'], 'relations': ['target', 'attitude'], 'secrets': ['secret', 'reveal'],
               'memories': ['kind', 'text'], 'behaviour': ['rule']}
 TOOL_NAME_RE = re.compile(r'[a-z][a-z0-9_]{0,31}')
@@ -411,7 +414,6 @@ def parse_soul_markdown(text):
             for x in subs:
                 if (m := re.match(r'^\*Always use:\*\s*(.*)$', x)): out['include'] = m.group(1)
                 if (m := re.match(r'^\*Never use:\*\s*(.*)$', x)): out['exclude'] = m.group(1)
-        elif label == 'Output Formatting': out['format'] = v
         elif (m := re.match(r'^Memory_\d+ \((.*)\)$', label)): out['memories'].append({'kind': m.group(1), 'text': v})
         elif label == 'Negative Constraints': out['behaviour'] += [{'rule': x} for x in subs]   # older files: becomes behaviour
         elif label == 'Added': out['tools_added'] = tool_names(v)
@@ -492,7 +494,6 @@ def soul_markdown(d, inventory=()):
         sub('*Always use:* ' + ', '.join(lst(d['include'])))
     if lst(d['exclude']):
         sub('*Never use:* ' + ', '.join(lst(d['exclude'])))
-    f('Output Formatting', d['format'])
     L += ['', '## 5. Pre-loaded Memory']
     for i, r in enumerate(rows('memories')):
         f(f"Memory_{i + 1:02d} ({r['kind'].strip() or 'Note'})", r['text'])
@@ -584,6 +585,13 @@ in Soul Moulder. Each line is what the agent is told the tool does.
 *   **pick_up** (default): Pick up a note on or next to you. It goes into your inventory and stays with you.
 *   **drop** (default): Put a note from your inventory down next to you.
 *   **play_piano**: Play up to one minute of music on a piano next to you. Write it as a score, e.g. "tempo 90: C4 q, E4 q, G4 h | C4+E4+G4 w": notes A-G with # or b and an octave, r for a rest, + for a chord; lengths w h q e s, a dot makes it one and a half times longer.
+"""
+DEFAULT_RULES_MD = """# Rules
+
+Stage directions every agent follows, whoever they are.
+
+## Output format
+Internal reasoning must be enclosed in <thought> tags. Speech must be plain text.
 """
 TOOL_LINE_RE = re.compile(r'^\*\s+\*\*([a-z][a-z0-9_]{0,31})\*\*( \(default\))?:\s*(.*)$')
 _tools_cache = [None, None]
@@ -1188,6 +1196,13 @@ class Handler(BaseHTTPRequestHandler):
             if m.group(2):
                 return self.reply(200, e['map'])
             return self.reply(200, {'slug': m.group(1), 'rev': e['rev'], 'updated': e['updated'], 'map': e['map']})
+        if url.path in ('/stage_directions/rules', '/stage_directions/rules.md'):
+            try:
+                with open(RULES_MD, encoding='utf-8') as f:
+                    text = f.read()
+            except OSError:
+                text = DEFAULT_RULES_MD
+            return self.reply(200, text, 'text/markdown; charset=utf-8')
         if url.path in ('/stage_directions/tools', '/stage_directions/tools.md'):
             if url.path.endswith('.md'):
                 try:
@@ -1307,11 +1322,12 @@ if __name__ == '__main__':
     os.makedirs(SOULS_DIR, exist_ok=True)
     os.makedirs(MAPS_DIR, exist_ok=True)
     migrate_maps()
-    if not os.path.exists(TOOLS_MD):
-        try:
-            write_file(TOOLS_MD, DEFAULT_TOOLS_MD)
-        except OSError as e:
-            print(f'stage_directions: could not write {TOOLS_MD} ({e}); serving the built-in catalog', flush=True)
+    for path, text in ((TOOLS_MD, DEFAULT_TOOLS_MD), (RULES_MD, DEFAULT_RULES_MD)):   # the Director's starting files
+        if not os.path.exists(path):
+            try:
+                write_file(path, text)
+            except OSError as e:
+                print(f'stage_directions: could not write {path} ({e}); serving the built-in text', flush=True)
     if not os.path.exists(WORLD_MD):
         write_file(WORLD_MD, to_markdown(WORLD))
     print(f'Obscure Detritus API on http://{HOST}:{PORT}  key={"set" if KEY else "OFF (open editing)"}  data={ROOT}', flush=True)
