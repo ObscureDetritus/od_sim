@@ -83,7 +83,7 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
   <symbol id="i-room" viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="9"/><rect x="5" y="6" width="6" height="4"/></symbol>
   <symbol id="i-cog" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2 M8 12.5v2 M1.5 8h2 M12.5 8h2 M3.4 3.4l1.4 1.4 M11.2 11.2l1.4 1.4 M3.4 12.6l1.4-1.4 M11.2 4.8l1.4-1.4"/><circle cx="8" cy="8" r="4.6"/></symbol>
   <symbol id="i-spray" viewBox="0 0 16 16"><rect x="3.5" y="6.5" width="6" height="8" rx="1"/><path d="M5 6.5V4.5h3v2 M8 4.5h1.5"/><g stroke-width="1.6"><path d="M11.5 3.2h0 M13.6 2.2h0 M13.2 4.6h0 M14.8 5.8h0 M12.2 6.6h0"/></g></symbol>
-  <symbol id="i-star" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5"/><path d="M8 3.6l1.2 2.75 3 .3-2.25 2 .65 2.95L8 10.1l-2.6 1.5.65-2.95-2.25-2 3-.3z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-star" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4"/><path d="M8 1.5v13 M1.5 8h13"/></symbol>
   <symbol id="i-x" viewBox="0 0 12 12"><path d="M3.5 3.5l5 5 M8.5 3.5l-5 5"/></symbol>
   <symbol id="i-fill" viewBox="0 0 16 16"><path d="M3 8.5L8 3.5l5 5-5 5z M12.5 11.5c0 1 .7 1.6 1 2"/></symbol>
 </svg>
@@ -224,7 +224,7 @@ const slugOf = n => String(n || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g
 const IDX = Object.fromEntries(Object.entries(CANON).map(([t, ch]) => [ch, TYPES.indexOf(t)]));
 const MAXW = 40;
 // Objects sit on top of a floor, wall or corridor without changing the tile under them.
-const OBJ = '✪', canHold = (x, y) => { const v = at(x, y); return v === 2 || v === 4 || (v === 1 && exposed(x, y)); };
+const OBJ = '⌖', canHold = (x, y) => { const v = at(x, y); return v === 2 || v === 4 || (v === 1 && exposed(x, y)); };
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
 const at = (x, y) => (x < 0 || y < 0 || x >= S.w || y >= S.h) ? 0 : S.cells[y * S.w + x];
@@ -368,7 +368,7 @@ function draw() {
     drawTile(ctx, t, t === 'wall' ? wallMask(x, y) : 15, gx(x), gy(y), gx(x + 1) - gx(x), gy(y + 1) - gy(y));
   }
 
-  // objects: a white ✪ on top of the tile; graffiti: a yellow ﾒ on the wall. Both have a 1px outline in the paper colour.
+  // objects: a white ⌖ on top of the tile; graffiti: a yellow ﾒ on the wall. Both have a 1px outline in the paper colour.
   // A wall with both shows them side by side.
   if (cell >= 6) {
     ctx.save();
