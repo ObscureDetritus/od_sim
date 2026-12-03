@@ -759,7 +759,7 @@ async function refreshShared() {
     if (r.status === 404) { S.shared = null; saveState(); persist(); flash('This map was deleted from the Gallery; it is now a draft.'); return; }
     const e = await r.json();
     if (e.rev !== S.shared.rev && !S.dirty) { loadMap(e); return; }   // someone saved a new drawing and you have no edits
-    if (JSON.stringify(e.map.inscriptions) !== JSON.stringify(S.ins)) { S.ins = e.map.inscriptions; draw(); persist(); refreshCounts(); }
+    if (JSON.stringify(e.map.inscriptions) !== JSON.stringify(S.ins)) { S.ins = e.map.inscriptions; oneThingPerWall(); draw(); persist(); refreshCounts(); }
   } catch {}
 }
 setInterval(refreshShared, 10000);
@@ -908,7 +908,12 @@ document.addEventListener('keydown', e => {
 });
 
 let loading = false;   // true while a map is being opened, so it doesn't count as an edit
+// Maps made before the one-thing-per-wall rule may have both on a wall: graffiti stays, as on the server.
+function oneThingPerWall() {
+  for (const k of Object.keys(S.objs)) { const [x, y] = k.split(',').map(Number); if (isWall(x, y) && S.ins[k]) delete S.objs[k]; }
+}
 function changed() {
+  oneThingPerWall();
   if (!loading) S.dirty = true;
   saveState();
   draw();
