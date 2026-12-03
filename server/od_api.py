@@ -39,7 +39,10 @@ Souls (Soul Moulder): one shared library of character souls, open to everyone li
                             {"op": "delete", "slug": "...", "base_rev": REV or null}
                             409 {"error", "conflict": true, "current"} when someone else saved it meanwhile.
                             REV is a fingerprint of the file's contents without the inventory; null means
-                            "this is a new soul"; force overwrites. A save never changes the inventory.
+                            "this is a new soul"; force overwrites.
+                            A save may also send "inventory" (what the form shows) and "inventory_base" (what
+                            it showed when opened): only the form's own additions and removals are applied, so
+                            notes picked up meanwhile are kept.
 
 Maps (MapGen): a shared library of maps whose walls can be written on. The writing persists between runs.
   GET  /maps             -> {"maps": [{"slug", "name", "width", "height", "written", "rev", "updated"}]}
@@ -50,7 +53,10 @@ Maps (MapGen): a shared library of maps whose walls can be written on. The writi
                               saves the drawing; the walls' writing is never changed by a save
                             {"op": "write", "slug", "x", "y", "text"}   write on a wall (40 characters, one line;
                               "" wipes it). Only wall tiles ("#") can be written on.
-                            {"op": "pick", "slug", "x", "y"}   pick a note up: it leaves the map for good
+                            {"op": "pick", "slug", "x", "y", "soul"}   SOUL picks the note at X,Y up: it leaves
+                              the map for good and goes into the soul's inventory
+                            {"op": "drop", "slug", "x", "y", "soul", "item"}   SOUL puts down inventory item ITEM
+                              (its index) as a note at X,Y (a floor, wall or corridor with nothing on it)
                             {"op": "delete", "slug", "base_rev"}
                             REV is a fingerprint of the drawing only, so wall writes and picks never block a save.
 
@@ -235,7 +241,7 @@ MAX_SOUL_ITEMS = 40
 # The inventory: what a soul holds, e.g. notes picked up on maps. It changes during runs, so like graffiti on a map
 # it belongs to the server: Soul Moulder saves keep it as it is, and it doesn't count towards the soul's REV.
 INVENTORY_HEAD = '## 8. Inventory'
-INVENTORY_RE = re.compile(r'^Note \(([a-z0-9_-]{1,60}) (\d{1,2}),(\d{1,2})\)$')
+INVENTORY_RE = re.compile(r'^Note(?: \(([a-z0-9_-]{1,60}) (\d{1,2}),(\d{1,2})\))?$')   # "Note" or "Note (map x,y)"
 MAX_INVENTORY = 200
 # A soul's mask is a picture from Are.na. Only links to Are.na's image host are kept, so a soul can't point
 # visitors' browsers at any other site.
@@ -269,6 +275,48 @@ def soul_slugs():
 
 def fingerprint(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()[:16]
+
+
+def inventory_label(it):
+    return f"Note ({it['map']} {it['x']},{it['y']})" if it.get('map') else 'Note'
+
+
+def clean_inventory(items):
+    """Inventory items sent by Soul Moulder: notes with text, optionally where they came from."""
+    if not isinstance(items, list) or len(items) > MAX_INVENTORY:
+        raise Bad(f'the inventory holds at most {MAX_INVENTORY} items')
+    out = []
+    for it in items:
+        if not isinstance(it, dict) or it.get('kind', 'note') != 'note':
+            raise Bad('inventory items must be notes')
+        text = plain_line(it.get('text'), MAX_NOTE)
+        if not text:
+            continue   # an empty note is dropped
+        o = {'kind': 'note', 'text': text}
+        if isinstance(it.get('map'), str) and SLUG_RE.fullmatch(it['map']) and type(it.get('x')) is int and type(it.get('y')) is int \
+                and 0 <= it['x'] < 100 and 0 <= it['y'] < 100:
+            o.update(map=it['map'], x=it['x'], y=it['y'])
+        out.append(o)
+    return out
+
+
+def merge_inventory(current, base, mine):
+    """Apply the form's changes (base -> mine) to what the server has now, keeping notes picked up meanwhile."""
+    key = lambda it: json.dumps(it, sort_keys=True)
+    mine_k, base_k = {key(i) for i in mine}, {key(i) for i in base}
+    kept = [i for i in current if not (key(i) in base_k and key(i) not in mine_k)]   # removed in the form
+    have = {key(i) for i in kept}
+    added = [i for i in mine if key(i) not in base_k and key(i) not in have]          # added in the form
+    return (kept + added)[:MAX_INVENTORY]
+
+
+def set_inventory(slug, md, inventory):
+    """Rewrite only a soul file's inventory section; everything above it stays exactly as it is."""
+    head = md.split('\n' + INVENTORY_HEAD, 1)[0].rstrip('\n')
+    lines = [f'*   **{inventory_label(it)}:** {it["text"]}' for it in inventory]
+    new = head + '\n\n' + INVENTORY_HEAD + '\n' + ''.join(l + '\n' for l in lines)
+    write_file(soul_path(slug), new)
+    _soul_cache.pop(slug, None)
 
 
 def soul_rev(md):
@@ -347,8 +395,10 @@ def parse_soul_markdown(text):
         elif label == 'Permitted Interactions': out['actions'] = [{'act': x} for x in subs]
         elif label == 'Negative Constraints': out['negatives'] = [{'rule': x} for x in subs]
         elif (m := INVENTORY_RE.match(label)) and len(out['inventory']) < MAX_INVENTORY:
-            out['inventory'].append({'kind': 'note', 'map': m.group(1), 'x': int(m.group(2)), 'y': int(m.group(3)),
-                                     'text': plain_line(v, MAX_NOTE)})
+            it = {'kind': 'note', 'text': plain_line(v, MAX_NOTE)}
+            if m.group(1):   # where it was picked up
+                it.update(map=m.group(1), x=int(m.group(2)), y=int(m.group(3)))
+            out['inventory'].append(it)
     return out
 
 
@@ -427,7 +477,7 @@ def soul_markdown(d, inventory=()):
     f('Mask', d.get('mask', ''))
     L += ['', INVENTORY_HEAD]   # what the soul holds; changes during runs
     for it in inventory:
-        f(f"Note ({it['map']} {it['x']},{it['y']})", it['text'])
+        f(inventory_label(it), it['text'])
     return '\n'.join(L) + '\n'
 
 
@@ -473,7 +523,11 @@ def apply_soul(op):
                          'conflict': True, 'current': {**soul_summary(slug, cur), 'data': cur['data']}}
         if not cur and len(soul_slugs()) >= MAX_SOULS:
             raise Bad('the soul library is full')
-        inventory = cur['data']['inventory'] if cur else []   # a save never changes what the soul holds
+        inventory = cur['data']['inventory'] if cur else []
+        if 'inventory' in op:   # the form's additions and removals, applied to what the soul holds now
+            mine = clean_inventory(op.get('inventory'))
+            base = clean_inventory(op.get('inventory_base') or []) if cur else []
+            inventory = merge_inventory(inventory, base, mine)
         md = soul_markdown(data, inventory)
         write_file(soul_path(slug), md)
         return 200, {'slug': slug, 'rev': soul_rev(md), 'updated': int(time.time()), 'inventory': inventory}
@@ -775,17 +829,41 @@ def apply_map(op):
             ins.pop(f'{x},{y}', None)   # writing nothing wipes the wall
         write_item(slug, 'walls', x, y, text)   # only this wall's file changes
         return 200, {'slug': slug, 'x': x, 'y': y, 'text': text, 'inscriptions': ins}
-    if kind == 'pick':   # an agent picks an object up: it leaves the map, for this run and the next ones
-        slug, x, y = op.get('slug'), op.get('x'), op.get('y')
+    if kind in ('pick', 'drop'):   # a soul picks a note up (map -> inventory) or puts one down (inventory -> map)
+        slug, x, y, who = op.get('slug'), op.get('x'), op.get('y'), op.get('soul')
         cur = read_map(slug) if isinstance(slug, str) and SLUG_RE.fullmatch(slug) else None
         if not cur:
             raise Bad('no such map')
-        objs = cur['map'].get('objects', [])
-        hit = next((o for o in objs if o['x'] == x and o['y'] == y), None) if type(x) is int and type(y) is int else None
-        if not hit:
-            raise Bad('no object here')
-        write_item(slug, 'notes', x, y, '')   # the note's file goes
-        return 200, {'slug': slug, 'picked': hit, 'objects': [o for o in objs if not (o['x'] == x and o['y'] == y)]}
+        soul = read_soul(who) if isinstance(who, str) and SLUG_RE.fullmatch(who) else None
+        if not soul:
+            raise Bad('no such soul')
+        if not (type(x) is int and type(y) is int):
+            raise Bad('x and y must be whole numbers')
+        objs, inv = cur['map'].get('objects', []), list(soul['data']['inventory'])
+        hit = next((o for o in objs if o['x'] == x and o['y'] == y), None)
+        if kind == 'pick':
+            if not hit:
+                raise Bad('no object here')
+            if len(inv) >= MAX_INVENTORY:
+                raise Bad('this soul cannot hold any more')
+            item = {'kind': 'note', 'text': hit.get('text', ''), 'map': slug, 'x': x, 'y': y}
+            set_inventory(who, soul['md'], inv + [item])   # into the soul's hands first,
+            write_item(slug, 'notes', x, y, '')            # then off the map
+            return 200, {'slug': slug, 'soul': who, 'picked': item, 'objects': [o for o in objs if o is not hit]}
+        i = op.get('item')
+        if not (type(i) is int and 0 <= i < len(inv)):
+            raise Bad('no such item in this soul\'s inventory')
+        tile = cur['map']['tiles'][y][x] if 0 <= y < cur['map']['height'] and 0 <= x < cur['map']['width'] else ' '
+        if tile not in OBJECT_TILES:
+            raise Bad('notes go on floors, walls and corridors')
+        if hit:
+            raise Bad('there is already a note here')
+        if tile == '#' and cur['map']['inscriptions'].get(f'{x},{y}'):
+            raise Bad('this wall has graffiti on it')   # a wall holds graffiti or a note, not both
+        item = inv.pop(i)
+        write_item(slug, 'notes', x, y, item['text'])   # onto the map first,
+        set_inventory(who, soul['md'], inv)              # then out of the soul's hands
+        return 200, {'slug': slug, 'soul': who, 'dropped': {'x': x, 'y': y, 'text': item['text']}, 'inventory': inv}
     if kind == 'delete':
         slug = op.get('slug')
         cur = read_map(slug) if isinstance(slug, str) and SLUG_RE.fullmatch(slug) else None
@@ -952,7 +1030,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(204)
 
     def maps_op(self, op):
-        if not allow(self.visitor(), 'wall' if op.get('op') in ('write', 'pick') else 'map'):   # run-time changes share the wall limit
+        if not allow(self.visitor(), 'wall' if op.get('op') in ('write', 'pick', 'drop') else 'map'):   # run-time changes share the wall limit
             return self.reply(429, {'error': 'Too many changes at once. Try again in a minute.'})
         try:
             with lock:

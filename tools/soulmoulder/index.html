@@ -19,9 +19,9 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
 .ui-field::placeholder { color: #4a4a4a; }
 .list { display: flex; flex-direction: column; gap: 4px; }
 .item { display: grid; gap: 4px; align-items: center; }
-.item .x { width: 22px; height: 22px; padding: 0; background: transparent; border: 0; border-radius: 2px; color: var(--text-dim);
+.item .x, #inv .x { width: 22px; height: 22px; padding: 0; background: transparent; border: 0; border-radius: 2px; color: var(--text-dim);
   display: inline-flex; align-items: center; justify-content: center; }
-.item .x:hover { background: var(--button-hover); color: var(--text); }
+.item .x:hover, #inv .x:hover { background: var(--button-hover); color: var(--text); }
 .ui-add { height: 22px; width: 100%; background: transparent; border: 1px dashed var(--edge); border-radius: 2px; color: var(--text-dim);
   display: flex; align-items: center; justify-content: center; gap: 5px; }
 .ui-add:hover { background: var(--button); color: var(--text); }
@@ -47,10 +47,10 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
 #soulList .empty { padding: 10px 8px; color: var(--text-dim); }
 /* inventory: what the soul holds (filled during runs, read-only here) */
 #inv { display: flex; flex-direction: column; gap: 6px; }
-#inv .it { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; line-height: 1.4; }
-#inv .g { color: #5c8cff; }
-#inv .from { display: block; color: var(--text-dim); font-size: 11px; }
-#inv .none { color: var(--text-dim); }
+#inv .it { display: grid; grid-template-columns: 14px minmax(0, 1fr) 22px; gap: 6px; align-items: start; }
+#inv .g { color: #5c8cff; padding-top: 4px; }
+#inv textarea { width: 100%; box-sizing: border-box; min-height: 44px; resize: vertical; font: inherit; }
+#inv .from { display: block; color: var(--text-dim); font-size: 11px; margin-top: 2px; }
 /* mask: a picture from Are.na */
 .mask-row { display: flex; gap: 10px; align-items: center; }
 .mask-box { width: 64px; height: 64px; flex: none; border: 1px dashed var(--well-border); border-radius: 2px; background: var(--well); overflow: hidden; }
@@ -194,9 +194,9 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
         </div>
       </div>
 
-      <div class="section collapsible open" title="What this soul holds. Filled during runs, when it picks up notes on a map; not editable here">
+      <div class="section collapsible open" title="What this soul holds. Notes it picks up on maps land here too">
         <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Inventory</div>
-        <div class="sec-body"><div id="inv"></div></div>
+        <div class="sec-body"><div class="row"><label title="Notes this soul holds">Notes</label><div id="inv"></div></div></div>
       </div>
     </div>
     <div id="preview"><pre id="md"></pre></div>
@@ -222,7 +222,7 @@ const blank = () => ({
   origin: '', worldview: '', secrets: [],
   tone: '', include: '', exclude: '', format: DEFAULT_FORMAT,
   memories: [], actions: [], negatives: [],
-  inventory: [],   // [{kind: 'note', map, x, y, text}]: kept by the server, shown here read-only
+  inventory: [],   // [{kind: 'note', text, map?, x?, y?}]: map/x/y say where it was picked up
 });
 // Repeatable rows: [field, placeholder, column width, datalist]
 const LISTS = {
@@ -241,11 +241,12 @@ const API = (new URLSearchParams(location.search).get('api')
 let S = blank();
 // Which shared soul the form came from: { slug, rev } (null = not saved yet). dirty = edits since the last open/save.
 let shared = null, dirty = false;
+let invBase = [];   // the inventory as it was when this soul was opened or saved
 try {
   const saved = JSON.parse(localStorage.getItem(KEY)); if (saved) S = { ...blank(), ...saved };
-  const meta = JSON.parse(localStorage.getItem(KEY + '.meta')); if (meta) { shared = meta.shared || null; dirty = !!meta.dirty; }
+  const meta = JSON.parse(localStorage.getItem(KEY + '.meta')); if (meta) { shared = meta.shared || null; dirty = !!meta.dirty; invBase = meta.invBase || []; }
 } catch {}
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem(KEY + '.meta', JSON.stringify({ shared, dirty })); } catch {} };
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem(KEY + '.meta', JSON.stringify({ shared, dirty, invBase })); } catch {} };
 const slugOf = id => String(id || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
 
 // ---------------------------------------------------------------- markdown out (the soul template's exact layout)
@@ -280,7 +281,7 @@ function toMarkdown() {
   L.push('', '## 7. Mask');   // last, because the link is long
   f('Mask', S.mask);
   L.push('', '## 8. Inventory');   // what the soul holds; changes during runs
-  (S.inventory || []).forEach(it => f(`Note (${it.map} ${it.x},${it.y})`, it.text));
+  (S.inventory || []).filter(it => String(it.text).trim()).forEach(it => f(it.map ? `Note (${it.map} ${it.x},${it.y})` : 'Note', it.text));
   return L.join('\n') + '\n';
 }
 
@@ -318,7 +319,7 @@ function fromMarkdown(text) {
     else if ((m = label.match(/^Memory_\d+ \((.*)\)$/))) out.memories.push({ kind: m[1], text: v });
     else if (label === 'Permitted Interactions') out.actions = subs.map(s => ({ act: s }));
     else if (label === 'Negative Constraints') out.negatives = subs.map(s => ({ rule: s }));
-    else if ((m = label.match(/^Note \(([a-z0-9_-]{1,60}) (\d{1,2}),(\d{1,2})\)$/))) out.inventory.push({ kind: 'note', map: m[1], x: +m[2], y: +m[3], text: v });
+    else if ((m = label.match(/^Note(?: \(([a-z0-9_-]{1,60}) (\d{1,2}),(\d{1,2})\))?$/))) out.inventory.push(m[1] ? { kind: 'note', text: v, map: m[1], x: +m[2], y: +m[3] } : { kind: 'note', text: v });
   }
   return out;
 }
@@ -370,15 +371,23 @@ function renderList(name) {
 }
 function renderInventory() {
   const box = $('#inv'); box.replaceChildren();
-  const items = S.inventory || [];
-  if (!items.length) { box.append(Object.assign(document.createElement('div'), { className: 'none', textContent: 'Holds nothing yet. Notes it picks up on maps end up here.' })); return; }
-  for (const it of items) {
+  S.inventory.forEach((it, i) => {
     const row = document.createElement('div'); row.className = 'it';
-    const t = document.createElement('div'); t.textContent = it.text;
-    t.append(Object.assign(document.createElement('span'), { className: 'from', textContent: `note from ${it.map}, ${it.x},${it.y}` }));
-    row.append(Object.assign(document.createElement('span'), { className: 'g', textContent: '⌖' }), t);
+    const cell = document.createElement('div');
+    const t = document.createElement('textarea'); t.className = 'ui-field'; t.value = it.text; t.maxLength = 2000; t.placeholder = 'what the note says';
+    t.oninput = () => { it.text = t.value.replace(/\s*\n\s*/g, ' '); changed(); };   // notes are one line
+    cell.append(t);
+    if (it.map) cell.append(Object.assign(document.createElement('span'), { className: 'from', textContent: `picked up on ${it.map}, ${it.x},${it.y}` }));
+    const x = document.createElement('button'); x.className = 'x'; x.title = 'Remove note';
+    x.innerHTML = '<svg class="i s"><use href="#i-x"/></svg>';
+    x.onclick = () => { S.inventory.splice(i, 1); renderInventory(); changed(); };
+    row.append(Object.assign(document.createElement('span'), { className: 'g', textContent: '⌖' }), cell, x);
     box.append(row);
-  }
+  });
+  const add = document.createElement('button'); add.className = 'ui-add';
+  add.innerHTML = '<svg class="i s"><use href="#i-plus"/></svg>Note';
+  add.onclick = () => { S.inventory.push({ kind: 'note', text: '' }); renderInventory(); changed(); box.querySelectorAll('textarea')[S.inventory.length - 1]?.focus(); };
+  box.append(add);
 }
 const renderAll = () => { bindScalars(); renderMask(); Object.keys(LISTS).forEach(renderList); renderInventory(); changed(); };
 
@@ -404,7 +413,7 @@ function changed() {
 const fileName = () => (S.id.trim().replace(/[^\w.-]+/g, '_') || 'soul') + '.md';
 
 // ---------------------------------------------------------------- toolbar
-function load(data, from) { loading = true; S = { ...blank(), ...data }; shared = from; dirty = false; renderAll(); loading = false; persist(); saveState(); heartbeat(); }
+function load(data, from) { loading = true; S = { ...blank(), ...data }; invBase = from ? JSON.parse(JSON.stringify(S.inventory)) : []; shared = from; dirty = false; renderAll(); loading = false; persist(); saveState(); heartbeat(); }
 
 bNew.onclick = async () => {
   if (dirty && !(await ask('Start a new soul?', 'Your unsaved changes to this soul will be lost.', 'Discard'))) return;
@@ -536,11 +545,12 @@ async function saveShared(force = false) {
   if (!slug) { flash('Give the soul an Entity ID before saving.'); document.querySelector('[data-k="id"]').focus(); return; }
   const base = shared && shared.slug === slug ? shared.rev : null;   // renamed or new = not the soul we opened
   let res;
-  try { res = await post({ op: 'save', data: S, base_rev: base, force }); }
+  const inventory = S.inventory.filter(it => String(it.text).trim());
+  try { res = await post({ op: 'save', data: S, inventory, inventory_base: base === null ? [] : invBase, base_rev: base, force }); }
   catch { flash("Can't reach the server. Your soul is kept in this browser; try saving again later."); return; }
   if (res.status === 200) {
     shared = { slug: res.body.slug, rev: res.body.rev }; dirty = false;
-    if (Array.isArray(res.body.inventory)) { S.inventory = res.body.inventory; renderInventory(); loading = true; changed(); loading = false; }   // the server's inventory is the real one
+    if (Array.isArray(res.body.inventory)) { S.inventory = res.body.inventory; invBase = JSON.parse(JSON.stringify(S.inventory)); renderInventory(); loading = true; changed(); loading = false; }   // the server's inventory is the real one
     persist(); saveState(); heartbeat(); flash(`Saved ${S.id.trim()} for everyone.`); return;
   }
   if (res.status === 409 && res.body.conflict) {
