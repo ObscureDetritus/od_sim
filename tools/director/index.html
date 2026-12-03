@@ -86,19 +86,20 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
         </div>
       </div>
 
-      <div class="section collapsible open" title="Stage directions every agent follows, whoever they are">
-        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Rules</div>
+      <div class="section collapsible open">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Stage directions</div>
         <div class="sec-body">
-          <div class="row"><label class="wrap" title="How every agent structures its reasoning and speech">Output format</label><textarea class="ui-field" data-k="rules.format" rows="2" placeholder="Internal reasoning must be enclosed in &lt;thought&gt; tags. Speech must be plain text."></textarea></div>
+          <div class="hint">Rules every agent follows, whoever they are.</div>
           <div class="row"><label title="Rules every agent follows">Rules</label><div class="list" data-list="rules"></div></div>
+          <div class="row"><label class="wrap" title="How every agent structures its reasoning and speech">Output format</label><textarea class="ui-field" data-k="rules.format" rows="2" placeholder="Internal reasoning must be enclosed in &lt;thought&gt; tags. Speech must be plain text."></textarea></div>
         </div>
       </div>
 
-      <div class="section collapsible open" title="Every tool an agent can have. Everyone gets the default ones; souls add or remove tools in Soul Moulder">
+      <div class="section collapsible open" title="Every tool an agent can have. Every soul gets the Default ones; Special ones are added per soul in Soul Moulder">
         <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Tools</div>
         <div class="sec-body">
           <div class="row"><label title="Name, who gets it, and what the agent is told it does">Tools</label><div>
-            <div class="hint">The name is what souls list in Soul Moulder: lowercase, no spaces. The description is what the agent is told.</div>
+            <div class="hint">Default tools go to every soul; Special ones only to souls that add them in Soul Moulder. The name is lowercase with no spaces; the description is what the agent is told.</div>
             <div class="list" data-list="tools"></div></div></div>
         </div>
       </div>
@@ -140,17 +141,18 @@ const LISTS = {
   behaviour: { at: () => S.director.behaviour, set: v => S.director.behaviour = v, add: 'Behaviour', cols: [['rule', 'Never explains its reasons.']] },
   rules:     { at: () => S.rules.rules, set: v => S.rules.rules = v, add: 'Rule', cols: [['rule', 'Speak only to characters in the same room.']] },
   tools:     { at: () => S.tools, set: v => S.tools = v, add: 'Tool',
-               cols: [['name', 'play_piano', '120px'], ['default', '', '146px', [['yes', 'Everyone'], ['no', 'Added per soul']]], ['text', 'What the agent is told the tool does']] },
+               cols: [['name', 'play_piano', '120px'], ['default', '', '104px', [['yes', 'Default'], ['no', 'Special']]], ['text', 'What the agent is told the tool does']] },
   structure: { at: () => S.structure, set: v => S.structure = v, add: 'Beat',
                cols: [['name', 'Arrival', '110px'], ['happens', 'What happens'], ['until', 'Moves on when…']] },
 };
 
-let S = blank(), rev = null, dirty = false;
+// dirty = the form differs from what was last loaded or saved (base), so undoing an edit makes it clean again
+let S = blank(), rev = null, dirty = false, base = null;
 try {
   const saved = JSON.parse(localStorage.getItem(KEY));
-  if (saved && saved.S) { S = { ...blank(), ...saved.S }; rev = saved.rev ?? null; dirty = !!saved.dirty; }
+  if (saved && saved.S) { S = { ...blank(), ...saved.S }; rev = saved.rev ?? null; base = saved.base ?? null; dirty = !!saved.dirty; }
 } catch {}
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ S, rev, dirty })); } catch {} };
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ S, rev, base, dirty })); } catch {} };
 const fromServer = d => ({ ...blank(), ...d, tools: (d.tools || []).map(t => ({ ...t, default: t.default ? 'yes' : 'no' })) });
 const toServer = () => ({ ...S, tools: S.tools.filter(t => t.name.trim()).map(t => ({ ...t, name: t.name.trim(), default: t.default === 'yes' })) });
 
@@ -230,7 +232,7 @@ document.querySelectorAll('.section.collapsible .sec-head').forEach(h => h.oncli
 const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 let loading = false;   // true while the form is filled from the server, so it doesn't count as an edit
 function changed() {
-  if (!loading) dirty = true;
+  if (!loading) dirty = base === null || JSON.stringify(toServer()) !== base;
   saveState();
   const md = allMarkdown();
   $('#md').innerHTML = md.split('\n').map(l => l.startsWith('<!--') ? `<span class="file">${esc(l)}</span>` : l.startsWith('#') ? `<span class="hd">${esc(l)}</span>` : esc(l)).join('\n');
@@ -259,7 +261,7 @@ function ask(title, text, okLabel) {
 }
 
 // ---------------------------------------------------------------- server
-function load(data, r) { loading = true; S = fromServer(data); rev = r; dirty = false; renderAll(); loading = false; persist(); saveState(); }
+function load(data, r) { loading = true; S = fromServer(data); rev = r; dirty = false; renderAll(); base = JSON.stringify(toServer()); loading = false; persist(); saveState(); }
 async function fetchStage() {
   const r = await fetch(API + '/stage_directions', { cache: 'no-store' });
   if (!r.ok) throw new Error('server');
