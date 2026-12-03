@@ -468,8 +468,10 @@ def apply_soul(op):
 
 # ---------------------------------------------------------------- maps (MapGen's shared library, with writing on the walls)
 # One file per map: maps/SLUG.json = {name, width, height, legend, tiles, objects, inscriptions}.
-# objects = [{x, y, name?, text?}]: things placed on top of a floor, wall or corridor (the tile stays), with an
-# optional name (40 characters) and description (200). Part of the drawing.
+# objects = [{x, y, name?, text?, block?}]: things placed on top of a floor, wall or corridor (the tile stays), with an
+# optional name (40 characters), description (200) and the Are.na block they hold. MapGen places them; agents pick
+# them up during a run ({"op": "pick"}), which takes them off the map for the next runs too. Like graffiti, picks
+# don't count as changes to the drawing, so they never block a MapGen save (a save puts back what MapGen sends).
 # inscriptions = {"x,y": "text"}: what is written on each wall. Saving the tiles never changes it; only wall
 # writes do, so writing persists from run to run. Text on a spot that is no longer a wall is kept but not shown.
 MAP_LEGEND = {'empty': ' ', 'wall': '#', 'floor': '.', 'door': '+', 'corridor': ':', 'stairs': '%'}
@@ -478,6 +480,10 @@ COORD_RE = re.compile(r'(\d{1,2}),(\d{1,2})')
 MAX_INSCRIPTION, MAX_INSCRIPTIONS = 40, 1000
 MAX_OBJECTS = 1000
 MAX_OBJECT_NAME, MAX_OBJECT_TEXT = 40, 200
+# an object's Are.na block: plain data only. Pictures and files must live on Are.na's own hosts.
+BLOCK_CLASSES = {'Image', 'Text', 'Link', 'Media', 'Attachment', 'Channel'}
+BLOCK_URL = {'image': re.compile(r'https://images\.are\.na/[A-Za-z0-9._~%/=+-]{1,600}(\?[A-Za-z0-9._~%&=+-]{0,200})?'),
+             'file': re.compile(r'https://attachments\.are\.na/[A-Za-z0-9._~%/=+-]{1,400}(\?[A-Za-z0-9._~%&=+-]{0,200})?')}
 OBJECT_TILES = set('#.:')   # wall, floor, corridor
 _map_cache = {}
 
@@ -497,8 +503,8 @@ def map_slugs():
 
 
 def tiles_rev(m):
-    """Fingerprint of the drawing only: wall writing doesn't count, so it never blocks a MapGen save."""
-    return fingerprint(json.dumps([m['width'], m['height'], m['tiles'], m.get('objects', [])]))
+    """Fingerprint of the drawing only: graffiti and objects change during runs, so they never block a MapGen save."""
+    return fingerprint(json.dumps([m['width'], m['height'], m['tiles']]))
 
 
 def read_map(slug):
@@ -546,8 +552,26 @@ def clean_inscription(t):
     return t
 
 
+def plain_line(v, n):
+    return re.sub(r'\s+', ' ', ''.join(c for c in v if c.isprintable() or c.isspace())).strip()[:n] if isinstance(v, str) else ''
+
+
+def clean_block(b):
+    """{id, class, title?, text?, image?, file?}: which Are.na block an object holds. Anything else is dropped."""
+    if not isinstance(b, dict) or type(b.get('id')) is not int or not 0 < b['id'] < 10 ** 12:
+        return None
+    out = {'id': b['id'], 'class': b.get('class') if b.get('class') in BLOCK_CLASSES else 'Text'}
+    for key, n in (('title', 120), ('text', 500)):
+        if v := plain_line(b.get(key), n):
+            out[key] = v
+    for key, rx in BLOCK_URL.items():
+        if isinstance(b.get(key), str) and rx.fullmatch(b[key]):
+            out[key] = b[key]
+    return out
+
+
 def clean_objects(items, tiles):
-    """[{x, y, name?, text?}] on walls, floors and corridors only, one per cell, in reading order. Text is one plain line."""
+    """[{x, y, name?, text?, block?}] on walls, floors and corridors only, one per cell, in reading order."""
     seen = {}
     if not isinstance(items, list):
         return []
@@ -556,11 +580,10 @@ def clean_objects(items, tiles):
         if type(x) is int and type(y) is int and 0 <= y < len(tiles) and 0 <= x < len(tiles[y]) and tiles[y][x] in OBJECT_TILES:
             out = {'x': x, 'y': y}
             for key, n in (('name', MAX_OBJECT_NAME), ('text', MAX_OBJECT_TEXT)):
-                v = o.get(key)
-                if isinstance(v, str):
-                    v = re.sub(r'\s+', ' ', ''.join(c for c in v if c.isprintable() or c.isspace())).strip()[:n]
-                    if v:
-                        out[key] = v
+                if v := plain_line(o.get(key), n):
+                    out[key] = v
+            if block := clean_block(o.get('block')):
+                out['block'] = block
             seen[(y, x)] = out
     return [seen[k] for k in sorted(seen)]
 
@@ -639,6 +662,19 @@ def apply_map(op):
             m['inscriptions'].pop(f'{x},{y}', None)   # writing nothing wipes the wall
         write_map(slug, m)
         return 200, {'slug': slug, 'x': x, 'y': y, 'text': text, 'inscriptions': m['inscriptions']}
+    if kind == 'pick':   # an agent picks an object up: it leaves the map, for this run and the next ones
+        slug, x, y = op.get('slug'), op.get('x'), op.get('y')
+        cur = read_map(slug) if isinstance(slug, str) and SLUG_RE.fullmatch(slug) else None
+        if not cur:
+            raise Bad('no such map')
+        objs = cur['map'].get('objects', [])
+        hit = next((o for o in objs if o['x'] == x and o['y'] == y), None) if type(x) is int and type(y) is int else None
+        if not hit:
+            raise Bad('no object here')
+        m = json.loads(json.dumps(cur['map']))
+        m['objects'] = [o for o in m['objects'] if not (o['x'] == x and o['y'] == y)]
+        write_map(slug, m)
+        return 200, {'slug': slug, 'picked': hit, 'objects': m['objects']}
     if kind == 'delete':
         slug = op.get('slug')
         cur = read_map(slug) if isinstance(slug, str) and SLUG_RE.fullmatch(slug) else None
@@ -791,7 +827,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(204)
 
     def maps_op(self, op):
-        if not allow(self.visitor(), 'wall' if op.get('op') == 'write' else 'map'):
+        if not allow(self.visitor(), 'wall' if op.get('op') in ('write', 'pick') else 'map'):   # run-time changes share the wall limit
             return self.reply(429, {'error': 'Too many changes at once. Try again in a minute.'})
         try:
             with lock:

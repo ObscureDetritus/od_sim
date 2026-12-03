@@ -36,6 +36,13 @@
 #selEdit .part { margin-top: 6px; } #selEdit .part > label { display: block; color: var(--text-dim); font-size: 11px; margin-bottom: 3px; }
 #selEdit input, #selEdit textarea { width: 100%; box-sizing: border-box; } #selEdit textarea { height: 64px; resize: vertical; margin-top: 4px; font: inherit; }
 #selEdit .none { color: var(--text-dim); font-size: 11px; }
+#selBlock { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0 6px; min-height: 18px; }
+#selBlock img { width: 56px; height: 56px; object-fit: cover; flex: none; border: 1px solid var(--edge); background: #111; }
+#selBlock .bt { min-width: 0; flex: 1; font-size: 11px; line-height: 1.35; }
+#selBlock .bt b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--value); font-weight: 600; overflow-wrap: anywhere; }
+#selBlock .bt span { color: var(--text-dim); display: block; overflow-wrap: anywhere; }
+#selBlock .bt a { color: var(--text-dim); }
+#selReroll { flex: none; }
 #selEdit .ft { display: flex; justify-content: space-between; gap: 6px; margin-top: 8px; }
 #wEdit .hd, #selEdit .hd { display: flex; justify-content: space-between; gap: 8px; color: var(--text-dim); font-size: 11px; margin-bottom: 4px; white-space: nowrap; }
 #wEdit input { width: 100%; }
@@ -155,6 +162,7 @@ dialog.dlg .btns { display: flex; justify-content: space-between; gap: 6px; marg
       <div class="part" id="selIns"><label for="selText">Graffiti</label>
         <input class="ui-field" id="selText" maxlength="40" placeholder="nothing sprayed here (up to 40 characters)" autocomplete="off"></div>
       <div class="part" id="selObj"><label for="selName">Object</label>
+        <div id="selBlock"></div>
         <input class="ui-field" id="selName" maxlength="40" placeholder="name" autocomplete="off">
         <textarea class="ui-field" id="selNote" maxlength="200" placeholder="what it is, what it holds"></textarea></div>
       <div class="part none" id="selNone"></div>
@@ -490,7 +498,7 @@ cv.addEventListener('pointermove', e => {
   hover = c; sPos.textContent = c ? `${c[0]}, ${c[1]}` : '–';
   const said = c && at(c[0], c[1]) === 1 && exposed(c[0], c[1]) ? S.ins[`${c[0]},${c[1]}`] : '';
   const ob = c && canHold(c[0], c[1]) ? S.objs[`${c[0]},${c[1]}`] : null;
-  const thing = ob ? `${OBJ} ${ob.name || 'object'}` : '';
+  const thing = ob ? `${OBJ} ${ob.name || (ob.block && blockLabel(ob.block)) || 'object'}` : '';
   sWall.textContent = [thing, said ? `“${said}”` : ''].filter(Boolean).join(' · '); cv.title = said || '';
   if (drag && c) {
     drag.cur = c;
@@ -524,7 +532,8 @@ function asText() {   // one glyph per cell
   }
   const said = shownWriting().map(([x, y, t]) => `(${x},${y}) ${t}`);   // what's written on the walls, under the map
   const things = shownObjects().map(([x, y]) => { const o = S.objs[`${x},${y}`];
-    return `(${x},${y}) ${OBJ} on ${TYPES[at(x, y)]}` + (o.name ? `: ${o.name}` : '') + (o.text ? ` · ${o.text}` : ''); });
+    return `(${x},${y}) ${OBJ} on ${TYPES[at(x, y)]}` + (o.name ? `: ${o.name}` : '') + (o.text ? ` · ${o.text}` : '')
+      + (o.block ? ` [${blockLabel(o.block)}]` : ''); });
   return rows.join('\n') + (said.length ? '\n\nGraffiti:\n' + said.join('\n') : '') + (things.length ? '\n\nObjects:\n' + things.join('\n') : '');
 }
 function tileRows() {
@@ -540,7 +549,7 @@ const shownObjects = () => Object.keys(S.objs).map(k => k.split(',').map(Number)
   .filter(([x, y]) => canHold(x, y)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
 const objectList = () => shownObjects().map(([x, y]) => {   // name and text only when filled in
   const o = S.objs[`${x},${y}`], out = { x, y };
-  if (o.name) out.name = o.name; if (o.text) out.text = o.text;
+  if (o.name) out.name = o.name; if (o.text) out.text = o.text; if (o.block) out.block = o.block;
   return out;
 });
 const cleanLine = (t, n) => String(t ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -548,8 +557,8 @@ function readObjects(list) {
   const out = {};
   if (Array.isArray(list)) for (const o of list.slice(0, 1000))
     if (o && Number.isInteger(o.x) && Number.isInteger(o.y)) {
-      const v = {}, name = cleanLine(o.name, 40), text = cleanLine(o.text, 200);
-      if (name) v.name = name; if (text) v.text = text;
+      const v = {}, name = cleanLine(o.name, 40), text = cleanLine(o.text, 200), block = readBlock(o.block);
+      if (name) v.name = name; if (text) v.text = text; if (block) v.block = block;
       out[`${o.x},${o.y}`] = v;
     }
   return out;
@@ -755,6 +764,10 @@ async function refreshShared() {
     const e = await r.json();
     if (e.rev !== S.shared.rev && !S.dirty) { loadMap(e); return; }   // someone saved a new drawing and you have no edits
     if (JSON.stringify(e.map.inscriptions) !== JSON.stringify(S.ins)) { S.ins = e.map.inscriptions; oneThingPerWall(); draw(); persist(); refreshCounts(); }
+    // objects agents picked up disappear here too, unless you are editing (your save puts back what you have)
+    if (!S.dirty && !selecting && JSON.stringify(e.map.objects || []) !== JSON.stringify(objectList())) {
+      loading = true; S.objs = readObjects(e.map.objects); changed(); loading = false; S.dirty = false; saveState(); persist();
+    }
   } catch {}
 }
 setInterval(refreshShared, 10000);
@@ -805,6 +818,68 @@ async function sprayAt(x, y, raw) {
 }
 
 // ---------------------------------------------------------------- objects
+// Every object placed holds a random block from this Are.na channel. Agents can pick objects up during a run,
+// which takes them off the saved map for good (the server's "pick" op).
+const OBJ_CHANNEL = 'test_objects';   // https://www.are.na/obscure-detritus/test_objects
+const ARENA_IMG = /^https:\/\/images\.are\.na\//, ARENA_FILE = /^https:\/\/attachments\.are\.na\//;
+const blockLabel = b => b.title || (b.class === 'Text' && b.text) || `${b.class} ${b.id}`;
+function readBlock(b) {   // keep only what the server keeps: plain text and Are.na-hosted links
+  if (!b || !Number.isInteger(b.id) || b.id <= 0) return null;
+  const out = { id: b.id, class: ['Image', 'Text', 'Link', 'Media', 'Attachment', 'Channel'].includes(b.class) ? b.class : 'Text' };
+  const title = cleanLine(b.title, 120), text = cleanLine(b.text, 500);
+  if (title) out.title = title; if (text) out.text = text;
+  if (typeof b.image === 'string' && ARENA_IMG.test(b.image)) out.image = b.image;
+  if (typeof b.file === 'string' && ARENA_FILE.test(b.file)) out.file = b.file;
+  return out;
+}
+let blocksLoad = null;
+function loadBlocks() {   // the whole channel, once per visit
+  return blocksLoad ??= (async () => {
+    const all = [];
+    for (let page = 1; page <= 20; page++) {
+      const r = await fetch(`https://api.are.na/v2/channels/${OBJ_CHANNEL}/contents?per=100&page=${page}`);
+      if (!r.ok) throw new Error('arena');
+      const items = (await r.json()).contents || [];
+      for (const b of items) {
+        const v = readBlock({ id: b.id, class: b.class, title: b.title, text: b.content,
+          image: b.image?.square?.url || b.image?.display?.url, file: b.attachment?.url });
+        if (v) all.push(v);
+      }
+      if (items.length < 100) break;
+    }
+    if (!all.length) throw new Error('empty');
+    return all;
+  })().catch(e => { blocksLoad = null; throw e; });
+}
+async function randomBlock(not) {
+  const all = await loadBlocks(), pool = all.length > 1 && not ? all.filter(b => b.id !== not) : all;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+// Give the object at k a random block (it arrives a moment after the object is placed).
+async function fillBlock(k, reroll = false) {
+  const cur = S.objs[k]; if (!cur) return;
+  let b;
+  try { b = await randomBlock(reroll ? cur.block?.id : null); }
+  catch { flash("Can't reach Are.na: this object has no block yet. Try Reroll in the Select panel."); return; }
+  if (S.objs[k] !== cur) return;   // removed or changed meanwhile
+  S.objs[k] = { ...cur, block: b }; changed();
+  if (selecting && `${selecting[0]},${selecting[1]}` === k) showBlock(S.objs[k]);
+}
+function showBlock(o) {
+  selBlock.replaceChildren();
+  const b = o?.block;
+  const reroll = Object.assign(document.createElement('button'), { className: 'ui-btn', id: 'selReroll', textContent: 'Reroll',
+    title: `Swap for another random block from the ${OBJ_CHANNEL} channel` });
+  reroll.onclick = () => { const k = `${selecting[0]},${selecting[1]}`; checkpoint(); fillBlock(k, true); };
+  const t = document.createElement('div'); t.className = 'bt';
+  if (!b) { t.append(Object.assign(document.createElement('span'), { textContent: 'Fetching a block from Are.na…' })); selBlock.append(t, reroll); return; }
+  if (b.image) selBlock.append(Object.assign(document.createElement('img'), { src: b.image, alt: '' }));
+  t.append(Object.assign(document.createElement('b'), { textContent: blockLabel(b), title: blockLabel(b) }));
+  const sub = [b.class, b.text && b.title ? b.text.slice(0, 90) : ''].filter(Boolean).join(' · ');
+  t.append(Object.assign(document.createElement('span'), { textContent: sub }));
+  t.append(Object.assign(document.createElement('a'), { href: `https://www.are.na/block/${b.id}`, target: '_blank', rel: 'noopener', textContent: 'open on Are.na' }));
+  selBlock.append(t, reroll);
+}
 function placeObject(x, y, remove) {
   const k = `${x},${y}`;
   if (!canHold(x, y)) { flash(`Objects go on floors, walls and corridors.`); return; }
@@ -812,7 +887,7 @@ function placeObject(x, y, remove) {
   if (!S.objs[k] && wallTaken(x, y, 'object')) { flash('This wall has graffiti on it: a wall holds graffiti or an object, not both.'); return; }
   checkpoint();
   if (remove || S.objs[k]) { delete S.objs[k]; flash(`Object removed from ${x}, ${y}.`); }
-  else { S.objs[k] = {}; flash(`${OBJ} placed on the ${TYPES[at(x, y)]} at ${x}, ${y}.`); }
+  else { S.objs[k] = {}; flash(`${OBJ} placed on the ${TYPES[at(x, y)]} at ${x}, ${y}.`); fillBlock(k); }
   changed();
 }
 
@@ -824,7 +899,7 @@ function openSelect(x, y) {
   const k = `${x},${y}`, v = at(x, y), wall = v === 1 && exposed(x, y), o = canHold(x, y) ? S.objs[k] : null;
   selWhere.textContent = `${x}, ${y} · ${v === 1 && !wall ? 'solid rock' : LABEL[TYPES[v]].toLowerCase()}`;
   selIns.hidden = !wall || !!o; selText.value = S.ins[k] || '';   // a wall shows graffiti or an object, never both
-  selObj.hidden = !o; selName.value = o?.name || ''; selNote.value = o?.text || '';
+  selObj.hidden = !o; selName.value = o?.name || ''; selNote.value = o?.text || ''; if (o) showBlock(o);
   selNone.hidden = wall || !!o;
   selNone.textContent = canHold(x, y) ? 'Nothing here yet.' : 'Nothing can go here: objects sit on floors, walls and corridors, graffiti on walls.';
   selToggle.style.visibility = canHold(x, y) && !(wall && !o && S.ins[k]) ? '' : 'hidden'; selToggle.textContent = o ? 'Remove object' : `Add object ${OBJ}`;
@@ -841,8 +916,8 @@ function applySelect() {
   if (!selecting) return;
   const [x, y] = selecting, k = `${x},${y}`;
   if (!selObj.hidden && S.objs[k]) {
-    const next = {}, name = cleanLine(selName.value, 40), text = cleanLine(selNote.value, 200);
-    if (name) next.name = name; if (text) next.text = text;
+    const next = {}, name = cleanLine(selName.value, 40), text = cleanLine(selNote.value, 200), block = S.objs[k].block;
+    if (name) next.name = name; if (text) next.text = text; if (block) next.block = block;
     if (JSON.stringify(next) !== JSON.stringify(S.objs[k])) { checkpoint(); S.objs[k] = next; changed(); }
   }
   if (!selIns.hidden) sprayAt(x, y, selText.value);
@@ -853,7 +928,7 @@ selToggle.onclick = () => {
   if (!S.objs[k] && isWall(x, y) && cleanWrite(selText.value)) { flash('Wipe the graffiti first: a wall holds graffiti or an object, not both.'); return; }
   applySelect(); checkpoint();
   if (S.objs[k]) { delete S.objs[k]; flash(`Object removed from ${x}, ${y}.`); }
-  else S.objs[k] = {};
+  else { S.objs[k] = {}; fillBlock(k); }
   changed(); selecting = null; openSelect(x, y);
   if (S.objs[k]) setTimeout(() => selName.focus(), 0);
 };

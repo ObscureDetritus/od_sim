@@ -15,10 +15,13 @@ On the server everything lives in one folder:
 ├── souls/
 │   └── <name>.md      one file per soul, in the Soul Moulder template
 └── maps/
-    └── <name>.json    one file per map: tiles, objects (⌖ on floors, walls, corridors, each with an optional name and description) + graffiti on its walls (persists between runs)
+    └── <name>.json    one file per map: tiles, objects (⌖ on floors, walls, corridors, each holding an Are.na block) + graffiti on its walls (persists between runs)
 ```
 
 - Read by agents: `https://api.obscuredetritus.online/world.md`, `…/souls/<name>.md` and `…/maps/<name>.json`
+- Changed by agents during a run (`POST …/maps/ops`, shared limit of 60 a minute):
+  - spray a wall: `{"op": "write", "slug": "<map>", "x": 4, "y": 2, "text": "up to 40 characters"}` (empty text wipes it)
+  - pick an object up: `{"op": "pick", "slug": "<map>", "x": 6, "y": 7}` → `{"picked": {x, y, block, …}}`; it is gone from the map for the next runs too
 - Used by the pages: see the top of `od_api.py`
 - Backups every 12 hours (00:00 and 12:00): `/var/backups/obscuredetritus/od-DATE.tar.gz`, kept 14 days
 - Settings: `/etc/obscuredetritus.env` (root only) · service: `obscuredetritus`
