@@ -236,7 +236,7 @@ def apply(w, op):
 # Only these fields are kept; anything else a visitor sends is dropped. Every value is plain text.
 SOUL_TEXT = ['id', 'role', 'objective', 'origin', 'worldview', 'tone', 'include', 'exclude', 'format']
 SOUL_LISTS = {'modifiers': ['amt', 'trigger'], 'relations': ['target', 'attitude'], 'secrets': ['secret', 'reveal'],
-              'memories': ['kind', 'text'], 'actions': ['act'], 'negatives': ['rule']}
+              'memories': ['kind', 'text'], 'negatives': ['rule']}
 MAX_SOUL_ITEMS = 40
 # The inventory: what a soul holds, e.g. notes picked up on maps. It changes during runs, so like graffiti on a map
 # it belongs to the server: Soul Moulder saves keep it as it is, and it doesn't count towards the soul's REV.
@@ -392,7 +392,6 @@ def parse_soul_markdown(text):
                 if (m := re.match(r'^\*Never use:\*\s*(.*)$', x)): out['exclude'] = m.group(1)
         elif label == 'Output Formatting': out['format'] = v
         elif (m := re.match(r'^Memory_\d+ \((.*)\)$', label)): out['memories'].append({'kind': m.group(1), 'text': v})
-        elif label == 'Permitted Interactions': out['actions'] = [{'act': x} for x in subs]
         elif label == 'Negative Constraints': out['negatives'] = [{'rule': x} for x in subs]
         elif (m := INVENTORY_RE.match(label)) and len(out['inventory']) < MAX_INVENTORY:
             it = {'kind': 'note', 'text': plain_line(v, MAX_NOTE)}
@@ -466,10 +465,7 @@ def soul_markdown(d, inventory=()):
     L += ['', '## 5. Pre-loaded Memory']
     for i, r in enumerate(rows('memories')):
         f(f"Memory_{i + 1:02d} ({r['kind'].strip() or 'Note'})", r['text'])
-    L += ['', '## 6. Action Space & Hard Constraints']
-    f('Permitted Interactions', '')
-    for r in rows('actions'):
-        sub(r['act'].strip())
+    L += ['', '## 6. Hard Constraints']   # what everyone may do lives in the Director's stage directions
     f('Negative Constraints', '')
     for r in rows('negatives'):
         sub(r['rule'].strip())

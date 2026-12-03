@@ -186,10 +186,9 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
         </div>
       </div>
 
-      <div class="section collapsible later" title="Fill in once the world and event cycle are defined">
-        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Action space and constraints</div>
+      <div class="section collapsible" title="What this character can't do. For example, &quot;Corvo may not leave the gate&quot;, or &quot;Kip can't read notes&quot;.">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Constraints</div>
         <div class="sec-body">
-          <div class="row"><label title="State changes it may request from the orchestrator">Actions</label><div class="list" data-list="actions"></div></div>
           <div class="row"><label title="Absolute rules it must not break">Never</label><div class="list" data-list="negatives"></div></div>
         </div>
       </div>
@@ -221,7 +220,7 @@ const blank = () => ({
   modifiers: [], relations: [],
   origin: '', worldview: '', secrets: [],
   tone: '', include: '', exclude: '', format: DEFAULT_FORMAT,
-  memories: [], actions: [], negatives: [],
+  memories: [], negatives: [],
   inventory: [],   // [{kind: 'note', text, map?, x?, y?}]: map/x/y say where it was picked up
 });
 // Repeatable rows: [field, placeholder, column width, datalist]
@@ -230,8 +229,7 @@ const LISTS = {
   relations: { add: 'Relation', cols: [['target', 'Entity_B'], ['attitude', 'Suspicious', null, 'dl-att']] },
   secrets:   { add: 'Secret',   cols: [['secret', 'Knows the well is dry'], ['reveal', 'asked twice by the same entity']] },
   memories:  { add: 'Memory',   cols: [['kind', 'Core Belief', '120px', 'dl-mem'], ['text', 'The environment is structurally unstable.']] },
-  actions:   { add: 'Action',   cols: [['act', 'Move(x,y)']] },
-  negatives: { add: 'Constraint', cols: [['rule', 'Do not acknowledge the physical hardware.']] },
+  negatives: { add: 'Constraint', cols: [['rule', 'Corvo may not leave the gate.']] },
 };
 
 // The shared soul library lives on the toolkit API (server/worldeater_api.py). ?api=URL overrides the address.
@@ -275,8 +273,7 @@ function toMarkdown() {
   f('Output Formatting', S.format);
   L.push('', '## 5. Pre-loaded Memory');
   rows('memories').forEach((r, i) => f(`Memory_${String(i + 1).padStart(2, '0')} (${r.kind.trim() || 'Note'})`, r.text));
-  L.push('', '## 6. Action Space & Hard Constraints');
-  f('Permitted Interactions', ''); rows('actions').forEach(r => sub(r.act.trim()));
+  L.push('', '## 6. Hard Constraints');   // what everyone may do lives in the Director's stage directions
   f('Negative Constraints', ''); rows('negatives').forEach(r => sub(r.rule.trim()));
   L.push('', '## 7. Mask');   // last, because the link is long
   f('Mask', S.mask);
@@ -317,7 +314,6 @@ function fromMarkdown(text) {
     }
     else if (label === 'Output Formatting') out.format = v;
     else if ((m = label.match(/^Memory_\d+ \((.*)\)$/))) out.memories.push({ kind: m[1], text: v });
-    else if (label === 'Permitted Interactions') out.actions = subs.map(s => ({ act: s }));
     else if (label === 'Negative Constraints') out.negatives = subs.map(s => ({ rule: s }));
     else if ((m = label.match(/^Note(?: \(([a-z0-9_-]{1,60}) (\d{1,2}),(\d{1,2})\))?$/))) out.inventory.push(m[1] ? { kind: 'note', text: v, map: m[1], x: +m[2], y: +m[3] } : { kind: 'note', text: v });
   }
