@@ -15,8 +15,10 @@ On the server everything lives in one folder:
 ├── souls/
 │   └── <name>.md      one file per soul, in the Soul Moulder template; its last section is the soul's inventory
 ├── stage_directions/
-│   ├── tools.md       the Director's tool catalog: every tool, which ones are default (edit by hand for now)
-│   └── rules.md       the Director's rules every agent follows, e.g. the output format (edit by hand for now)
+│   ├── director.md    the Director as a character (all four files are edited in the Director page)
+│   ├── rules.md       rules every agent follows, e.g. the output format
+│   ├── tools.md       every tool agents can have, which ones are default
+│   └── structure.md   how an event is paced: beats, what happens, when each moves on
 └── maps/
     └── <name>/        one folder per map
         ├── map.json   the drawing (name, size, tiles)

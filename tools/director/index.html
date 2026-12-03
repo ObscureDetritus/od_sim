@@ -4,7 +4,309 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Director</title>
-<style>html, body { margin: 0; height: 100%; background: #000; color-scheme: dark; }</style>
+<link rel="stylesheet" href="../../shared/ui.css?v=4">
+<style>
+#main { grid-template-columns: minmax(0, 1fr) minmax(0, 44%); }
+#form { overflow-y: auto; border-right: 1px solid var(--edge); }
+#preview { overflow: auto; padding: 12px 14px; }
+#md { margin: 0; font: 11px/1.5 var(--mono); color: var(--ink); white-space: pre-wrap; word-break: break-word; user-select: text; }
+#md .hd { color: var(--value); }
+#md .file { color: var(--draft); }
+.row { grid-template-columns: 110px minmax(0, 1fr); align-items: start; }
+.row > label { padding-top: 4px; }
+.row > label.wrap { white-space: normal; line-height: 1.25; }
+textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: vertical; line-height: 1.35; display: block; }
+.ui-field::placeholder { color: #4a4a4a; }
+.list { display: flex; flex-direction: column; gap: 4px; }
+.item { display: grid; gap: 4px; align-items: center; }
+.item .x { width: 22px; height: 22px; padding: 0; background: transparent; border: 0; border-radius: 2px; color: var(--text-dim);
+  display: inline-flex; align-items: center; justify-content: center; }
+.item .x:hover { background: var(--button-hover); color: var(--text); }
+.ui-add { height: 22px; width: 100%; background: transparent; border: 1px dashed var(--edge); border-radius: 2px; color: var(--text-dim);
+  display: flex; align-items: center; justify-content: center; gap: 5px; }
+.ui-add:hover { background: var(--button); color: var(--text); }
+.sec-head.fold { cursor: default; }
+.hint { color: var(--text-dim); font-size: 11px; line-height: 1.4; padding: 0 0 2px; }
+dialog.dlg { background: #0a0a0a; color: var(--text); border: 1px solid var(--edge); border-radius: 2px; padding: 14px 16px 12px;
+  width: min(440px, calc(100vw - 32px)); box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+dialog.dlg::backdrop { background: rgba(0,0,0,.6); }
+dialog.dlg h2 { margin: 0 0 8px; font-size: inherit; color: var(--value); font-weight: 600; }
+dialog.dlg p { margin: 0 0 12px; color: var(--text-dim); line-height: 1.35; }
+dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; }
+/* save status: green when saved for everyone, yellow while it's a draft */
+#status .saved, #status .saved b { color: var(--ok); } #status .saved .led { background: var(--ok); }
+#status .draft { color: var(--draft); } #status .draft .led { background: var(--draft); }
+@media (max-width: 760px) { #main { grid-template-columns: 1fr; grid-template-rows: 1fr 40%; } #form { border-right: 0; border-bottom: 1px solid var(--edge); } }
+</style>
 </head>
-<body></body>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-home" viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 12 12"><path d="M4.5 3L7.5 6 4.5 9"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 12 12"><path d="M3 6h6 M6 3v6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 12 12"><path d="M3.5 3.5l5 5 M8.5 3.5l-5 5"/></symbol>
+</svg>
+
+<dialog class="dlg" id="dAsk">
+  <form method="dialog">
+    <h2 id="askTitle"></h2>
+    <p id="askText"></p>
+    <div class="btns"><button class="ui-btn" value="cancel">Cancel</button><button class="ui-btn primary" value="ok" id="askOk"></button></div>
+  </form>
+</dialog>
+
+<div id="app">
+  <div id="toolbar">
+    <div class="l">
+      <a class="tool home" href="../../index.html" title="All tools"><svg class="i"><use href="#i-home"/></svg></a>
+      <div class="vsep"></div>
+      <div class="title" id="title">Director</div>
+    </div>
+    <div></div>
+    <div class="r">
+      <button class="ui-btn" id="bReload" title="Throw away your changes and load the Director everyone sees">Reload</button>
+      <button class="ui-btn" id="bSave" title="Save the Director for everyone (⌘S)">Save</button>
+      <button class="ui-btn" id="bExport">Export</button>
+      <div class="menu" id="mExport">
+        <button data-x="copy">Copy markdown</button>
+        <button data-x="md">Download .md</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="form">
+      <div class="section collapsible open" title="The Director as a character: how it speaks to the cast and runs the event">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Director</div>
+        <div class="sec-body">
+          <div class="row"><label title="What the Director is called">Name</label><input class="ui-field" data-k="director.name" placeholder="The Director"></div>
+          <div class="row"><label title="Who the Director is in the world">Lore</label><textarea class="ui-field" data-k="director.lore" rows="2" placeholder="Keeper of the red abbey's bells. Nobody has seen its face."></textarea></div>
+          <div class="row"><label title="How it speaks to the cast">Syntax and tone</label><input class="ui-field" data-k="director.tone" placeholder="Dry, ceremonial, never in a hurry."></div>
+          <div class="row"><label title="How the Director behaves: habits, rules it lives by, what it would never do">Behaviour</label><div class="list" data-list="behaviour"></div></div>
+        </div>
+      </div>
+
+      <div class="section collapsible open" title="Stage directions every agent follows, whoever they are">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Rules</div>
+        <div class="sec-body">
+          <div class="row"><label class="wrap" title="How every agent structures its reasoning and speech">Output format</label><textarea class="ui-field" data-k="rules.format" rows="2" placeholder="Internal reasoning must be enclosed in &lt;thought&gt; tags. Speech must be plain text."></textarea></div>
+          <div class="row"><label title="Rules every agent follows">Rules</label><div class="list" data-list="rules"></div></div>
+        </div>
+      </div>
+
+      <div class="section collapsible open" title="Every tool an agent can have. Everyone gets the default ones; souls add or remove tools in Soul Moulder">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Tools</div>
+        <div class="sec-body">
+          <div class="row"><label title="Name, who gets it, and what the agent is told it does">Tools</label><div>
+            <div class="hint">The name is what souls list in Soul Moulder: lowercase, no spaces. The description is what the agent is told.</div>
+            <div class="list" data-list="tools"></div></div></div>
+        </div>
+      </div>
+
+      <div class="section collapsible open" title="How an event is paced: beats in order, each with what happens and when it moves on">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Structure</div>
+        <div class="sec-body">
+          <div class="row"><label title="The event's beats, in order">Beats</label><div class="list" data-list="structure"></div></div>
+        </div>
+      </div>
+    </div>
+    <div id="preview"><pre id="md"></pre></div>
+  </div>
+
+  <div id="status">
+    <div class="cell"><i class="led" id="led"></i><span id="sFill"></span></div>
+    <div class="cell" id="sFile">stage_directions/</div>
+    <div class="cell grow" id="sMsg"></div>
+    <div class="cell"><i class="led" id="sLed"></i><span id="sSave"></span></div>
+    <div class="cell" id="sWords"></div>
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------- model
+// The Director lives on the server in stage_directions/: director.md, rules.md, tools.md, structure.md.
+// This page edits all four and saves them together (POST /stage_directions/ops).
+const KEY = 'od.director.v1';
+const API = (new URLSearchParams(location.search).get('api')
+  || (['localhost', '127.0.0.1', ''].includes(location.hostname) ? 'http://127.0.0.1:8787' : 'https://api.obscuredetritus.online')).replace(/\/$/, '');
+const blank = () => ({
+  director: { name: '', lore: '', tone: '', behaviour: [] },
+  rules: { format: '', rules: [] },
+  tools: [],        // [{name, default: 'yes'|'no', text}] here; the server takes default as true/false
+  structure: [],    // [{name, happens, until}]
+});
+// Repeatable rows: where they live in S, and [field, placeholder, column width, choices (makes it a drop-down)]
+const LISTS = {
+  behaviour: { at: () => S.director.behaviour, set: v => S.director.behaviour = v, add: 'Behaviour', cols: [['rule', 'Never explains its reasons.']] },
+  rules:     { at: () => S.rules.rules, set: v => S.rules.rules = v, add: 'Rule', cols: [['rule', 'Speak only to characters in the same room.']] },
+  tools:     { at: () => S.tools, set: v => S.tools = v, add: 'Tool',
+               cols: [['name', 'play_piano', '120px'], ['default', '', '146px', [['yes', 'Everyone'], ['no', 'Added per soul']]], ['text', 'What the agent is told the tool does']] },
+  structure: { at: () => S.structure, set: v => S.structure = v, add: 'Beat',
+               cols: [['name', 'Arrival', '110px'], ['happens', 'What happens'], ['until', 'Moves on when…']] },
+};
+
+let S = blank(), rev = null, dirty = false;
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (saved && saved.S) { S = { ...blank(), ...saved.S }; rev = saved.rev ?? null; dirty = !!saved.dirty; }
+} catch {}
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ S, rev, dirty })); } catch {} };
+const fromServer = d => ({ ...blank(), ...d, tools: (d.tools || []).map(t => ({ ...t, default: t.default ? 'yes' : 'no' })) });
+const toServer = () => ({ ...S, tools: S.tools.filter(t => t.name.trim()).map(t => ({ ...t, name: t.name.trim(), default: t.default === 'yes' })) });
+
+// ---------------------------------------------------------------- markdown (the same four files the server writes)
+const TOOLS_HEAD = `# Tools
+
+Every tool an agent can have. Tools marked (default) are given to every soul; a soul can add or remove tools
+in Soul Moulder. Each line is what the agent is told the tool does.`;
+const ml = v => String(v || '').trim().replace(/\r/g, '').split('\n').join('\n    ');
+const f = (label, v) => `*   **${label}:**${String(v ?? '').trim() ? ' ' + ml(v) : ''}`;
+const sub = s => `    *   ${ml(s)}`;
+const filled = (list, k) => list.filter(r => String(r[k] || '').trim());
+function files() {
+  const d = S.director, r = S.rules;
+  return {
+    'director.md': ['# Director', '', 'The Director as a character: how it speaks to the cast and runs the event.', '',
+      f('Name', d.name), f('Lore', d.lore), f('Syntax/Tone', d.tone), f('Behaviour', ''), ...filled(d.behaviour, 'rule').map(x => sub(x.rule))].join('\n') + '\n',
+    'rules.md': ['# Rules', '', 'Stage directions every agent follows, whoever they are.', '',
+      f('Output Format', r.format), f('Rules', ''), ...filled(r.rules, 'rule').map(x => sub(x.rule))].join('\n') + '\n',
+    'tools.md': [TOOLS_HEAD, '', ...S.tools.filter(t => t.name.trim()).map(t => `*   **${t.name.trim()}**${t.default === 'yes' ? ' (default)' : ''}: ${String(t.text || '').trim().replace(/\s+/g, ' ')}`)].join('\n') + '\n',
+    'structure.md': ['# Structure', '', 'How an event is paced: beats in order, each with what happens and when it moves on.', '',
+      ...S.structure.filter(b => b.name.trim() || b.happens.trim() || b.until.trim()).flatMap((b, i) =>
+        [f(`Beat ${i + 1}${b.name.trim() ? ` (${b.name.trim()})` : ''}`, b.happens), ...(b.until.trim() ? [sub(`*Moves on when:* ${b.until.trim()}`)] : [])])].join('\n') + '\n',
+  };
+}
+const allMarkdown = () => Object.entries(files()).map(([n, t]) => `<!-- stage_directions/${n} -->\n${t}`).join('\n');
+
+// ---------------------------------------------------------------- form
+const $ = s => document.querySelector(s);
+const getK = k => k.split('.').reduce((o, p) => o[p], S);
+const setK = (k, v) => { const ps = k.split('.'), last = ps.pop(); ps.reduce((o, p) => o[p], S)[last] = v; };
+function bindScalars() {
+  document.querySelectorAll('[data-k]').forEach(el => { el.value = getK(el.dataset.k) ?? ''; el.oninput = () => { setK(el.dataset.k, el.value); changed(); }; });
+}
+function renderList(name) {
+  const box = document.querySelector(`[data-list="${name}"]`), def = LISTS[name], rows = def.at();
+  box.innerHTML = '';
+  rows.forEach((row, i) => {
+    const item = document.createElement('div'); item.className = 'item';
+    item.style.gridTemplateColumns = def.cols.map(c => c[2] || 'minmax(0, 1fr)').join(' ') + ' 22px';
+    for (const [k, ph, , choices] of def.cols) {
+      if (choices) {
+        const sel = document.createElement('select'); sel.className = 'ui-field';
+        for (const [v, label] of choices) sel.append(new Option(label, v));
+        if (!choices.some(([v]) => v === row[k])) row[k] = choices[0][0];
+        sel.value = row[k]; sel.onchange = () => { row[k] = sel.value; changed(); };
+        item.appendChild(sel); continue;
+      }
+      const inp = document.createElement('input'); inp.className = 'ui-field'; inp.value = row[k] ?? ''; inp.placeholder = ph;
+      inp.oninput = () => {
+        if (name === 'tools' && k === 'name') {   // tool names: lowercase letters, digits and _, starting with a letter
+          const clean = inp.value.toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '').replace(/^[^a-z]+/, '').slice(0, 32);
+          if (clean !== inp.value) inp.value = clean;
+        }
+        row[k] = inp.value; changed();
+      };
+      item.appendChild(inp);
+    }
+    const x = document.createElement('button'); x.className = 'x'; x.title = `Remove ${def.add.toLowerCase()}`;
+    x.innerHTML = '<svg class="i s"><use href="#i-x"/></svg>';
+    x.onclick = () => { rows.splice(i, 1); renderList(name); changed(); };
+    item.appendChild(x); box.appendChild(item);
+  });
+  const add = document.createElement('button'); add.className = 'ui-add';
+  add.innerHTML = `<svg class="i s"><use href="#i-plus"/></svg>${def.add}`;
+  add.onclick = () => {
+    rows.push(Object.fromEntries(def.cols.map(c => [c[0], c[3] ? c[3][0][0] : ''])));
+    renderList(name); changed();
+    box.querySelectorAll('.item')[rows.length - 1]?.querySelector('input')?.focus();
+  };
+  box.appendChild(add);
+}
+const renderAll = () => { bindScalars(); Object.keys(LISTS).forEach(renderList); changed(); };
+document.querySelectorAll('.section.collapsible .sec-head').forEach(h => h.onclick = () => h.parentElement.classList.toggle('open'));
+
+// ---------------------------------------------------------------- preview, status
+const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+let loading = false;   // true while the form is filled from the server, so it doesn't count as an edit
+function changed() {
+  if (!loading) dirty = true;
+  saveState();
+  const md = allMarkdown();
+  $('#md').innerHTML = md.split('\n').map(l => l.startsWith('<!--') ? `<span class="file">${esc(l)}</span>` : l.startsWith('#') ? `<span class="hd">${esc(l)}</span>` : esc(l)).join('\n');
+  const tools = S.tools.filter(t => t.name.trim()), beats = S.structure.filter(b => b.happens.trim() || b.name.trim());
+  $('#sFill').innerHTML = `<b>${tools.length}</b>&nbsp;tools (${tools.filter(t => t.default === 'yes').length} default) · <b>${beats.length}</b>&nbsp;beats`;
+  $('#sWords').innerHTML = `<b>${(md.replace(/<!--.*?-->/g, '').match(/\S+/g) || []).length}</b>&nbsp;words`;
+  persist();
+}
+let flashTimer = 0;
+function flash(t) { sMsg.textContent = t; clearTimeout(flashTimer); flashTimer = setTimeout(() => sMsg.textContent = '', 6000); }
+function saveState() {
+  const saved = rev !== null && !dirty;
+  sSave.textContent = saved ? 'saved for everyone' : 'draft';
+  sSave.title = saved ? 'This matches the Director everyone sees' : 'Being worked on: not saved for everyone yet';
+  sSave.parentElement.classList.toggle('saved', saved);
+  sSave.parentElement.classList.toggle('draft', !saved);
+}
+// yes/no dialog; the text goes in as plain text, never as HTML
+function ask(title, text, okLabel) {
+  askTitle.textContent = title; askText.textContent = text; askOk.textContent = okLabel;
+  return new Promise(resolve => {
+    dAsk.returnValue = 'cancel';
+    dAsk.addEventListener('close', () => resolve(dAsk.returnValue === 'ok'), { once: true });
+    dAsk.showModal(); dAsk.querySelector('button[value="cancel"]').focus();
+  });
+}
+
+// ---------------------------------------------------------------- server
+function load(data, r) { loading = true; S = fromServer(data); rev = r; dirty = false; renderAll(); loading = false; persist(); saveState(); }
+async function fetchStage() {
+  const r = await fetch(API + '/stage_directions', { cache: 'no-store' });
+  if (!r.ok) throw new Error('server');
+  return r.json();
+}
+async function boot() {
+  loading = true; renderAll(); loading = false; saveState();
+  let e;
+  try { e = await fetchStage(); } catch { flash("Can't reach the server. Showing what this browser kept."); return; }
+  if (!dirty) { load(e.data, e.rev); return; }
+  if (e.rev !== rev) flash('You have unsaved changes from before. Saving will ask before replacing what others saved meanwhile.');
+  else flash('Your unsaved changes are kept.');
+}
+async function save(force = false) {
+  let res;
+  try {
+    const r = await fetch(API + '/stage_directions/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ op: 'save', data: toServer(), base_rev: rev, force }) });
+    res = { status: r.status, body: await r.json().catch(() => ({})) };
+  } catch { flash("Can't reach the server. Your changes are kept in this browser; try saving again later."); return; }
+  if (res.status === 200) { load(res.body.data, res.body.rev); flash('Saved the Director for everyone.'); return; }
+  if (res.status === 409 && res.body.conflict) {
+    if (await ask('Replace the saved Director?', 'Someone else saved the Director after you opened it. Saving will replace their version for everyone.', 'Replace')) return save(true);
+    return;
+  }
+  flash(res.body.error || 'Saving failed.');
+}
+bSave.onclick = () => save();
+document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); } });
+bReload.onclick = async () => {
+  if (dirty && !(await ask('Reload the Director?', 'Your unsaved changes will be lost.', 'Discard'))) return;
+  try { const e = await fetchStage(); load(e.data, e.rev); flash('Loaded the Director everyone sees.'); }
+  catch { flash("Can't reach the server."); }
+};
+bExport.onclick = e => { e.stopPropagation(); mExport.classList.toggle('open'); };
+document.addEventListener('click', () => mExport.classList.remove('open'));
+mExport.onclick = async e => {
+  const x = e.target.dataset.x; if (!x) return;
+  const md = allMarkdown();
+  if (x === 'copy') { try { await navigator.clipboard.writeText(md); flash('Copied.'); } catch {} }
+  if (x === 'md') {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+    a.download = 'stage_directions.md'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+};
+
+boot();
+</script>
+</body>
 </html>
