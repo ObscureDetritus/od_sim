@@ -468,8 +468,9 @@ def apply_soul(op):
 
 # ---------------------------------------------------------------- maps (MapGen's shared library, with writing on the walls)
 # One file per map: maps/SLUG.json = {name, width, height, legend, tiles, objects, inscriptions}.
-# objects = [{x, y, block?}]: things placed on top of a floor, wall or corridor (the tile stays), each holding an
-# Are.na block, which says what the object is. MapGen places them; agents pick
+# objects = [{x, y, text?, block?}]: notes placed on top of a floor, wall or corridor (the tile stays). Each holds the
+# text (up to 2000 characters) of a random block from the Are.na channel npc-dialogues; block is that block's id.
+# Only MapGen places them (agents read them, they can't write on them); agents pick
 # them up during a run ({"op": "pick"}), which takes them off the map for the next runs too. Like graffiti, picks
 # don't count as changes to the drawing, so they never block a MapGen save (a save puts back what MapGen sends).
 # inscriptions = {"x,y": "text"}: what is written on each wall. Saving the tiles never changes it; only wall
@@ -479,10 +480,7 @@ MAP_CHARS = set(MAP_LEGEND.values())
 COORD_RE = re.compile(r'(\d{1,2}),(\d{1,2})')
 MAX_INSCRIPTION, MAX_INSCRIPTIONS = 40, 1000
 MAX_OBJECTS = 1000
-# an object's Are.na block: plain data only. Pictures and files must live on Are.na's own hosts.
-BLOCK_CLASSES = {'Image', 'Text', 'Link', 'Media', 'Attachment', 'Channel'}
-BLOCK_URL = {'image': re.compile(r'https://images\.are\.na/[A-Za-z0-9._~%/=+-]{1,600}(\?[A-Za-z0-9._~%&=+-]{0,200})?'),
-             'file': re.compile(r'https://attachments\.are\.na/[A-Za-z0-9._~%/=+-]{1,400}(\?[A-Za-z0-9._~%&=+-]{0,200})?')}
+MAX_NOTE = 2000   # characters of text on a note, one plain line
 OBJECT_TILES = set('#.:')   # wall, floor, corridor
 _map_cache = {}
 
@@ -555,22 +553,8 @@ def plain_line(v, n):
     return re.sub(r'\s+', ' ', ''.join(c for c in v if c.isprintable() or c.isspace())).strip()[:n] if isinstance(v, str) else ''
 
 
-def clean_block(b):
-    """{id, class, title?, text?, image?, file?}: which Are.na block an object holds. Anything else is dropped."""
-    if not isinstance(b, dict) or type(b.get('id')) is not int or not 0 < b['id'] < 10 ** 12:
-        return None
-    out = {'id': b['id'], 'class': b.get('class') if b.get('class') in BLOCK_CLASSES else 'Text'}
-    for key, n in (('title', 120), ('text', 500)):
-        if v := plain_line(b.get(key), n):
-            out[key] = v
-    for key, rx in BLOCK_URL.items():
-        if isinstance(b.get(key), str) and rx.fullmatch(b[key]):
-            out[key] = b[key]
-    return out
-
-
 def clean_objects(items, tiles):
-    """[{x, y, block?}] on walls, floors and corridors only, one per cell, in reading order."""
+    """[{x, y, text?, block?}] on walls, floors and corridors only, one per cell, in reading order. Text is one plain line."""
     seen = {}
     if not isinstance(items, list):
         return []
@@ -578,8 +562,10 @@ def clean_objects(items, tiles):
         x, y = (o.get('x'), o.get('y')) if isinstance(o, dict) else (None, None)
         if type(x) is int and type(y) is int and 0 <= y < len(tiles) and 0 <= x < len(tiles[y]) and tiles[y][x] in OBJECT_TILES:
             out = {'x': x, 'y': y}
-            if block := clean_block(o.get('block')):
-                out['block'] = block
+            if text := plain_line(o.get('text'), MAX_NOTE):
+                out['text'] = text
+            if type(o.get('block')) is int and 0 < o['block'] < 10 ** 12:
+                out['block'] = o['block']   # the Are.na block the text came from
             seen[(y, x)] = out
     return [seen[k] for k in sorted(seen)]
 
