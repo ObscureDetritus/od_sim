@@ -9,10 +9,10 @@ Data layout (OD_DATA, default: the folder this file is in):
   souls/SLUG.md      one file per soul, in the Soul Moulder template; SLUG = Character ID, lowercase, [a-z0-9_-].
                      Its last section, "## 7. Inventory", lists what the soul holds (notes picked up on maps).
                      "## 6. Tools" lists only how the soul differs from the default tools (Added / Removed).
-  stage_directions/tools.md   the Director's tool catalog: every tool agents can have, which ones every soul
+  stage_directions/tools.md   the Orchestrator's tool catalog: every tool agents can have, which ones every soul
                      gets by default, and what each does (written for the model). Edited by hand for now.
-  stage_directions/           the Director (edited in the Director page):
-    director.md        the Director as a character: name, lore, tone, behaviour
+  stage_directions/           the Orchestrator (edited in the Orchestrator page):
+    orchestrator.md        the Orchestrator as a character: name, lore, tone, behaviour
     rules.md           rules every agent follows: output format and a list of rules
     tools.md           every tool agents can have, which ones every soul gets by default, and what each does
     structure.md       how an event is paced: beats in order, each with what happens and when it moves on
@@ -72,12 +72,12 @@ Maps (MapGen): a shared library of maps whose walls can be written on. The writi
                             {"op": "delete", "slug", "base_rev"}
                             REV is a fingerprint of the drawing only, so wall writes and picks never block a save.
 
-Stage directions (the Director):
+Stage directions (the Orchestrator):
   GET  /stage_directions/tools      -> {"tools": [{"name", "default", "text"}]}
   GET  /stage_directions/tools.md   -> the catalog as markdown
   GET  /stage_directions/rules.md   -> the rules every agent follows (e.g. how to format its output)
-  GET  /stage_directions/director.md, /stage_directions/structure.md -> the Director as a character; the pacing
-  GET  /stage_directions            -> {"rev", "data": {"director", "rules", "tools", "structure"}} (the Director page)
+  GET  /stage_directions/orchestrator.md, /stage_directions/structure.md -> the Orchestrator as a character; the pacing
+  GET  /stage_directions            -> {"rev", "data": {"orchestrator", "rules", "tools", "structure"}} (the Orchestrator page)
   POST /stage_directions/ops        -> {"op": "save", "data": {...}, "base_rev", "force"}: writes all four files;
                                        409 {"conflict": true} when someone else saved since BASE_REV
   GET  /status                      -> {"now", "activities": [{"id", "soul", "doing", "map", "x", "y", "since", "until"}]}
@@ -115,7 +115,7 @@ WORLD_DIR, SOULS_DIR, MAPS_DIR = os.path.join(ROOT, 'world'), os.path.join(ROOT,
 STAGE_DIR = os.path.join(ROOT, 'stage_directions')
 TOOLS_MD = os.path.join(STAGE_DIR, 'tools.md')
 RULES_MD = os.path.join(STAGE_DIR, 'rules.md')
-DIRECTOR_MD = os.path.join(STAGE_DIR, 'director.md')
+ORCHESTRATOR_MD = os.path.join(STAGE_DIR, 'orchestrator.md')
 STRUCTURE_MD = os.path.join(STAGE_DIR, 'structure.md')
 DATA = os.path.join(WORLD_DIR, 'world.json')
 WORLD_MD = os.path.join(WORLD_DIR, 'world.md')
@@ -263,7 +263,7 @@ def apply(w, op):
 
 # ---------------------------------------------------------------- souls (Soul Moulder's shared library)
 # Only these fields are kept; anything else a visitor sends is dropped. Every value is plain text.
-SOUL_TEXT = ['id', 'lore', 'goals', 'tone']   # output format: the Director's rules.md; origin: the Director too
+SOUL_TEXT = ['id', 'lore', 'goals', 'tone']   # output format: the Orchestrator's rules.md; origin: the Orchestrator too
 # modifiers: what makes the status the character plays go high or low ({to: high|low, when})
 SOUL_LISTS = {'modifiers': ['to', 'when'], 'relations': ['target', 'attitude'], 'behaviour': ['rule'],
               'secrets': ['secret', 'reveal'], 'memories': ['text'], 'include': ['word'], 'exclude': ['word']}
@@ -603,7 +603,7 @@ def apply_soul(op):
         return 200, {'deleted': slug}
     raise Bad('unknown op')
 
-# ---------------------------------------------------------------- stage directions: the Director's tool catalog
+# ---------------------------------------------------------------- stage directions: the Orchestrator's tool catalog
 # stage_directions/tools.md lists every tool an agent can have. "(default)" tools are given to every soul; a soul's
 # file adds or removes tools by name. The runner gives each agent exactly its resulting list.
 DEFAULT_TOOLS_MD = """# Tools
@@ -625,11 +625,11 @@ Stage directions every agent follows, whoever they are.
 ## Output format
 Internal reasoning must be enclosed in <thought> tags. Speech must be plain text.
 """
-DEFAULT_DIRECTOR_MD = """# Director
+DEFAULT_ORCHESTRATOR_MD = """# Orchestrator
 
-The Director as a character: how it speaks to the cast and runs the event.
+The Orchestrator as a character: how it speaks to the cast and runs the event.
 
-*   **Name:** The Director
+*   **Name:** The Orchestrator
 *   **Lore:**
 *   **Syntax/Tone:**
 *   **Behaviour:**
@@ -694,16 +694,16 @@ def read_text(path, default):
 
 
 def read_stage():
-    """The Director's four files as form data, plus a REV over all of them."""
-    texts = [read_text(p, d) for p, d in ((DIRECTOR_MD, DEFAULT_DIRECTOR_MD), (RULES_MD, DEFAULT_RULES_MD),
+    """The Orchestrator's four files as form data, plus a REV over all of them."""
+    texts = [read_text(p, d) for p, d in ((ORCHESTRATOR_MD, DEFAULT_ORCHESTRATOR_MD), (RULES_MD, DEFAULT_RULES_MD),
                                           (TOOLS_MD, DEFAULT_TOOLS_MD), (STRUCTURE_MD, DEFAULT_STRUCTURE_MD))]
-    director = {'name': '', 'lore': '', 'tone': '', 'behaviour': []}
+    orchestrator = {'name': '', 'lore': '', 'tone': '', 'behaviour': []}
     for fd in md_fields(texts[0]):
         v = fd['value'].strip()
-        if fd['label'] == 'Name': director['name'] = v
-        elif fd['label'] == 'Lore': director['lore'] = v
-        elif fd['label'] == 'Syntax/Tone': director['tone'] = v
-        elif fd['label'] == 'Behaviour': director['behaviour'] = [{'rule': x} for x in fd['subs']]
+        if fd['label'] == 'Name': orchestrator['name'] = v
+        elif fd['label'] == 'Lore': orchestrator['lore'] = v
+        elif fd['label'] == 'Syntax/Tone': orchestrator['tone'] = v
+        elif fd['label'] == 'Behaviour': orchestrator['behaviour'] = [{'rule': x} for x in fd['subs']]
     rules = {'format': '', 'rules': []}
     for fd in md_fields(texts[1]):
         if fd['label'] == 'Output Format': rules['format'] = fd['value'].strip()
@@ -716,7 +716,7 @@ def read_stage():
             until = next((m2.group(1) for x in fd['subs'] if (m2 := re.match(r'^\*Moves on when:\*\s*(.*)$', x, re.S))), '')
             structure.append({'name': m.group(1) or '', 'happens': fd['value'].strip(), 'until': until})
     return {'rev': fingerprint('\x00'.join(texts)),
-            'data': {'director': director, 'rules': rules, 'tools': parse_tools(texts[2]), 'structure': structure}}
+            'data': {'orchestrator': orchestrator, 'rules': rules, 'tools': parse_tools(texts[2]), 'structure': structure}}
 
 
 def clean_stage(d):
@@ -724,14 +724,14 @@ def clean_stage(d):
         raise Bad('data must be an object')
     t = lambda v, n=MAX_PUBLIC_TEXT: text_of(v if isinstance(v, str) else '', n).strip()
     items = lambda v, cols, n=MAX_SOUL_ITEMS: [{c: t(it.get(c)) for c in cols} for it in (v if isinstance(v, list) else [])[:n] if isinstance(it, dict)]
-    dr = d.get('director') if isinstance(d.get('director'), dict) else {}
+    dr = next((d[k] for k in ('orchestrator', 'director') if isinstance(d.get(k), dict)), {})   # 'director': pages from before the rename
     ru = d.get('rules') if isinstance(d.get('rules'), dict) else {}
     tools, seen = [], set()
     for it in (d.get('tools') if isinstance(d.get('tools'), list) else [])[:60]:
         if isinstance(it, dict) and isinstance(it.get('name'), str) and TOOL_NAME_RE.fullmatch(it['name']) and it['name'] not in seen:
             seen.add(it['name'])
             tools.append({'name': it['name'], 'default': it.get('default') is True, 'text': plain_line(it.get('text'), 600)})
-    return {'director': {'name': t(dr.get('name'), 80), 'lore': t(dr.get('lore')), 'tone': t(dr.get('tone')),
+    return {'orchestrator': {'name': t(dr.get('name'), 80), 'lore': t(dr.get('lore')), 'tone': t(dr.get('tone')),
                          'behaviour': [r for r in items(dr.get('behaviour'), ['rule']) if r['rule']]},
             'rules': {'format': t(ru.get('format')), 'rules': [r for r in items(ru.get('rules'), ['rule']) if r['rule']]},
             'tools': tools,
@@ -743,8 +743,8 @@ def stage_markdown(d):
     ml = lambda v: str(v or '').strip().replace('\r', '').replace('\n', '\n    ')
     f = lambda label, v: f'*   **{label}:**' + (' ' + ml(v) if str(v or '').strip() else '')
     sub = lambda x: '    *   ' + ml(x)
-    dr, ru = d['director'], d['rules']
-    director = ['# Director', '', 'The Director as a character: how it speaks to the cast and runs the event.', '',
+    dr, ru = d['orchestrator'], d['rules']
+    orchestrator = ['# Orchestrator', '', 'The Orchestrator as a character: how it speaks to the cast and runs the event.', '',
                 f('Name', dr['name']), f('Lore', dr['lore']), f('Syntax/Tone', dr['tone']), f('Behaviour', '')] + [sub(r['rule']) for r in dr['behaviour']]
     rules = ['# Rules', '', 'Stage directions every agent follows, whoever they are.', '',
              f('Output Format', ru['format']), f('Rules', '')] + [sub(r['rule']) for r in ru['rules']]
@@ -755,18 +755,18 @@ def stage_markdown(d):
         structure.append(f(f"Beat {i + 1}" + (f" ({b['name']})" if b['name'] else ''), b['happens']))
         if b['until']:
             structure.append(sub(f"*Moves on when:* {b['until']}"))
-    return {DIRECTOR_MD: '\n'.join(director) + '\n', RULES_MD: '\n'.join(rules) + '\n',
+    return {ORCHESTRATOR_MD: '\n'.join(orchestrator) + '\n', RULES_MD: '\n'.join(rules) + '\n',
             TOOLS_MD: '\n'.join(tools) + '\n', STRUCTURE_MD: '\n'.join(structure) + '\n'}
 
 
 def apply_stage(op):
-    """Save the Director's four files. Returns (status, body). Call with lock held."""
+    """Save the Orchestrator's four files. Returns (status, body). Call with lock held."""
     if op.get('op') != 'save':
         raise Bad('unknown op')
     base = op.get('base_rev')
     cur = read_stage()
     if not op.get('force') and base != cur['rev']:
-        return 409, {'error': 'someone else saved the Director since you opened it', 'conflict': True}
+        return 409, {'error': 'someone else saved the Orchestrator since you opened it', 'conflict': True}
     for path, text in stage_markdown(clean_stage(op.get('data'))).items():
         write_file(path, text)
     _tools_cache[0] = None
@@ -1352,8 +1352,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == '/stage_directions':
             with lock:
                 return self.reply(200, read_stage())
-        if url.path in ('/stage_directions/director.md', '/stage_directions/structure.md'):
-            path, default = (DIRECTOR_MD, DEFAULT_DIRECTOR_MD) if 'director' in url.path else (STRUCTURE_MD, DEFAULT_STRUCTURE_MD)
+        if url.path in ('/stage_directions/orchestrator.md', '/stage_directions/director.md', '/stage_directions/structure.md'):
+            path, default = (STRUCTURE_MD, DEFAULT_STRUCTURE_MD) if 'structure' in url.path else (ORCHESTRATOR_MD, DEFAULT_ORCHESTRATOR_MD)
             return self.reply(200, read_text(path, default), 'text/markdown; charset=utf-8')
         if url.path in ('/stage_directions/rules', '/stage_directions/rules.md'):
             try:
@@ -1459,7 +1459,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(code, body)
 
     def stage_op(self, op):
-        if not allow(self.visitor(), 'soul'):   # the Director's saves share the souls' limit
+        if not allow(self.visitor(), 'soul'):   # the Orchestrator's saves share the souls' limit
             return self.reply(429, {'error': 'Too many saves at once. Try again in a minute.'})
         try:
             with lock:
@@ -1493,8 +1493,17 @@ if __name__ == '__main__':
     os.makedirs(SOULS_DIR, exist_ok=True)
     os.makedirs(MAPS_DIR, exist_ok=True)
     migrate_maps()
-    for path, text in ((TOOLS_MD, DEFAULT_TOOLS_MD), (RULES_MD, DEFAULT_RULES_MD), (DIRECTOR_MD, DEFAULT_DIRECTOR_MD),
-                       (STRUCTURE_MD, DEFAULT_STRUCTURE_MD)):   # the Director's starting files
+    old = os.path.join(STAGE_DIR, 'director.md')   # the Orchestrator was called the Director before
+    if os.path.exists(old) and not os.path.exists(ORCHESTRATOR_MD):
+        text = read_text(old, DEFAULT_ORCHESTRATOR_MD)
+        for was, now in (('# Director\n', '# Orchestrator\n'), ('The Director as a character', 'The Orchestrator as a character'),
+                         ('*   **Name:** The Director\n', '*   **Name:** The Orchestrator\n')):
+            text = text.replace(was, now)
+        write_file(ORCHESTRATOR_MD, text)
+        os.remove(old)
+        print('stage_directions: director.md is now orchestrator.md', flush=True)
+    for path, text in ((TOOLS_MD, DEFAULT_TOOLS_MD), (RULES_MD, DEFAULT_RULES_MD), (ORCHESTRATOR_MD, DEFAULT_ORCHESTRATOR_MD),
+                       (STRUCTURE_MD, DEFAULT_STRUCTURE_MD)):   # the Orchestrator's starting files
         if not os.path.exists(path):
             try:
                 write_file(path, text)

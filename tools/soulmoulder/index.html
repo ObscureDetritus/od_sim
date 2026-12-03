@@ -194,7 +194,7 @@ dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-to
         </div>
       </div>
 
-      <div class="section collapsible open" title="What this character can do. Everyone starts with the default tools from the Director's stage directions; remove some, or add others">
+      <div class="section collapsible open" title="What this character can do. Everyone starts with the default tools from the Orchestrator's stage directions; remove some, or add others">
         <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Tools</div>
         <div class="sec-body"><div class="row"><label title="The tools this soul has">Tools</label><div id="tools"></div></div></div>
       </div>
@@ -223,8 +223,8 @@ const MASK_RE = /^https:\/\/images\.are\.na\/[A-Za-z0-9+\/=_-]{1,1500}(\?[A-Za-z
 const blank = () => ({
   id: '', mask: '', lore: '', status_is: 'low', status_plays: 'low',
   modifiers: [], relations: [],
-  goals: '', behaviour: [], secrets: [], memories: [],   // origin is the Director's now
-  tone: '', include: [], exclude: [],                     // the output format is one of the Director's rules, not per soul
+  goals: '', behaviour: [], secrets: [], memories: [],   // origin is the Orchestrator's now
+  tone: '', include: [], exclude: [],                     // the output format is one of the Orchestrator's rules, not per soul
   tools_added: [], tools_removed: [],
   inventory: [],   // [{kind: 'note', text, map?, x?, y?}]: map/x/y say where it was picked up
 });
@@ -300,7 +300,7 @@ function toMarkdown() {
   f('Syntax/Tone', S.tone);
   f('Always Use', ''); rows('include').forEach(r => sub(r.word.trim()));
   f('Never Use', ''); rows('exclude').forEach(r => sub(r.word.trim()));
-  L.push('', '## 6. Tools');   // only how this soul differs from the default tools in the Director's stage directions
+  L.push('', '## 6. Tools');   // only how this soul differs from the default tools in the Orchestrator's stage directions
   f('Added', S.tools_added.join(', ')); f('Removed', S.tools_removed.join(', '));
   L.push('', '## 7. Inventory');   // what the soul holds; changes during runs
   (S.inventory || []).filter(it => String(it.text).trim()).forEach(it => f(it.map ? `Note (${it.map} ${it.x},${it.y})` : 'Note', it.text));
@@ -402,7 +402,7 @@ function renderList(name) {
   };
   box.appendChild(add);
 }
-// ---------------------------------------------------------------- tools: from the Director's catalog
+// ---------------------------------------------------------------- tools: from the Orchestrator's catalog
 let catalog = null;   // [{name, default, text}] from the server's stage_directions/tools.md
 async function loadCatalog() {
   try { catalog = (await (await fetch(API + '/stage_directions/tools', { cache: 'no-store' })).json()).tools; }
@@ -427,7 +427,7 @@ function renderTools() {
     const info = document.createElement('div');
     info.append(Object.assign(document.createElement('b'), { textContent: name }));
     if (!t?.default) info.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: 'added' }));
-    row.title = t ? t.text : 'Not in the Director\'s tool list any more.';   // what the tool does, on hover
+    row.title = t ? t.text : 'Not in the Orchestrator\'s tool list any more.';   // what the tool does, on hover
     const x = document.createElement('button'); x.className = 'x'; x.title = `Remove ${name}`;
     x.innerHTML = '<svg class="i s"><use href="#i-x"/></svg>';
     x.onclick = () => {
