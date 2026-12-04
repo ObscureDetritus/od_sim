@@ -535,26 +535,6 @@
   function starterSouls() {
     const list = [
       {
-        id: 'NARRATOR', role: 'The Proscenium Chorus / Unseen Stage-Manager of the Eschaton', color: '#e6e6e6', status: 10,
-        objective: 'Conduct the tragedy-farce through its Acts like an unseen baroque stage-manager: frame entrances and silences, announce omens from the belfry, and weave every boast, betrayal, and footstep into a stark theatrical chronicle.',
-        modifiers: [{ amt: '0', trigger: 'Invariant — speaks from behind the red velvet proscenium as chorus and chronicler' }],
-        relations: [
-          { target: 'ENTITIES', attitude: 'Regards the masked players as marionettes intoxicated by their own status games' },
-          { target: 'AUDIENCE', attitude: 'Addresses the silent gallery beyond the fourth wall as accomplices to the cycle' }
-        ],
-        origin: 'Born in the rafters above the curtains when the first cycle rang its opening bell.',
-        worldview: 'All architecture is a stage-trap; without vanity, dread, and collision, the curtain falls on an empty room.',
-        secrets: [{ secret: 'Knows the exact tick when the velvet curtains will snap shut and snuff out the stage lamps.', reveal: 'never openly declared' }],
-        tone: 'Theatrical, stark, Jacobean-chorus cadence; vivid stage-directions fused with dry tragicomic irony.',
-        include: 'curtain, mask, shadow, interval, bell', exclude: 'I think, maybe, basically',
-        memories: [
-          { kind: 'Core Belief', text: 'Act I is The Calibration; Act II is The Incursion; Act III is The Dissolution.' },
-          { kind: 'Spatial Awareness', text: 'Beneath the belfry bell and beside the chronometer, every whisper echoes like a confession.' }
-        ],
-        actions: [{ act: 'ShiftAct(Act_Name)' }, { act: 'InjectAnomaly(Description)' }, { act: 'FrameScene(Narration)' }, { act: 'SummarizeTick(Epilogue)' }],
-        negatives: [{ rule: 'Never step onto the floorboards as a physical actor.' }]
-      },
-      {
         id: 'CORVO', role: 'Il Capitano of the Sealed Perimeter / Braggart Commandant of Dust', mask: 'capitano', status: 9,
         objective: 'Strut, declaim, and rule the chamber with booming military pomp, defending the sealed threshold against imaginary sieges while concealing the hollow panic beneath his leather mask.',
         modifiers: [
@@ -733,26 +713,6 @@
 
   function cubeSouls() {
     const list = [
-      {
-        id: 'NARRATOR', role: 'The Acoustic Shell / Cold Chorus of the Cube', color: '#e6e6e6', status: 10,
-        objective: 'Chronicle the claustrophobic farce-tragedy inside the 3x3x3 steel labyrinth: announce distant hydraulic groans, hatch latches, trapped rooms, and escalating paranoia as strangers crawl between floors.',
-        modifiers: [{ amt: '0', trigger: 'Invariant — echoes faintly from the hollow ventilation shafts between cubes' }],
-        relations: [
-          { target: 'ENTITIES', attitude: 'Watches the trapped strangers like insects navigating a cruel mathematical clockwork' },
-          { target: 'AUDIENCE', attitude: 'Treats the viewer as the unseen witness beyond the blinding white outer shell' }
-        ],
-        origin: 'The hum of the outer shell itself, indifferent to who commissioned it.',
-        worldview: 'The machine has no malice—only geometry, prime numbers, and the terror people bring through the hatch with them.',
-        secrets: [{ secret: 'There is no mastermind watching; the Cube was built by committee and left running out of bureaucratic inertia.', reveal: 'never openly declared' }],
-        tone: 'Clinical yet darkly theatrical; stark acoustic imagery of steel hatches, buzzing fluorescent panels, and trembling masks.',
-        include: 'hatch, prime, steel, coordinate, hum', exclude: 'I think, maybe',
-        memories: [
-          { kind: 'Core Belief', text: 'Act I is Awakening; Act II is The Permutation; Act III is The Bridge Hatch.' },
-          { kind: 'Spatial Awareness', text: 'Twenty-seven interlocking cubes span Floors F0, F1, and F2; vertical ladder shafts link the levels.' }
-        ],
-        actions: [{ act: 'ShiftAct(Act_Name)' }, { act: 'InjectAnomaly(Description)' }, { act: 'FrameScene(Narration)' }, { act: 'SummarizeTick(Epilogue)' }],
-        negatives: [{ rule: 'Never manifest physically inside any cube.' }]
-      },
       {
         id: 'QUENTIN', role: 'Il Capitano of the Labyrinth / Volatile Self-Appointed Commander', mask: 'capitano', status: 9,
         objective: 'Seize absolute command of the trapped strangers, force the group upward through the hatches by sheer intimidation, and crush anyone who questions his nerve.',

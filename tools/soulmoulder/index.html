@@ -200,7 +200,7 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
 </div>
 
 <script src="../../shared/mask_v3.js?v=3"></script>
-<script src="../../shared/session.js?v=7"></script>
+<script src="../../shared/session.js?v=8"></script>
 <script>
 // ---------------------------------------------------------------- model
 const KEY = 'od.soulmoulder.v2';
@@ -332,7 +332,7 @@ function updateSaveBadge() {
 
 function renderSessionCast() {
   const sess = ODSession.load();
-  const entries = Object.values(sess.souls || {});
+  const entries = Object.values(sess.souls || {}).filter(e => e.id !== 'NARRATOR');
   $('#castCount').textContent = `${entries.length} saved`;
   const box = $('#castList');
   box.innerHTML = '';
@@ -346,13 +346,10 @@ function renderSessionCast() {
     row.className = 'cast-row' + (entry.id === curId ? ' active' : '') + (entry.enabled === false ? ' off' : '');
     const role = entry.data?.role || 'Character';
     const st = entry.data?.status || 5;
-    const isNarr = entry.id === 'NARRATOR';
     const mInfo = ODSession.maskInfo(entry.data?.mask, entry.id);
     const others = (presenceMap[entry.id] || []).filter(sid => sid !== TAB_SESSION);
     const dotHtml = others.length ? `<span class="presence-dot" title="Open in another browser right now"></span>` : '';
-    const badgeHtml = isNarr
-      ? '<span style="font-size:9.5px;border:1px solid var(--well-border);padding:0 3px;color:var(--value);">VOICE</span>'
-      : `<img class="cast-mask" src="${ODMaskV3.getDataURL(mInfo.id, 72, 90)}" alt="${mInfo.label}" title="${mInfo.label}">`;
+    const badgeHtml = `<img class="cast-mask" src="${ODMaskV3.getDataURL(mInfo.id, 72, 90)}" alt="${mInfo.label}" title="${mInfo.label}">`;
     row.innerHTML = `
       <div style="min-width:0;display:flex;align-items:center;gap:6px;">
         ${badgeHtml}
@@ -462,7 +459,7 @@ bLoadStarter.onclick = async () => {
     if (r.ok) okAny = true;
   }
   setSrvStatus(okAny);
-  const first = Object.values(starter.souls)[1] || Object.values(starter.souls)[0];
+  const first = Object.values(starter.souls)[0];
   if (first) { loading = true; S = normalizeSoulForForm(first.data); savedId = first.id; dirty = false; renderAll(); loading = false; updateSaveBadge(); }
   renderSessionCast();
   flash(okAny ? 'Saved starter cast to shared server' : 'Loaded starter cast locally');
@@ -479,7 +476,7 @@ bLoadCube.onclick = async () => {
     if (r.ok) okAny = true;
   }
   setSrvStatus(okAny);
-  const first = Object.values(cube.souls)[1] || Object.values(cube.souls)[0];
+  const first = Object.values(cube.souls)[0];
   if (first) { loading = true; S = normalizeSoulForForm(first.data); savedId = first.id; dirty = false; renderAll(); loading = false; updateSaveBadge(); }
   renderSessionCast();
   flash(okAny ? 'Saved The Cube cast to shared server' : 'Loaded The Cube cast locally');
