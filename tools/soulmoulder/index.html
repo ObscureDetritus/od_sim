@@ -109,7 +109,7 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
         <div class="sec-body">
           <div class="row"><label title="Unique identifier or name">Entity ID</label><input class="ui-field" data-k="id" placeholder="Vessel_03"></div>
           <div class="row"><label title="Protagonist, Observer, Antagonist, Catalyst, or your own">System role</label><input class="ui-field" data-k="role" list="dl-role" placeholder="Catalyst"></div>
-          <div class="row"><label title="Procedural V3 chimera mask worn by this soul on the 3D Play stage">Mask (V3)</label>
+          <div class="row" id="maskRow"><label title="Procedural V3 chimera mask worn by this soul on the 3D Play stage">Mask (V3)</label>
             <div>
               <div class="mask-toolbar">
                 <img class="mask-cur" id="maskCurImg" alt="Current mask">
@@ -352,9 +352,13 @@ function seedMaskPool(n, clearFirst) {
 }
 
 function renderMaskPicker() {
+  const row = document.getElementById('maskRow');
   const grid = document.getElementById('maskGrid');
   const curImg = document.getElementById('maskCurImg');
   if (!grid) return;
+  const isNarr = (S.id || '').trim().toUpperCase() === 'NARRATOR';
+  if (row) row.style.display = isNarr ? 'none' : '';
+  if (isNarr) { S.mask = ''; return; }
   const activeMask = ODSession.normalizeMaskId(S.mask) || ODSession.maskForId(S.id || 'capitano');
   S.mask = activeMask;
   if (curImg) curImg.src = ODMaskV3.getDataURL(activeMask, 144, 180);
@@ -395,6 +399,7 @@ function bindScalars() {
     el.value = S[el.dataset.k] ?? '';
     el.oninput = () => {
       S[el.dataset.k] = el.value;
+      if (el.dataset.k === 'id') renderMaskPicker();
       changed();
     };
   });
