@@ -529,9 +529,24 @@ function asText(double = S.double) {
   return rows.join('\n');
 }
 function asJSON() {
-  const rows = [];
-  for (let y = 0; y < S.h; y++) { let r = ''; for (let x = 0; x < S.w; x++) r += CANON[TYPES[at(x, y)]]; rows.push(r); }
-  return JSON.stringify({ width: S.w, height: S.h, legend: CANON, tiles: rows, objects: S.objects }, null, 1);
+  S.floors[String(S.activeFloor)] = S.cells;
+  const toRows = (arr) => {
+    const rows = [];
+    for (let y = 0; y < S.h; y++) { let r = ''; for (let x = 0; x < S.w; x++) r += CANON[TYPES[arr[y * S.w + x] || 0]]; rows.push(r); }
+    return rows;
+  };
+  const floorsOut = {};
+  for (const [fk, fc] of Object.entries(S.floors)) {
+    if (Array.isArray(fc) && fc.some(v => v > 0)) floorsOut[fk] = { tiles: toRows(fc) };
+  }
+  if (!Object.keys(floorsOut).length) floorsOut[String(S.activeFloor)] = { tiles: toRows(S.cells) };
+  return JSON.stringify({
+    width: S.w, height: S.h, legend: CANON,
+    activeFloor: S.activeFloor,
+    tiles: toRows(S.cells),
+    floors: floorsOut,
+    objects: S.objects
+  }, null, 1);
 }
 function download(name, text) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
@@ -540,6 +555,20 @@ function download(name, text) {
 function importText(txt) {
   let rows, lookup = {}, json = false, parsed = null;
   try { parsed = JSON.parse(txt); rows = parsed.tiles; json = true; } catch { rows = txt.replace(/\r/g, '').split('\n').filter(r => r.length); }
+  if (json && parsed) {
+    const norm = ODSession.normalizeMap(parsed);
+    if (norm) {
+      checkpoint();
+      S.w = norm.w; S.h = norm.h;
+      S.activeFloor = norm.activeFloor || 0;
+      S.floors = norm.floors ? JSON.parse(JSON.stringify(norm.floors)) : { [String(S.activeFloor)]: norm.cells.slice() };
+      S.cells = S.floors[String(S.activeFloor)] || norm.cells.slice();
+      S.objects = norm.objects || [];
+      selectedObjId = null;
+      syncControls(); syncFloorUI(); syncObjPanel(); layout(); changed();
+      return;
+    }
+  }
   if (!json) {
     for (const ch of Object.values(BOX)) lookup[ch] = 1;
     for (const t of TYPES) if (t !== 'wall') lookup[G[t]] = TYPES.indexOf(t);
@@ -552,11 +581,13 @@ function importText(txt) {
   const grid = dbl ? chars.map(r => r.filter((_, i) => i % 2 === 0)) : chars;
   checkpoint();
   S.h = Math.min(64, grid.length); S.w = Math.min(64, Math.max(...grid.map(r => r.length)));
+  S.activeFloor = 0;
   S.cells = new Array(S.w * S.h).fill(0);
   grid.slice(0, S.h).forEach((r, y) => r.slice(0, S.w).forEach((c, x) => set(x, y, lookup[c] ?? 0)));
-  S.objects = (json && Array.isArray(parsed.objects)) ? ODSession.normalizeMap(parsed).objects : [];
+  S.floors = { '0': S.cells };
+  S.objects = [];
   selectedObjId = null;
-  syncControls(); syncObjPanel(); layout(); changed();
+  syncControls(); syncFloorUI(); syncObjPanel(); layout(); changed();
 }
 
 // ---------------------------------------------------------------- abstract object panel
@@ -725,7 +756,7 @@ bLoadSess.onclick = () => {
 
 bUndo.onclick = () => restore(undo, redo);
 bRedo.onclick = () => restore(redo, undo);
-bNew.onclick = () => { checkpoint(); S.cells = new Array(S.w * S.h).fill(0); S.objects = []; selectedObjId = null; syncObjPanel(); changed(); };
+bNew.onclick = () => { checkpoint(); S.activeFloor = 0; S.cells = new Array(S.w * S.h).fill(0); S.floors = { '0': S.cells }; S.objects = []; selectedObjId = null; syncFloorUI(); syncObjPanel(); changed(); };
 bOpen.onclick = () => file.click();
 file.onchange = async () => { if (file.files[0]) importText(await file.files[0].text()); file.value = ''; };
 bExport.onclick = e => { e.stopPropagation(); mExport.classList.toggle('open'); };

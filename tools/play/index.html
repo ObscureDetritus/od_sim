@@ -11,22 +11,37 @@
 #viewport { position: relative; border-bottom: 1px solid var(--edge); background: #090909; overflow: hidden; min-height: 220px; }
 #cv { position: relative; z-index: 2; display: block; width: 100%; height: 100%; cursor: grab; background: transparent; }
 #cv:active { cursor: grabbing; }
-#tower-anchor { position: absolute; pointer-events: none; z-index: 3; transform: translate(-50%, -72%); transition: opacity .15s; }
+#tower-anchor { position: absolute; pointer-events: none; z-index: 5; transform: translate(-50%, -72%); transition: opacity .15s; }
 #tower-anchor img { display: block; width: 64px; height: auto; filter: grayscale(15%) contrast(105%); }
-.cam-bar { position: absolute; bottom: 8px; left: 8px; display: flex; gap: 4px; z-index: 4; }
+#curtain-stage { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+#curtain-stage .curtain-panel { position: absolute; top: 0; height: 100%; width: 51%; object-fit: fill; z-index: 6; will-change: transform, opacity;
+  transition: transform 4.8s cubic-bezier(0.22, 0.08, 0.22, 1), opacity 1.1s ease 3.9s; }
+#curtain-stage .curtain-panel.left { left: 0; transform-origin: left center; }
+#curtain-stage .curtain-panel.right { right: 0; transform-origin: right center; }
+#curtain-stage.opened .curtain-panel.left { transform: translateX(-88%) scaleX(0.14); opacity: 0; }
+#curtain-stage.opened .curtain-panel.right { transform: translateX(88%) scaleX(0.14); opacity: 0; }
+#curtain-stage .curtain-proscenium { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; display: block; z-index: 4; }
+.cam-bar { position: absolute; bottom: 8px; left: 8px; display: flex; gap: 4px; z-index: 7; flex-wrap: wrap; }
 .cam-bar .ui-btn { font-size: 10.5px; height: 20px; padding: 0 7px; background: rgba(12,12,12,.92); }
-.hud-top { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; z-index: 4; }
+.hud-top { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; z-index: 7; }
 .hud-pill { padding: 2px 7px; background: rgba(8,8,8,.9); border: 1px solid var(--edge); color: var(--text-dim); font-size: 11px; }
 .hud-pill b { color: var(--value); }
 .hud-pill.warn b { color: #e6e6e6; }
 
-#ledgerWrap { display: grid; grid-template-rows: auto 1fr; min-height: 0; overflow: hidden; }
+#ledgerWrap { display: grid; grid-template-rows: auto auto 1fr; min-height: 0; overflow: hidden; }
 #ctrlBar { padding: 6px 10px; border-bottom: 1px solid var(--edge); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--rack); }
+#narratorBanner { padding: 8px 12px; border-bottom: 1px solid var(--well-border); background: #0f0d0e;
+  border-left: 3px solid #e6e6e6; font-size: 12px; line-height: 1.45; color: #f0f0f0; }
+#narratorBanner .nb-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px;
+  letter-spacing: .06em; text-transform: uppercase; color: #b8b8b8; margin-bottom: 3px; font-weight: 700; }
+#narratorBanner .nb-body { color: #ffffff; font-style: italic; }
+#narratorBanner .nb-cue { color: #bdbdbd; font-size: 11px; margin-top: 3px; font-style: normal; }
 #feed { overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; user-select: text; }
 
 .tick-hdr { background: #141414; border: 1px solid var(--edge); border-left: 2px solid var(--accent); padding: 3px 8px; color: var(--value); font-weight: 600; font-size: 11px; }
-.narr-box { background: #0c0c0c; border: 1px dashed var(--well-border); padding: 6px 8px; color: var(--text); font-size: 11.5px; }
-.narr-epi { background: #101010; border: 1px solid #2b2b2b; border-left: 2px solid #9a9a9a; padding: 6px 8px; color: #c4c4c4; font-size: 11.5px; font-style: italic; }
+.narr-box { background: #111012; border: 1px solid var(--well-border); border-left: 3px solid #cfcfcf; padding: 7px 9px; color: #eaeaea; font-size: 11.5px; line-height: 1.45; }
+.narr-epi { background: #141214; border: 1px solid #3a3538; border-left: 3px solid #ffffff; padding: 8px 10px; color: #ffffff; font-size: 12px; line-height: 1.48; }
+.mask-ico { width: 16px; height: 20px; object-fit: contain; vertical-align: middle; filter: drop-shadow(0 0 1.5px rgba(255,255,255,.55)); }
 .turn { border-bottom: 1px solid #161616; padding-bottom: 6px; }
 .turn-hdr { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 2px; font-size: 11.5px; }
 .turn-id { color: var(--value); font-weight: 700; }
@@ -36,6 +51,11 @@
 .turn-action { color: #cfcfcf; font-style: italic; font-size: 11.5px; margin-bottom: 2px; }
 .turn-speech { color: #ffffff; background: #141414; border-left: 2px solid var(--accent); padding: 3px 7px; display: inline-block; margin-top: 2px; }
 .turn-item { color: #d4d4d4; font-size: 10.5px; margin-top: 2px; }
+.state-chg { background: #1a1012; border: 1px solid #4a2328; border-left: 3px solid #ff5555; padding: 5px 8px; color: #ffcccc; font-size: 11px; margin: 4px 0; }
+.state-chg.info { background: #10171a; border-color: #25404a; border-left-color: #55ffff; color: #ccf2ff; }
+.mem-list { display: flex; flex-direction: column; gap: 3px; margin-top: 3px; max-height: 110px; overflow-y: auto; }
+.mem-item { background: var(--well); border: 1px solid var(--edge); padding: 3px 5px; font-size: 10.5px; line-height: 1.35; color: var(--text); }
+.mem-item b { color: var(--value); font-size: 9.5px; }
 
 .tbl { width: 100%; border-collapse: collapse; font-size: 11px; }
 .tbl th, .tbl td { border: 1px solid var(--edge); padding: 4px 5px; text-align: left; }
@@ -53,7 +73,7 @@
 .led.err { background: #ff5555; }
 
 dialog { background: #0a0a0a; color: var(--text); border: 1px solid var(--well-border); border-radius: 2px;
-  padding: 14px 16px; width: min(440px, calc(100vw - 24px)); box-shadow: 0 12px 36px rgba(0,0,0,.8); }
+  padding: 14px 16px; width: min(500px, calc(100vw - 24px)); box-shadow: 0 12px 36px rgba(0,0,0,.8); }
 dialog::backdrop { background: rgba(0,0,0,.72); }
 dialog h2 { margin: 0 0 10px; font-size: 13px; color: var(--value); font-weight: 600; }
 dialog .row { grid-template-columns: 108px 1fr; margin-bottom: 8px; }
@@ -107,8 +127,16 @@ dialog .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 1
       <input class="ui-field" id="fBaseUrl" placeholder="https://openrouter.ai/api/v1/chat/completions">
     </div>
     <div class="row">
-      <label>Model</label>
-      <input class="ui-field" id="fModel" list="dl-models" placeholder="deepseek/deepseek-chat">
+      <label>Preset Model</label>
+      <select class="ui-field" id="fModelPreset"></select>
+    </div>
+    <div class="row">
+      <label>Model Slug</label>
+      <input class="ui-field" id="fModel" placeholder="deepseek/deepseek-chat">
+    </div>
+    <div class="row">
+      <label>Token Pricing</label>
+      <div id="fCostHint" style="font-size:11px;color:var(--value);padding-top:3px;">—</div>
     </div>
     <div class="row">
       <label>Budget Cap ($)</label>
@@ -147,7 +175,8 @@ dialog .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 1
         <button data-l="world">Load World (.md)</button>
         <hr>
         <button data-l="reload">Reload from Browser Session</button>
-        <button data-l="starter">Load Starter Chamber</button>
+        <button data-l="starter">Load Starter Chamber (Decameron)</button>
+        <button data-l="cube">Load The Cube (3×3×3 Labyrinth)</button>
       </div>
       <button class="ui-btn primary" id="bExport"><svg class="i s"><use href="#i-down"/></svg>Save</button>
       <div class="menu" id="mExport">
@@ -176,11 +205,19 @@ dialog .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 1
         </div>
         <div id="tower-anchor"><img src="../../shared/tower.gif" alt="Tower"></div>
         <canvas id="cv"></canvas>
+        <div id="curtain-stage">
+          <img class="curtain-panel left" src="../../shared/curtain_left.png" alt="">
+          <img class="curtain-panel right" src="../../shared/curtain_right.png" alt="">
+          <img class="curtain-proscenium" src="../../shared/curtain_frame.png" alt="">
+        </div>
         <div class="cam-bar">
           <button class="ui-btn" onclick="setCam('iso')">3D ISO</button>
           <button class="ui-btn" onclick="setCam('top')">TOP-DOWN</button>
           <button class="ui-btn" onclick="setCam('low')">LOW POV</button>
           <button class="ui-btn" onclick="setCam('iso')">RESET</button>
+          <button class="ui-btn" id="bWalls" onclick="cycleWallMode()" title="Toggle Sims-style front wall cutaway (W)">WALLS: CUTAWAY</button>
+          <button class="ui-btn" id="bFloorView" onclick="cycleFloorView()" title="Slice visible floors ([ / ])" style="display:none">FLOOR: ALL</button>
+          <button class="ui-btn" id="bBubbles" onclick="toggleBubbles()" title="Toggle 3D dialogue bubbles">BUBBLES: ON</button>
           <button class="ui-btn" id="bTower" onclick="toggleTower()">TOWER: ON</button>
         </div>
       </div>
@@ -190,8 +227,13 @@ dialog .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 1
           <button class="ui-btn primary" id="bTick" title="Advance 1 tick (Space)">Step 1 Tick</button>
           <button class="ui-btn" id="bAuto" title="Toggle continuous simulation">Auto: Off</button>
           <button class="ui-btn" id="bReset" title="Reset simulation to Tick 0">Reset</button>
-          <input class="ui-field" id="inpEvent" style="flex:1;min-width:160px;" placeholder="Inject event, anomaly, or directive (Enter)...">
-          <button class="ui-btn" id="bInject">Inject</button>
+          <input class="ui-field" id="inpEvent" style="flex:1;min-width:160px;" placeholder="Insert custom event, anomaly, or stage direction (Enter)...">
+          <button class="ui-btn" id="bInject">Insert Event</button>
+        </div>
+        <div id="narratorBanner">
+          <div class="nb-hdr"><span id="nbTitle">NARRATOR — STAGE CHRONICLE</span><span id="nbMeta">AWAITING TICK 1</span></div>
+          <div class="nb-body" id="nbBody">The curtains part over the chamber. Step 1 Tick or insert an event to summon the Narrator's chronicle.</div>
+          <div class="nb-cue" id="nbCue" style="display:none;"></div>
         </div>
         <div id="feed"></div>
       </div>
@@ -225,13 +267,6 @@ dialog .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 1
         </div>
       </div>
 
-      <div class="section collapsible open">
-        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Event Cues</div>
-        <div class="sec-body">
-          <div class="cues" id="cueBar"></div>
-        </div>
-      </div>
-
       <div class="section collapsible">
         <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>World Facts <span id="worldCount" style="margin-left:auto;color:var(--text-dim);font-weight:400;font-size:11px;">0</span></div>
         <div class="sec-body" id="worldList" style="font-size:11px;color:var(--text-dim);gap:4px;"></div>
@@ -251,16 +286,72 @@ dialog .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 1
 <script src="../../shared/session.js"></script>
 <script>
 // ============================================================================
-// STATE & SESSION BOOTSTRAP
+// STATE, MODEL CATALOG & PRICING ($ per 1M input / output tokens)
 // ============================================================================
-const PRICING = {
-  'deepseek/deepseek-chat': [0.14, 0.28],
-  'mistralai/mistral-small-3.2-24b-instruct': [0.06, 0.18],
-  'qwen/qwen3-30b-a3b': [0.08, 0.24],
-  'google/gemma-4-26b': [0.10, 0.25],
-  'openai/gpt-4o-mini': [0.15, 0.60],
-  'anthropic/claude-3.5-haiku': [1.00, 5.00]
-};
+const MODEL_CATALOG = [
+  // Free Tier ($0.00 on OpenRouter)
+  { group: 'Free ($0.00)', id: 'deepseek/deepseek-chat-v3-0324:free', name: 'DeepSeek V3 0324 (Free)', inP: 0, outP: 0 },
+  { group: 'Free ($0.00)', id: 'deepseek/deepseek-r1:free', name: 'DeepSeek R1 (Free)', inP: 0, outP: 0 },
+  { group: 'Free ($0.00)', id: 'meta-llama/llama-3.3-70b-instruct:free', name: 'Llama 3.3 70B Instruct (Free)', inP: 0, outP: 0 },
+  { group: 'Free ($0.00)', id: 'qwen/qwen3-32b:free', name: 'Qwen3 32B (Free)', inP: 0, outP: 0 },
+  { group: 'Free ($0.00)', id: 'google/gemma-3-27b-it:free', name: 'Gemma 3 27B (Free)', inP: 0, outP: 0 },
+
+  // Ultra-Low Cost & Fast
+  { group: 'Ultra-Low Cost & Fast', id: 'mistralai/mistral-nemo', name: 'Mistral Nemo 12B', inP: 0.02, outP: 0.04 },
+  { group: 'Ultra-Low Cost & Fast', id: 'meta-llama/llama-3.1-8b-instruct', name: 'Llama 3.1 8B Instruct', inP: 0.02, outP: 0.03 },
+  { group: 'Ultra-Low Cost & Fast', id: 'mistralai/mistral-small-3.2-24b-instruct', name: 'Mistral Small 3.2 24B', inP: 0.06, outP: 0.18 },
+  { group: 'Ultra-Low Cost & Fast', id: 'qwen/qwen3-30b-a3b', name: 'Qwen3 30B-A3B MoE', inP: 0.08, outP: 0.24 },
+  { group: 'Ultra-Low Cost & Fast', id: 'meta-llama/llama-4-scout', name: 'Llama 4 Scout', inP: 0.08, outP: 0.30 },
+  { group: 'Ultra-Low Cost & Fast', id: 'google/gemma-3-27b-it', name: 'Gemma 3 27B IT', inP: 0.10, outP: 0.20 },
+  { group: 'Ultra-Low Cost & Fast', id: 'google/gemma-4-26b', name: 'Gemma 4 26B', inP: 0.10, outP: 0.25 },
+  { group: 'Ultra-Low Cost & Fast', id: 'meta-llama/llama-3.3-70b-instruct', name: 'Llama 3.3 70B Instruct', inP: 0.10, outP: 0.32 },
+  { group: 'Ultra-Low Cost & Fast', id: 'openai/gpt-4.1-nano', name: 'GPT-4.1 Nano', inP: 0.10, outP: 0.40 },
+  { group: 'Ultra-Low Cost & Fast', id: 'google/gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash Lite', inP: 0.10, outP: 0.40 },
+  { group: 'Ultra-Low Cost & Fast', id: 'google/gemini-2.0-flash-001', name: 'Gemini 2.0 Flash', inP: 0.10, outP: 0.40 },
+  { group: 'Ultra-Low Cost & Fast', id: 'qwen/qwen-2.5-72b-instruct', name: 'Qwen 2.5 72B Instruct', inP: 0.12, outP: 0.39 },
+  { group: 'Ultra-Low Cost & Fast', id: 'openai/gpt-4o-mini', name: 'GPT-4o mini', inP: 0.15, outP: 0.60 },
+  { group: 'Ultra-Low Cost & Fast', id: 'meta-llama/llama-4-maverick', name: 'Llama 4 Maverick', inP: 0.15, outP: 0.60 },
+  { group: 'Ultra-Low Cost & Fast', id: 'deepseek/deepseek-chat', name: 'DeepSeek V3 (deepseek-chat)', inP: 0.27, outP: 1.10 },
+  { group: 'Ultra-Low Cost & Fast', id: 'deepseek/deepseek-v3.2', name: 'DeepSeek V3.2', inP: 0.25, outP: 0.38 },
+
+  // Balanced Roleplay & Literary
+  { group: 'Balanced Literary & Reasoning', id: 'qwen/qwen3-235b-a22b', name: 'Qwen3 235B-A22B', inP: 0.20, outP: 0.60 },
+  { group: 'Balanced Literary & Reasoning', id: 'x-ai/grok-3-mini', name: 'Grok 3 Mini', inP: 0.30, outP: 0.50 },
+  { group: 'Balanced Literary & Reasoning', id: 'google/gemini-2.5-flash', name: 'Gemini 2.5 Flash', inP: 0.30, outP: 2.50 },
+  { group: 'Balanced Literary & Reasoning', id: 'openai/gpt-4.1-mini', name: 'GPT-4.1 Mini', inP: 0.40, outP: 1.60 },
+  { group: 'Balanced Literary & Reasoning', id: 'deepseek/deepseek-r1', name: 'DeepSeek R1', inP: 0.55, outP: 2.19 },
+  { group: 'Balanced Literary & Reasoning', id: 'nousresearch/hermes-3-llama-3.1-405b', name: 'Hermes 3 Llama 405B', inP: 0.80, outP: 0.80 },
+  { group: 'Balanced Literary & Reasoning', id: 'anthropic/claude-3.5-haiku', name: 'Claude 3.5 Haiku', inP: 0.80, outP: 4.00 },
+  { group: 'Balanced Literary & Reasoning', id: 'anthropic/claude-haiku-4.5', name: 'Claude Haiku 4.5', inP: 1.00, outP: 5.00 },
+
+  // Frontier Dramatic Models
+  { group: 'Frontier Dramatic', id: 'google/gemini-2.5-pro', name: 'Gemini 2.5 Pro', inP: 1.25, outP: 10.00 },
+  { group: 'Frontier Dramatic', id: 'mistralai/mistral-large-2411', name: 'Mistral Large 2411', inP: 2.00, outP: 6.00 },
+  { group: 'Frontier Dramatic', id: 'openai/gpt-4.1', name: 'GPT-4.1', inP: 2.00, outP: 8.00 },
+  { group: 'Frontier Dramatic', id: 'openai/gpt-4o', name: 'GPT-4o', inP: 2.50, outP: 10.00 },
+  { group: 'Frontier Dramatic', id: 'anthropic/claude-3.7-sonnet', name: 'Claude 3.7 Sonnet', inP: 3.00, outP: 15.00 },
+  { group: 'Frontier Dramatic', id: 'anthropic/claude-sonnet-4', name: 'Claude Sonnet 4', inP: 3.00, outP: 15.00 },
+  { group: 'Frontier Dramatic', id: 'x-ai/grok-3', name: 'Grok 3', inP: 3.00, outP: 15.00 }
+];
+
+const PRICING = {};
+MODEL_CATALOG.forEach(m => { PRICING[m.id] = [m.inP, m.outP]; });
+
+// Preload all 11 Commedia dell'Arte mask sprites
+const MASK_IMAGES = {};
+(ODSession.COMMEDIA_MASKS || []).forEach(m => {
+  const img = new Image();
+  img.src = `../../shared/masks/${m.id}.png`;
+  MASK_IMAGES[m.id] = img;
+});
+
+function playStageCurtains() {
+  const el = document.getElementById('curtain-stage');
+  if (!el) return;
+  el.classList.remove('opened');
+  void el.offsetWidth;
+  setTimeout(() => el.classList.add('opened'), 650);
+}
 
 let apiCfg = ODSession.loadApiConfig();
 let sess = ODSession.load();
@@ -280,7 +371,8 @@ function isLocalUrl(url) {
 }
 
 // ============================================================================
-// TF-IDF EPISODIC MEMORY (Browser JS)
+// DUAL MEMORY ENGINE (Short-Term Sensory Buffer + Long-Term Episodic LTM)
+// Three-factor retrieval: Semantic Relevance (TF-IDF) + Recency + Importance
 // ============================================================================
 function tokenize(text) {
   return (String(text || '').toLowerCase().match(/\b[a-z0-9]{3,}\b/g) || []);
@@ -298,34 +390,368 @@ function cosineSim(a, b) {
   for (const k in b) mb += b[k] * b[k];
   return (ma && mb) ? dot / (Math.sqrt(ma) * Math.sqrt(mb)) : 0;
 }
-function retrieveMemories(memList, query, topK = 2) {
-  if (!memList || !memList.length) return [];
+
+function recordAgentMemory(ag, text, kind = 'observed', importance = 5) {
+  if (!ag || !text || !String(text).trim()) return;
+  const clean = String(text).trim();
+  const curTick = sim ? sim.tick : 0;
+  const lastStm = ag.stm[ag.stm.length - 1];
+  if (lastStm && lastStm.text === clean && lastStm.tick === curTick) return;
+
+  const entry = { id: ODSession.rid('m'), tick: curTick, kind, importance: Math.max(1, Math.min(10, importance)), text: clean };
+  ag.stm.push(entry);
+
+  // High-importance moments are immediately encoded into Long-Term Episodic Memory
+  if (importance >= 6 && !ag.ltm.some(m => m.text === clean)) {
+    ag.ltm.push({ ...entry });
+  }
+
+  // Rolling Short-Term Memory window (6 items): consolidate overflow into LTM reflection
+  if (ag.stm.length > 6) {
+    const evicted = ag.stm.splice(0, ag.stm.length - 6);
+    const notable = evicted.filter(e => e.importance >= 4);
+    if (notable.length) {
+      const summary = `[T${notable[0].tick}–T${notable[notable.length - 1].tick}] ` + notable.map(e => e.text.replace(/\.$/, '')).join('; ') + '.';
+      ag.ltm.push({
+        id: ODSession.rid('ltm'),
+        tick: notable[notable.length - 1].tick,
+        kind: 'consolidated',
+        importance: Math.max(...notable.map(e => e.importance)),
+        text: summary.slice(0, 280)
+      });
+    }
+  }
+  if (ag.ltm.length > 48) {
+    // Retain highest-importance + most recent LTM entries
+    ag.ltm.sort((a, b) => (b.importance * 2 + b.tick * 0.25) - (a.importance * 2 + a.tick * 0.25));
+    ag.ltm = ag.ltm.slice(0, 48).sort((a, b) => a.tick - b.tick);
+  }
+}
+
+function retrieveLongTermMemories(ag, query, curTick = 0, topK = 4) {
+  const list = ag?.ltm || [];
+  if (!list.length) return [];
   const qv = tfMap(tokenize(query));
-  return memList
-    .map(m => ({ m, s: cosineSim(qv, tfMap(tokenize(m.text))) }))
+  return list
+    .map(m => {
+      const rel = cosineSim(qv, tfMap(tokenize(m.text)));
+      const imp = (m.importance || 5) / 10;
+      const rec = Math.pow(0.93, Math.max(0, curTick - (m.tick || 0)));
+      return { m, s: rel * 0.48 + imp * 0.32 + rec * 0.20 };
+    })
     .sort((a, b) => b.s - a.s)
     .slice(0, topK)
     .map(x => x.m);
 }
 
 // ============================================================================
-// SIMULATION ENGINE (MapGen Grid + Abstract Objects + Souls + World + Director)
+// SPATIAL TOPOLOGY, LINE-OF-SIGHT, ROOM ZONES & EXPLORATION
 // ============================================================================
-function isTileWalkable(x, y, objects) {
-  if (!mapData || x < 0 || y < 0 || x >= mapData.w || y >= mapData.h) return false;
-  const v = mapData.cells[y * mapData.w + x];
+function hasLineOfSight(x0, y0, x1, y1, f) {
+  let cx = x0 | 0, cy = y0 | 0;
+  const tx = x1 | 0, ty = y1 | 0;
+  const dx = Math.abs(tx - cx), dy = Math.abs(ty - cy);
+  const sx = cx < tx ? 1 : -1, sy = cy < ty ? 1 : -1;
+  let err = dx - dy;
+  while (true) {
+    if (!(cx === (x0 | 0) && cy === (y0 | 0)) && !(cx === tx && cy === ty)) {
+      const v = tileAt(cx, cy, f);
+      if (v === 1 || v === 0) return false;
+    }
+    if (cx === tx && cy === ty) return true;
+    const e2 = 2 * err;
+    if (e2 > -dy) { err -= dy; cx += sx; }
+    if (e2 < dx) { err += dx; cy += sy; }
+  }
+}
+
+function compassDir(dx, dz) {
+  if (dx === 0 && dz === 0) return 'here';
+  const a = Math.atan2(dz, dx) * 180 / Math.PI;
+  const dirs = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'];
+  return dirs[((Math.round(a / 45) % 8) + 8) % 8];
+}
+
+// Flood-fill rooms, corridors, and stairwells into named architectural zones
+function buildSpatialTopology(objects) {
+  const zones = {};
+  const cellToZone = {};
+  const doors = [];
+  const stairsList = [];
+  let zid = 0;
+  const floors = getSortedFloors();
+
+  for (const { f } of floors) {
+    const visited = new Set();
+    for (let y = 0; y < mapData.h; y++) {
+      for (let x = 0; x < mapData.w; x++) {
+        const v = tileAt(x, y, f);
+        if (v === 3) doors.push({ x, y, floor: f });
+        if (v === 5) stairsList.push({ x, y, floor: f });
+        if (v !== 2 && v !== 4 && v !== 5) continue;
+        const k = `${f}:${x},${y}`;
+        if (visited.has(k)) continue;
+
+        const kind = v === 2 ? 'room' : (v === 4 ? 'corridor' : 'stairwell');
+        const cells = [];
+        const q = [[x, y]];
+        visited.add(k);
+        while (q.length) {
+          const [cx, cy] = q.shift();
+          cells.push({ x: cx, y: cy, floor: f });
+          for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nx = cx + dx, ny = cy + dy;
+            const nv = tileAt(nx, ny, f);
+            if (nv !== v) continue;
+            const nk = `${f}:${nx},${ny}`;
+            if (visited.has(nk)) continue;
+            visited.add(nk);
+            q.push([nx, ny]);
+          }
+        }
+        zid += 1;
+        const id = `Z${zid}`;
+        const cx = Math.round(cells.reduce((s, c) => s + c.x, 0) / cells.length);
+        const cy = Math.round(cells.reduce((s, c) => s + c.y, 0) / cells.length);
+        const landmark = (objects || []).find(o => (o.floor | 0) === f && cells.some(c => c.x === o.x && c.y === o.y));
+        const baseName = kind === 'stairwell'
+          ? `Stairwell (F${f})`
+          : kind === 'corridor'
+            ? `Corridor (F${f})`
+            : landmark
+              ? `${landmark.name.replace(/\b\w/g, c => c.toUpperCase())} Chamber (F${f})`
+              : (f > 0 ? `Upper Chamber ${zid} (F${f})` : `Chamber ${zid} (F${f})`);
+
+        zones[id] = { id, kind, floor: f, name: baseName, cells, center: { x: cx, y: cy, floor: f } };
+        cells.forEach(c => { cellToZone[`${f}:${c.x},${c.y}`] = id; });
+      }
+    }
+  }
+  return { zones, cellToZone, doors, stairsList, totalWalkable: getWalkableCells(objects).length || 1 };
+}
+
+function getZoneAt(x, y, f) {
+  if (!sim?.topology) return null;
+  const zid = sim.topology.cellToZone[`${f}:${x},${y}`];
+  if (zid) return sim.topology.zones[zid];
+  // If standing on a doorway, pick an adjacent room/corridor zone
+  for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+    const az = sim.topology.cellToZone[`${f}:${x + dx},${y + dy}`];
+    if (az) return sim.topology.zones[az];
+  }
+  return null;
+}
+
+function updateAgentExploration(ag, silent = false) {
+  if (!ag || !sim?.topology || ag.vital !== 'alive') return;
+  const f = ag.floor | 0;
+  const radius = 4;
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (dx * dx + dy * dy > radius * radius) continue;
+      const nx = ag.x + dx, ny = ag.y + dy;
+      const v = tileAt(nx, ny, f);
+      if (v < 2) continue;
+      if (!hasLineOfSight(ag.x, ag.y, nx, ny, f)) continue;
+      const key = `${f}:${nx},${ny}`;
+      ag.explored.add(key);
+    }
+  }
+  const zone = getZoneAt(ag.x, ag.y, f);
+  if (zone && !ag.visitedZones.has(zone.id)) {
+    ag.visitedZones.add(zone.id);
+    if (!silent) {
+      recordAgentMemory(ag, `Entered and surveyed ${zone.name} at (${ag.x},${ag.y},F${f}).`, 'discovery', 6);
+    }
+  }
+  // Notice any dead or incapacitated bodies in line of sight!
+  if (!silent) {
+    for (const other of Object.values(sim.agents)) {
+      if (other.id === ag.id || other.vital === 'alive') continue;
+      if ((other.floor | 0) !== f) continue;
+      const dist = Math.hypot(other.x - ag.x, other.y - ag.y);
+      if (dist <= 5 && hasLineOfSight(ag.x, ag.y, other.x, other.y, f)) {
+        const flagKey = `saw_${other.vital}_${other.id}`;
+        if (!ag.seenFlags.has(flagKey)) {
+          ag.seenFlags.add(flagKey);
+          recordAgentMemory(ag, `Saw ${other.id} lying ${other.vital.toUpperCase()} at (${other.x},${other.y},F${f}).`, 'witnessed', 9);
+        }
+      }
+    }
+  }
+}
+
+function buildAgentSpatialPerception(ag) {
+  const f = ag.floor | 0;
+  const zone = getZoneAt(ag.x, ag.y, f);
+  const expPct = Math.min(100, Math.round((ag.explored.size / Math.max(1, sim.topology.totalWalkable)) * 100));
+
+  const visibleEnts = [], nearbyEnts = [], unseenEnts = [];
+  for (const o of Object.values(sim.agents)) {
+    if (o.id === ag.id) continue;
+    const isOut = !sim.manifested.includes(o.id) && o.vital === 'alive';
+    if (isOut) { unseenEnts.push(`${o.id} [DISSOLVED / OUT OF PHASE]`); continue; }
+    const vTag = o.vital === 'dead' ? 'DEAD (corpse on floor)' : (o.vital === 'unconscious' ? 'UNCONSCIOUS' : `status ${o.status}/10`);
+    const condTag = o.conditions?.length ? ` [${o.conditions.join(', ')}]` : '';
+    const held = o.inventory.map(oid => sim.objects.find(x => x.id === oid)?.name).filter(Boolean);
+    const heldTag = held.length ? ` holding [${held.join(', ')}]` : '';
+
+    if ((o.floor | 0) === f) {
+      const d = Math.hypot(o.x - ag.x, o.y - ag.y);
+      const dir = compassDir(o.x - ag.x, o.y - ag.y);
+      if (d <= 6.5 && hasLineOfSight(ag.x, ag.y, o.x, o.y, f)) {
+        visibleEnts.push(`${o.id} (${o.maskLabel}) at (${o.x},${o.y},F${f}) — ${d.toFixed(1)} tiles ${dir} — ${vTag}${condTag}${heldTag}`);
+      } else if (d <= 9) {
+        nearbyEnts.push(`${o.id} (behind wall, ~${Math.round(d)} tiles ${dir}, ${o.vital === 'dead' ? 'silent/dead' : 'audible'})`);
+      } else {
+        unseenEnts.push(`${o.id} (far on F${f}, out of sight)`);
+      }
+    } else {
+      unseenEnts.push(`${o.id} (on Floor F${o.floor | 0} — not visible from F${f})`);
+    }
+  }
+
+  const visibleObjs = [], remoteObjs = [];
+  for (const o of sim.objects) {
+    if (o.carriedBy) continue;
+    const flags = `${o.walkable ? 'walkable' : 'solid'}${o.pickable ? ', pickable' : ''}`;
+    if ((o.floor | 0) === f && Math.hypot(o.x - ag.x, o.y - ag.y) <= 6.5 && hasLineOfSight(ag.x, ag.y, o.x, o.y, f)) {
+      const d = Math.hypot(o.x - ag.x, o.y - ag.y);
+      const reach = d <= 1.8 ? 'WITHIN REACH' : `${d.toFixed(1)} tiles ${compassDir(o.x - ag.x, o.y - ag.y)}`;
+      visibleObjs.push(`${o.name} (${o.x},${o.y},F${f}) [${reach}; ${flags}]${o.description ? ': ' + o.description : ''}`);
+    } else {
+      remoteObjs.push(`${o.name} (${o.x},${o.y},F${o.floor | 0}) [${flags}]`);
+    }
+  }
+
+  // Exits & unexplored rooms/floors
+  const exits = [];
+  for (const d of sim.topology.doors) {
+    if (d.floor === f) exits.push(`Doorway (${d.x},${d.y}) ${compassDir(d.x - ag.x, d.y - ag.y)}`);
+  }
+  for (const st of sim.topology.stairsList) {
+    if (st.floor === f) {
+      const up = getFloorCells(f + 1) ? `ascends to F${f + 1}` : '';
+      const dn = getFloorCells(f - 1) ? `descends to F${f - 1}` : '';
+      exits.push(`Stairs (${st.x},${st.y}) ${[up, dn].filter(Boolean).join('/')}`);
+    }
+  }
+  const unvisitedZones = Object.values(sim.topology.zones).filter(z => !ag.visitedZones.has(z.id)).map(z => z.name);
+
+  return {
+    zoneName: zone ? zone.name : `Floor F${f}`,
+    expPct,
+    visibleEnts,
+    nearbyEnts,
+    unseenEnts,
+    visibleObjs,
+    remoteObjs,
+    exits,
+    unvisitedZones
+  };
+}
+
+function broadcastPerception(text, origin = null, opts = {}) {
+  const { global = false, importance = 5, kind = 'observed', excludeId = null } = opts;
+  for (const ag of Object.values(sim.agents)) {
+    if (ag.id === excludeId || ag.vital !== 'alive') continue;
+    if (!global && !sim.manifested.includes(ag.id)) continue;
+    if (global || !origin) {
+      recordAgentMemory(ag, text, kind, importance);
+      continue;
+    }
+    const sameFloor = (ag.floor | 0) === (origin.floor | 0);
+    const dist = Math.hypot(ag.x - origin.x, ag.y - origin.y);
+    if (sameFloor && dist <= 7 && hasLineOfSight(ag.x, ag.y, origin.x, origin.y, ag.floor | 0)) {
+      recordAgentMemory(ag, text, kind, importance);
+    } else if (sameFloor && dist <= 10) {
+      recordAgentMemory(ag, `(Heard through walls) ${text}`, 'heard', Math.max(3, importance - 1));
+    } else if (!sameFloor && dist <= 3 && (tileAt(ag.x, ag.y, ag.floor | 0) === 5 || tileAt(origin.x, origin.y, origin.floor | 0) === 5)) {
+      recordAgentMemory(ag, `(Echoing via stairwell) ${text}`, 'heard', Math.max(3, importance - 1));
+    }
+  }
+}
+
+// ============================================================================
+// SIMULATION ENGINE (Multi-Floor MapGen Grid + Objects + Souls + World)
+// ============================================================================
+function getSortedFloors() {
+  if (!mapData) return [];
+  if (mapData.floors && Object.keys(mapData.floors).length) {
+    const all = Object.entries(mapData.floors)
+      .map(([k, cells]) => ({ f: Number(k) | 0, cells }))
+      .sort((a, b) => a.f - b.f);
+    const nonEmpty = all.filter(e =>
+      (Array.isArray(e.cells) && e.cells.some(v => v > 0)) ||
+      (mapData.objects || []).some(o => (o.floor | 0) === e.f)
+    );
+    return nonEmpty.length ? nonEmpty : [all[0]];
+  }
+  return [{ f: 0, cells: mapData.cells }];
+}
+
+function getFloorCells(f) {
+  if (!mapData) return null;
+  const fk = String(f | 0);
+  if (mapData.floors && Array.isArray(mapData.floors[fk])) return mapData.floors[fk];
+  if ((f | 0) === (mapData.activeFloor | 0)) return mapData.cells;
+  return null;
+}
+
+function tileAt(x, y, f = 0) {
+  if (!mapData || x < 0 || y < 0 || x >= mapData.w || y >= mapData.h) return 0;
+  const cells = getFloorCells(f);
+  if (!cells) return 0;
+  return cells[y * mapData.w + x] || 0;
+}
+
+function isTileWalkable(x, y, objects, f = 0) {
+  const v = tileAt(x, y, f);
   if (v !== 2 && v !== 3 && v !== 4 && v !== 5) return false;
-  const o = (objects || []).find(ob => !ob.carriedBy && ob.x === x && ob.y === y);
+  const o = (objects || []).find(ob => !ob.carriedBy && (ob.floor | 0) === (f | 0) && ob.x === x && ob.y === y);
   if (o && !o.walkable) return false;
   return true;
 }
 
-function getWalkableCells(objects) {
+function getWalkableCells(objects, preferredFloor = null) {
   const out = [];
   if (!mapData) return out;
-  for (let y = 0; y < mapData.h; y++) {
-    for (let x = 0; x < mapData.w; x++) {
-      if (isTileWalkable(x, y, objects)) out.push({ x, y });
+  const floors = preferredFloor !== null ? [{ f: preferredFloor }] : getSortedFloors();
+  for (const { f } of floors) {
+    for (let y = 0; y < mapData.h; y++) {
+      for (let x = 0; x < mapData.w; x++) {
+        if (isTileWalkable(x, y, objects, f)) out.push({ x, y, floor: f });
+      }
+    }
+  }
+  return out;
+}
+
+// Determine vertical stair transitions available from (x, y, f)
+function getStairTransitions(x, y, f, objects) {
+  const out = [];
+  const here = tileAt(x, y, f);
+  const dirs = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]];
+  // Ascend from stairs on floor f to floor f + 1
+  if (here === 5 && getFloorCells(f + 1)) {
+    for (const [dx, dy] of dirs) {
+      if (isTileWalkable(x + dx, y + dy, objects, f + 1)) {
+        out.push({ x: x + dx, y: y + dy, floor: f + 1 });
+        break;
+      }
+    }
+  }
+  // Descend to floor f - 1 if (x,y) is stairs on f or f-1 has stairs rising here
+  if (getFloorCells(f - 1)) {
+    if (tileAt(x, y, f - 1) === 5 && isTileWalkable(x, y, objects, f - 1)) {
+      out.push({ x, y, floor: f - 1 });
+    } else if (here === 5) {
+      for (const [dx, dy] of dirs) {
+        if (isTileWalkable(x + dx, y + dy, objects, f - 1)) {
+          out.push({ x: x + dx, y: y + dy, floor: f - 1 });
+          break;
+        }
+      }
     }
   }
   return out;
@@ -336,29 +762,54 @@ function initSim() {
   mapData = ODSession.getEffectiveMap(sess);
   worldData = ODSession.getEffectiveWorld(sess);
   const d = sess.director || ODSession.defaultDirector();
-  const objects = (mapData.objects || []).map(o => ({ ...o, carriedBy: null }));
-  const walkables = getWalkableCells(objects);
+  const objects = (mapData.objects || []).map(o => ({ ...o, floor: o.floor | 0, carriedBy: null }));
+  const floors = getSortedFloors();
+  const baseFloor = floors.some(e => e.f === 0) ? 0 : (floors[0]?.f || 0);
+  const baseWalkables = getWalkableCells(objects, baseFloor);
+  const allWalkables = baseWalkables.length ? baseWalkables : getWalkableCells(objects);
 
   const activeSouls = Object.values(sess.souls || {}).filter(s => s.enabled !== false && s.id !== 'NARRATOR');
   const agents = {};
   activeSouls.forEach((entry, idx) => {
     const data = entry.data || ODSession.parseSoulMarkdown(entry.markdown, entry.id);
-    let sp = entry.spawn && isTileWalkable(entry.spawn.x, entry.spawn.y, objects) ? { ...entry.spawn } : null;
-    if (!sp && walkables.length) {
-      const wi = Math.floor((idx + 0.5) * walkables.length / Math.max(1, activeSouls.length));
-      sp = { ...walkables[Math.min(walkables.length - 1, wi)] };
+    const spF = entry.spawn?.floor ?? baseFloor;
+    let sp = entry.spawn && isTileWalkable(entry.spawn.x, entry.spawn.y, objects, spF)
+      ? { x: entry.spawn.x, y: entry.spawn.y, floor: spF } : null;
+    if (!sp && allWalkables.length) {
+      const wi = Math.floor((idx + 0.5) * allWalkables.length / Math.max(1, activeSouls.length));
+      sp = { ...allWalkables[Math.min(allWalkables.length - 1, wi)] };
     }
-    if (!sp) sp = { x: Math.floor(mapData.w / 2), y: Math.floor(mapData.h / 2) };
-    const mems = (data.memories || []).map((m, i) => ({ id: 'm' + i, tick: 0, text: m.text, kind: m.kind }));
+    if (!sp) sp = { x: Math.floor(mapData.w / 2), y: Math.floor(mapData.h / 2), floor: baseFloor };
+    const ltmInit = (data.memories || []).map((m, i) => ({
+      id: 'm' + i, tick: 0, text: m.text, kind: m.kind || 'Core Belief', importance: 8
+    }));
+    const mInfo = ODSession.maskInfo(data.mask, entry.id);
     agents[entry.id] = {
       id: entry.id,
-      color: data.color || ODSession.colorForId(entry.id),
+      mask: mInfo.id,
+      maskLabel: mInfo.label,
       data,
+      vital: 'alive',        // 'alive' | 'dead' | 'unconscious'
+      conditions: [],        // e.g. ['wounded', 'panicked', 'restrained']
+      causeOfDeath: '',
       status: data.status || 5,
-      x: sp.x, y: sp.y, elev: 0,
-      renderPos: { x: sp.x, y: 0, z: sp.y },
+      x: sp.x, y: sp.y, floor: sp.floor | 0, elev: 0,
+      renderPos: { x: sp.x, y: (sp.floor | 0) * 1.56, z: sp.y },
+      renderFloor: sp.floor | 0,
       inventory: [],
-      memories: mems,
+      stm: [],               // Short-Term Sensory Working Memory (rolling last 6)
+      ltm: ltmInit,          // Long-Term Episodic Memory & Consolidated Reflections
+      explored: new Set(),   // Set of "f:x,y" explored tiles
+      visitedZones: new Set(),
+      seenFlags: new Set(),
+      dynamicRelations: {},  // { [entityId]: "latest tension / stance note" }
+      moveGoal: null,        // Persistent multi-tick destination { x, y, floor, label }
+      offStageSince: null,   // Tick when actor exited into the wings
+      offStageNote: '',      // What they are doing off-stage (eavesdropping, scheming, pacing)
+      justEntered: false,    // True on the tick they make a dramatic re-entrance
+      lastSpeech: '',        // Latest spoken line for 3D stage dialogue bubble
+      speechTick: -1,
+      speechTime: 0,
       lastThought: ''
     };
   });
@@ -376,6 +827,8 @@ function initSim() {
     objects,
     agents,
     manifested: Object.keys(agents),
+    topology: buildSpatialTopology(objects),
+    chamberEffects: [],      // Persistent world-state facts & environmental anomalies
     turnCursor: 0,
     recentEvents: [],
     workingMemory: [],
@@ -385,9 +838,37 @@ function initSim() {
     totalCostUsd: 0
   };
 
+  Object.values(sim.agents).forEach(ag => updateAgentExploration(ag, true));
+
   selected = null;
+  updateNarratorBanner(null);
   renderAllUI();
   renderInitialFeed();
+}
+
+function updateNarratorBanner(log) {
+  const nbBody = document.getElementById('nbBody');
+  const nbCue = document.getElementById('nbCue');
+  const nbMeta = document.getElementById('nbMeta');
+  if (!nbBody) return;
+  if (!log) {
+    nbMeta.textContent = `CYCLE ${sim?.cycle ?? 14} · READY`;
+    nbBody.textContent = 'The curtains part over the chamber. Step 1 Tick (Space) or insert an event above to hear the Narrator synthesize the scene.';
+    nbCue.style.display = 'none';
+    return;
+  }
+  nbMeta.textContent = `TICK ${log.tick} · ${log.act} · T-${sim.ticksToEschaton}`;
+  const mainWords = log.epilogue || log.narratorCue?.scene_narration || log.narratorCue?.event_text || 'Silence holds the chamber.';
+  nbBody.textContent = `“${mainWords}”`;
+  const subParts = [];
+  if (log.epilogue && log.narratorCue?.scene_narration) subParts.push(log.narratorCue.scene_narration);
+  if (log.narratorCue?.event_text) subParts.push(`Event: ${log.narratorCue.event_text}`);
+  if (subParts.length) {
+    nbCue.style.display = '';
+    nbCue.textContent = subParts.join(' — ');
+  } else {
+    nbCue.style.display = 'none';
+  }
 }
 
 function renderInitialFeed() {
@@ -398,7 +879,8 @@ function renderInitialFeed() {
       <div class="narr-box">
         <strong>No souls loaded in this session yet.</strong><br>
         Create souls in <a href="../soulmoulder/index.html" style="color:#55ff55">Soul Moulder</a>, import <code>.md</code> soul files via <b>Load</b>, or click below to load the built-in Starter Chamber.<br><br>
-        <button class="ui-btn primary" onclick="loadStarterNow()">Load Starter Chamber (Map + 4 Souls + World)</button>
+        <button class="ui-btn primary" onclick="loadStarterNow()">Load Starter Chamber (Decameron)</button>
+        <button class="ui-btn" onclick="loadCubeNow()" style="margin-left:6px;">Load The Cube (3×3×3 Labyrinth)</button>
       </div>`;
   } else {
     feed.innerHTML = `<div style="color:var(--text-dim);font-style:italic;">Session ready (${ids.length} entities, ${sim.objects.length} map objects, ${(worldData.facts || []).length} world facts). Press <b>Step 1 Tick</b> or Spacebar.</div>`;
@@ -408,7 +890,15 @@ function renderInitialFeed() {
 function loadStarterNow() {
   ODSession.loadStarterSession();
   initSim();
-  flash('Loaded Starter Chamber');
+  playStageCurtains();
+  flash('Loaded Starter Chamber (Decameron)');
+}
+
+function loadCubeNow() {
+  ODSession.loadCubeSession();
+  initSim();
+  playStageCurtains();
+  flash('Loaded The Cube (3×3×3 Labyrinth · 3 Floors · 6 Souls)');
 }
 
 // ============================================================================
@@ -469,77 +959,557 @@ async function callLLM(systemPrompt, userPrompt, mockFn, temperature = 0.7) {
   return { content, pTok, cTok, cost };
 }
 
+function stripReasoningTags(raw) {
+  return String(raw || '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<thought>[\s\S]*?<\/thought>/gi, '')
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+}
+
 function safeParseJSON(raw, fallback) {
+  const cleaned = stripReasoningTags(raw);
   try {
-    const cleaned = String(raw || '').trim()
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```$/, '')
-      .replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
     return JSON.parse(cleaned);
   } catch {
+    // Try extracting the outermost JSON object if the LLM included prose around it
+    const first = cleaned.indexOf('{'), last = cleaned.lastIndexOf('}');
+    if (first >= 0 && last > first) {
+      try { return JSON.parse(cleaned.slice(first, last + 1)); } catch {}
+    }
     return fallback;
   }
 }
 
+function extractNarratorText(raw, preferredKeys, fallbackText = '') {
+  const parsed = safeParseJSON(raw, null);
+  if (parsed && typeof parsed === 'object') {
+    for (const k of preferredKeys) {
+      if (typeof parsed[k] === 'string' && parsed[k].trim()) return parsed[k].trim();
+    }
+    const anyStr = Object.values(parsed).find(v => typeof v === 'string' && v.trim().length > 8);
+    if (anyStr) return anyStr.trim();
+  }
+  const prose = stripReasoningTags(raw).replace(/^[{\["'\s]+|[}\]"'\s]+$/g, '').trim();
+  return prose || fallbackText;
+}
+
 // ============================================================================
-// SPATIAL NAVIGATION & ABSTRACT OBJECT INTERACTION
+// CAUSAL WORLD-STATE ADJUDICATOR (Makes Inserted Events Real in Simulation!)
 // ============================================================================
-function moveAgentStep(agent, targetText, actionText) {
+function findAgentByMention(text) {
+  const low = String(text || '').toLowerCase();
+  if (!low || !sim) return null;
+  // Exact token match first (so "corvo" matches CORVO reliably)
+  for (const ag of Object.values(sim.agents)) {
+    const idLow = ag.id.toLowerCase();
+    const maskLow = (ag.maskLabel || '').toLowerCase();
+    const reId = new RegExp(`\\b${idLow.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+    if (reId.test(low)) return ag;
+    if (maskLow && new RegExp(`\\b${maskLow.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(low)) return ag;
+  }
+  return null;
+}
+
+function findObjectByMention(text) {
+  const low = String(text || '').toLowerCase();
+  if (!low || !sim) return null;
+  return sim.objects.find(o => low.includes(o.name.toLowerCase())) || null;
+}
+
+// Deterministic rule parser so obvious causal events ("corvo dies", "orla faints", "revive corvo",
+// "clock -20", "destroy ledger", "spawn key") ALWAYS mutate state in both Dry-Run and Live LLM mode.
+function parseDeterministicEventEffects(eventText) {
+  const raw = String(eventText || '').trim();
+  if (!raw || !sim) return [];
+  const low = raw.toLowerCase();
+  const changes = [];
+
+  // 1. Entity vital / condition / floor mutations
+  for (const ag of Object.values(sim.agents)) {
+    const idEsc = ag.id.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`\\b${idEsc}\\b`, 'i');
+    if (!re.test(low)) continue;
+
+    // Check clauses mentioning this entity
+    if (/\b(revive[sd]?|resurrect(?:ed|s)?|wakes?\s+up|awaken(?:s|ed)?|returns?\s+to\s+life|heals?|comes?\s+back\s+to\s+life)\b/i.test(low)) {
+      changes.push({ op: 'revive', entity: ag.id });
+    } else if (/\b(dies?|died|dead|killed|kill|slain|murdered|perish(?:es|ed)?|executed|drops?\s+dead|bleeds?\s+out|ceases?\s+to\s+exist|heart\s+stops?)\b/i.test(low)) {
+      changes.push({ op: 'kill', entity: ag.id, cause: raw });
+    } else if (/\b(unconscious|faints?|fainted|collapses?|collapsed|knocked\s+out|paralyzed|asleep|falls?\s+asleep|comatose|silenced|frozen|incapacitated)\b/i.test(low)) {
+      changes.push({ op: 'incapacitate', entity: ag.id, condition: 'unconscious' });
+    } else if (/\b(vanish(?:es|ed)?|disappear(?:s|ed)?|dissolve[sd]?|banished)\b/i.test(low)) {
+      changes.push({ op: 'dissolve', entity: ag.id });
+    } else if (/\b(wounded|injured|bleeding|terrified|panicked|blinded|poisoned|mad|insane|cursed|chained|trapped)\b/i.test(low)) {
+      const cm = low.match(/\b(wounded|injured|bleeding|terrified|panicked|blinded|poisoned|mad|insane|cursed|chained|trapped)\b/i);
+      if (cm) changes.push({ op: 'condition', entity: ag.id, condition: cm[1].toLowerCase() });
+    }
+    const flMatch = low.match(/\b(?:floor\s*f?|f)([+-]?\d+)\b/i);
+    if (flMatch && /\b(move|teleport|go|sent|dragged|thrown|falls?|climbs?|upstairs|downstairs|trapped)\b/i.test(low)) {
+      changes.push({ op: 'move', entity: ag.id, floor: parseInt(flMatch[1], 10) });
+    }
+  }
+
+  // 2. Object destruction / spawning
+  for (const o of sim.objects) {
+    const nm = o.name.toLowerCase();
+    if (low.includes(nm) && /\b(explodes?|exploded|burns?|burned|destroyed|shatters?|shattered|vanishes?|vanished|disappears?|breaks?|broken|melts?)\b/i.test(low)) {
+      changes.push({ op: 'destroy_object', name: o.name });
+    }
+  }
+  const spawnMatch = raw.match(/\b(?:a|an|the)\s+([a-z][a-z\s-]{2,26}?)\s+(?:appears?|manifests?|materializes?|drops?\s+onto|lands?\s+on)\b/i)
+    || raw.match(/\b(?:spawn|create|place|drop)\s+(?:a|an|the\s+)?([a-z][a-z\s-]{2,26})\b/i);
+  if (spawnMatch) {
+    const cand = spawnMatch[1].trim();
+    if (cand && !findAgentByMention(cand) && !sim.objects.some(o => o.name.toLowerCase() === cand.toLowerCase())) {
+      changes.push({ op: 'spawn_object', name: cand, pickable: true, description: `Manifested on Tick ${sim.tick}: ${raw}` });
+    }
+  }
+
+  // 3. Countdown shift (e.g. "-20 ticks", "countdown -15", "+10 ticks")
+  const cdMatch = low.match(/(?:countdown|clock|eschaton|ticks?)[^0-9+-]{0,16}([+-]\d+)|([+-]\d+)\s*ticks?/i);
+  if (cdMatch) {
+    const delta = parseInt(cdMatch[1] || cdMatch[2], 10);
+    if (delta && Math.abs(delta) <= 500) changes.push({ op: 'countdown', delta });
+  }
+
+  // 4. Environmental / chamber-wide condition (darkness, fire, flood, silence, locked doors, tremor)
+  if (!changes.length && /\b(darkness|lights?\s+out|blackout|flood|fire|smoke|fog|sealed|locked|earthquake|tremor|alarm|bell|silence|cold|gravity)\b/i.test(low)) {
+    changes.push({ op: 'chamber_state', effect: raw });
+  }
+  return changes;
+}
+
+function applyStateChanges(changes, sourceLabel = '') {
+  if (!Array.isArray(changes) || !changes.length || !sim) return [];
+  const applied = [];
+  const dedupe = new Set();
+
+  for (const ch of changes) {
+    if (!ch || typeof ch !== 'object' || !ch.op) continue;
+    const op = String(ch.op).toLowerCase();
+    const key = `${op}:${ch.entity || ch.name || ch.effect || ch.delta || ''}`.toLowerCase();
+    if (dedupe.has(key)) continue;
+    dedupe.add(key);
+
+    if (op === 'kill') {
+      const ag = sim.agents[String(ch.entity || '').toUpperCase()] || findAgentByMention(ch.entity);
+      if (!ag || ag.vital === 'dead') continue;
+      ag.vital = 'dead';
+      ag.status = 0;
+      ag.elev = -0.34;
+      ag.causeOfDeath = ch.cause || sourceLabel || 'Fatal stage event';
+      ag.conditions = ag.conditions.filter(c => c !== 'unconscious');
+      // Drop all carried items onto the floor where they fell
+      const dropped = [];
+      ag.inventory.forEach(oid => {
+        const obj = sim.objects.find(o => o.id === oid);
+        if (obj) {
+          obj.carriedBy = null;
+          obj.x = ag.x; obj.y = ag.y; obj.floor = ag.floor | 0;
+          dropped.push(obj.name);
+        }
+      });
+      ag.inventory = [];
+      const dropNote = dropped.length ? ` (dropped ${dropped.join(', ')})` : '';
+      const msg = `${ag.id} DIED at (${ag.x},${ag.y},F${ag.floor | 0})${dropNote}.`;
+      sim.chamberEffects.push(`${ag.id} is DEAD; corpse lies at (${ag.x},${ag.y},F${ag.floor | 0}).`);
+      broadcastPerception(msg + (sourceLabel ? ` Cause: ${sourceLabel}` : ''), { x: ag.x, y: ag.y, floor: ag.floor | 0 }, { global: true, importance: 10, kind: 'event', excludeId: ag.id });
+      applied.push({ kind: 'critical', text: msg });
+    } else if (op === 'incapacitate') {
+      const ag = sim.agents[String(ch.entity || '').toUpperCase()] || findAgentByMention(ch.entity);
+      if (!ag || ag.vital !== 'alive') continue;
+      ag.vital = 'unconscious';
+      ag.elev = -0.30;
+      const cond = ch.condition || 'unconscious';
+      if (!ag.conditions.includes(cond)) ag.conditions.push(cond);
+      const msg = `${ag.id} collapsed (${cond}) at (${ag.x},${ag.y},F${ag.floor | 0}) and cannot act.`;
+      sim.chamberEffects.push(`${ag.id} is ${cond} at (${ag.x},${ag.y},F${ag.floor | 0}).`);
+      broadcastPerception(msg, { x: ag.x, y: ag.y, floor: ag.floor | 0 }, { global: true, importance: 9, kind: 'event', excludeId: ag.id });
+      applied.push({ kind: 'critical', text: msg });
+    } else if (op === 'revive') {
+      const ag = sim.agents[String(ch.entity || '').toUpperCase()] || findAgentByMention(ch.entity);
+      if (!ag) continue;
+      ag.vital = 'alive';
+      ag.elev = 0;
+      ag.causeOfDeath = '';
+      ag.status = Math.max(3, ag.status || ag.data?.status || 5);
+      ag.conditions = ag.conditions.filter(c => c !== 'unconscious');
+      if (!sim.manifested.includes(ag.id)) sim.manifested.push(ag.id);
+      sim.chamberEffects = sim.chamberEffects.filter(e => !e.toUpperCase().startsWith(ag.id + ' IS DEAD') && !e.toUpperCase().startsWith(ag.id + ' IS UNCONSCIOUS'));
+      const msg = `${ag.id} returned to consciousness at (${ag.x},${ag.y},F${ag.floor | 0}).`;
+      recordAgentMemory(ag, `I regained consciousness on Tick ${sim.tick}.`, 'event', 9);
+      broadcastPerception(msg, { x: ag.x, y: ag.y, floor: ag.floor | 0 }, { global: true, importance: 9, kind: 'event', excludeId: ag.id });
+      applied.push({ kind: 'info', text: msg });
+    } else if (op === 'dissolve') {
+      const ag = sim.agents[String(ch.entity || '').toUpperCase()] || findAgentByMention(ch.entity);
+      if (!ag || ag.vital !== 'alive') continue;
+      sim.manifested = sim.manifested.filter(id => id !== ag.id);
+      const msg = `${ag.id} vanished out of phase from the chamber.`;
+      broadcastPerception(msg, null, { global: true, importance: 8, kind: 'event', excludeId: ag.id });
+      applied.push({ kind: 'info', text: msg });
+    } else if (op === 'condition') {
+      const ag = sim.agents[String(ch.entity || '').toUpperCase()] || findAgentByMention(ch.entity);
+      const cond = String(ch.condition || '').trim();
+      if (!ag || !cond || ag.vital === 'dead') continue;
+      if (!ag.conditions.includes(cond)) ag.conditions.push(cond);
+      recordAgentMemory(ag, `I am now ${cond}.`, 'event', 8);
+      applied.push({ kind: 'info', text: `${ag.id} condition → [${cond}].` });
+    } else if (op === 'status') {
+      const ag = sim.agents[String(ch.entity || '').toUpperCase()] || findAgentByMention(ch.entity);
+      if (!ag || ag.vital === 'dead') continue;
+      const delta = parseInt(ch.delta, 10) || 0;
+      ag.status = Math.max(1, Math.min(10, ag.status + delta));
+      applied.push({ kind: 'info', text: `${ag.id} status shifted to ${ag.status}/10.` });
+    } else if (op === 'move') {
+      const ag = sim.agents[String(ch.entity || '').toUpperCase()] || findAgentByMention(ch.entity);
+      if (!ag || ag.vital === 'dead') continue;
+      const targetF = ch.floor !== undefined ? (parseInt(ch.floor, 10) | 0) : (ag.floor | 0);
+      const walkables = getWalkableCells(sim.objects, targetF);
+      if (walkables.length) {
+        const dst = (ch.x !== undefined && ch.y !== undefined && isTileWalkable(ch.x, ch.y, sim.objects, targetF))
+          ? { x: ch.x | 0, y: ch.y | 0, floor: targetF }
+          : walkables[Math.floor(Math.random() * walkables.length)];
+        ag.x = dst.x; ag.y = dst.y; ag.floor = dst.floor;
+        updateAgentExploration(ag);
+        applied.push({ kind: 'info', text: `${ag.id} relocated to (${ag.x},${ag.y},F${ag.floor}).` });
+      }
+    } else if (op === 'spawn_object') {
+      const nm = String(ch.name || '').trim();
+      if (!nm) continue;
+      const walkables = getWalkableCells(sim.objects, ch.floor !== undefined ? (ch.floor | 0) : 0);
+      const pos = walkables.length ? walkables[Math.floor(Math.random() * walkables.length)] : { x: Math.floor(mapData.w / 2), y: Math.floor(mapData.h / 2), floor: 0 };
+      const newObj = {
+        id: ODSession.rid('obj'),
+        x: pos.x, y: pos.y, floor: pos.floor,
+        name: nm,
+        glyph: String(ch.glyph || nm[0] || '?').slice(0, 2).toUpperCase(),
+        walkable: ch.walkable !== false,
+        pickable: ch.pickable !== false,
+        interactive: true,
+        carriedBy: null,
+        description: ch.description || `Manifested artifact (${nm}).`
+      };
+      sim.objects.push(newObj);
+      broadcastPerception(`A new object [${nm}] manifested at (${pos.x},${pos.y},F${pos.floor}).`, pos, { global: true, importance: 7, kind: 'event' });
+      applied.push({ kind: 'info', text: `Spawned object [${nm}] at (${pos.x},${pos.y},F${pos.floor}).` });
+    } else if (op === 'destroy_object') {
+      const obj = findObjectByMention(ch.name);
+      if (!obj) continue;
+      if (obj.carriedBy && sim.agents[obj.carriedBy]) {
+        sim.agents[obj.carriedBy].inventory = sim.agents[obj.carriedBy].inventory.filter(id => id !== obj.id);
+      }
+      sim.objects = sim.objects.filter(o => o.id !== obj.id);
+      const msg = `Object [${obj.name}] was destroyed/removed from the chamber.`;
+      sim.chamberEffects.push(msg);
+      broadcastPerception(msg, { x: obj.x, y: obj.y, floor: obj.floor | 0 }, { global: true, importance: 8, kind: 'event' });
+      applied.push({ kind: 'critical', text: msg });
+    } else if (op === 'countdown') {
+      const delta = parseInt(ch.delta, 10) || 0;
+      if (delta) {
+        sim.ticksToEschaton = Math.max(1, sim.ticksToEschaton + delta);
+        applied.push({ kind: 'critical', text: `Eschaton countdown shifted (${delta > 0 ? '+' : ''}${delta}) → T-${sim.ticksToEschaton}.` });
+      }
+    } else if (op === 'chamber_state') {
+      const eff = String(ch.effect || '').trim();
+      if (eff && !sim.chamberEffects.includes(eff)) {
+        sim.chamberEffects.push(eff);
+        if (sim.chamberEffects.length > 8) sim.chamberEffects = sim.chamberEffects.slice(-8);
+        broadcastPerception(`Chamber condition changed: ${eff}`, null, { global: true, importance: 8, kind: 'event' });
+        applied.push({ kind: 'info', text: `Chamber state: ${eff}` });
+      }
+    }
+  }
+  return applied;
+}
+
+function reviveAgentNow(id) {
+  const ag = sim?.agents?.[id];
+  if (!ag) return;
+  applyStateChanges([{ op: 'revive', entity: id }], 'Director intervention');
+  renderAllUI();
+  flash(`Revived ${id}`);
+}
+
+// ============================================================================
+// THEATRICAL OFF-STAGE / BACKSTAGE ENGINE (Lurking in the Wings + Re-Entrances)
+// ============================================================================
+function pickEntranceTile(ag) {
+  const portals = [...(sim.topology?.doors || []), ...(sim.topology?.stairsList || [])];
+  if (portals.length) {
+    const pick = portals[Math.floor(Math.random() * portals.length)];
+    if (isTileWalkable(pick.x, pick.y, sim.objects, pick.floor)) return pick;
+  }
+  const walk = getWalkableCells(sim.objects, ag.floor | 0);
+  return walk.length ? walk[Math.floor(Math.random() * walk.length)] : { x: ag.x, y: ag.y, floor: ag.floor | 0 };
+}
+
+function sendOffStageNow(id) {
+  const ag = sim?.agents?.[id];
+  if (!ag || ag.vital !== 'alive') return;
+  sim.manifested = sim.manifested.filter(x => x !== id);
+  ag.offStageSince = sim.tick;
+  ag.offStageNote = 'Slipped into the wings behind the velvet curtain, watching through the seam.';
+  recordAgentMemory(ag, 'I exited off-stage into the wings to watch and scheme unseen.', 'action', 6);
+  sim.recentEvents.push(`[OFF-STAGE] ${id} exits into the wings.`);
+  renderAllUI();
+  flash(`${id} sent off-stage (into the wings)`);
+}
+
+function cueEntranceNow(id) {
+  const ag = sim?.agents?.[id];
+  if (!ag || ag.vital !== 'alive') return;
+  if (!sim.manifested.includes(id)) sim.manifested.push(id);
+  const ent = pickEntranceTile(ag);
+  ag.x = ent.x; ag.y = ent.y; ag.floor = ent.floor | 0;
+  ag.justEntered = true;
+  const note = ag.offStageNote ? ` (${ag.offStageNote})` : '';
+  recordAgentMemory(ag, `I made a sudden entrance back onto the stage at (${ag.x},${ag.y},F${ag.floor})${note}.`, 'action', 7);
+  sim.recentEvents.push(`[RE-ENTRANCE] ${id} bursts back onto the stage at (${ag.x},${ag.y},F${ag.floor})!`);
+  ag.offStageSince = null;
+  ag.offStageNote = '';
+  updateAgentExploration(ag);
+  renderAllUI();
+  flash(`Cued ${id}'s stage entrance!`);
+}
+
+// Each tick, off-stage characters actively eavesdrop from the wings, brood, or reposition behind the scenes (0 extra LLM calls!)
+function simulateOffStageBackstage(turnsThisTick) {
+  const wingsNotes = [];
+  const spoken = turnsThisTick.filter(t => t.speech);
+  for (const ag of Object.values(sim.agents)) {
+    if (ag.vital !== 'alive' || sim.manifested.includes(ag.id)) continue;
+    const ticksOut = sim.tick - (ag.offStageSince ?? sim.tick);
+
+    // 1. Eavesdrop a muffled line from on-stage through the curtain / hatch
+    if (spoken.length && Math.random() < 0.72) {
+      const ov = spoken[Math.floor(Math.random() * spoken.length)];
+      const snippet = ov.speech.length > 78 ? ov.speech.slice(0, 75) + '…' : ov.speech;
+      ag.offStageNote = `Eavesdropping from the wings on ${ov.entity_id}: "${snippet}"`;
+      recordAgentMemory(ag, `(Off-stage eavesdropping) Overheard ${ov.entity_id} say: "${snippet}"`, 'heard', 6);
+      ag.dynamicRelations[ov.entity_id] = `Overheard ${ov.entity_id} from off-stage on Tick ${sim.tick}.`;
+      wingsNotes.push(`${ag.id} (off-stage) listens from behind the curtain as ${ov.entity_id} speaks.`);
+    } else {
+      // 2. Backstage lazzi / plotting / repositioning between exits
+      const beats = [
+        `Pacing behind the velvet curtain, rehearsing a cutting entrance monologue.`,
+        `Pressing an ear against the outer partition, counting footsteps on the floorboards.`,
+        `Stewing in the wings over their status (${ag.status}/10), waiting for the right cue to strike.`,
+        `Creeping along the backstage passage toward another doorway/hatch.`
+      ];
+      ag.offStageNote = beats[(sim.tick + ag.id.charCodeAt(0)) % beats.length];
+      recordAgentMemory(ag, `(Off-stage) ${ag.offStageNote}`, 'action', 4);
+      if (ticksOut >= 2 && Math.random() < 0.45) {
+        // Quietly shift to another entrance portal off-stage
+        const ent = pickEntranceTile(ag);
+        ag.x = ent.x; ag.y = ent.y; ag.floor = ent.floor | 0;
+        ag.renderPos.x = ag.x; ag.renderPos.z = ag.y; ag.renderPos.y = (ag.floor | 0) * FLOOR_H;
+      }
+      if (Math.random() < 0.5) wingsNotes.push(`${ag.id} (off-stage): ${ag.offStageNote}`);
+    }
+  }
+  return wingsNotes;
+}
+
+// ============================================================================
+// SPATIAL NAVIGATION (Multi-Floor + Stairs BFS + Frontier Exploration)
+// ============================================================================
+function findNextStepMultiFloor(sx, sy, sf, gx, gy, gf, objects, stopDist = 1.05) {
+  const startKey = `${sx},${sy},${sf}`;
+  const q = [{ x: sx, y: sy, floor: sf, first: null }];
+  const seen = new Set([startKey]);
+  const dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+
+  while (q.length && seen.size < 2500) {
+    const cur = q.shift();
+    if (cur.floor === gf && Math.hypot(cur.x - gx, cur.y - gy) <= stopDist) {
+      return cur.first;
+    }
+    for (const [dx, dy] of dirs) {
+      const nx = cur.x + dx, ny = cur.y + dy;
+      if (!isTileWalkable(nx, ny, objects, cur.floor)) continue;
+      if (dx !== 0 && dy !== 0 && (!isTileWalkable(cur.x + dx, cur.y, objects, cur.floor) || !isTileWalkable(cur.x, cur.y + dy, objects, cur.floor))) continue;
+      const k = `${nx},${ny},${cur.floor}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const stepNode = { x: nx, y: ny, floor: cur.floor };
+      q.push({ ...stepNode, first: cur.first || stepNode });
+    }
+    for (const tr of getStairTransitions(cur.x, cur.y, cur.floor, objects)) {
+      const k = `${tr.x},${tr.y},${tr.floor}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      q.push({ ...tr, first: cur.first || tr });
+    }
+  }
+  return null;
+}
+
+// BFS across all connected floors to find the nearest UNEXPLORED frontier tile or unvisited room
+function findNearestUnexploredStep(ag, objects) {
+  const sx = ag.x, sy = ag.y, sf = ag.floor | 0;
+  const startKey = `${sx},${sy},${sf}`;
+  const q = [{ x: sx, y: sy, floor: sf, first: null }];
+  const seen = new Set([startKey]);
+  const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+
+  while (q.length && seen.size < 2500) {
+    const cur = q.shift();
+    if (cur.first && !ag.explored.has(`${cur.floor}:${cur.x},${cur.y}`)) {
+      return { step: cur.first, goal: { x: cur.x, y: cur.y, floor: cur.floor } };
+    }
+    for (const [dx, dy] of dirs) {
+      const nx = cur.x + dx, ny = cur.y + dy;
+      if (!isTileWalkable(nx, ny, objects, cur.floor)) continue;
+      const k = `${nx},${ny},${cur.floor}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const stepNode = { x: nx, y: ny, floor: cur.floor };
+      q.push({ ...stepNode, first: cur.first || stepNode });
+    }
+    for (const tr of getStairTransitions(cur.x, cur.y, cur.floor, objects)) {
+      const k = `${tr.x},${tr.y},${tr.floor}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      q.push({ ...tr, first: cur.first || tr });
+    }
+  }
+  return null;
+}
+
+function moveAgentStep(agent, targetText, actionText, moveToText = null) {
+  if (agent.vital !== 'alive') return null;
+  const mv = String(moveToText || '').toLowerCase().trim();
   const tgt = String(targetText || '').toLowerCase();
   const act = String(actionText || '').toLowerCase();
-  let goal = null;
+  const combined = `${mv} ${tgt} ${act}`;
+  const curFloor = agent.floor | 0;
 
-  // 1. Move toward another agent if targeted
+  if (mv === 'hold' || mv === 'stay' || /\b(holds?\s+position|stands?\s+still|remains?\s+still)\b/.test(act)) {
+    agent.moveGoal = null;
+    updateAgentExploration(agent);
+    return null;
+  }
+
+  let goal = null;
+  let stopDist = 1.05;
+
+  // 1. Explicit target entity (living OR dead body!)
   for (const other of Object.values(sim.agents)) {
-    if (other.id !== agent.id && (tgt.includes(other.id.toLowerCase()) || act.includes(other.id.toLowerCase()))) {
-      goal = { x: other.x, y: other.y };
+    if (other.id !== agent.id && (mv.includes(other.id.toLowerCase()) || tgt.includes(other.id.toLowerCase()) || act.includes(other.id.toLowerCase()))) {
+      goal = { x: other.x, y: other.y, floor: other.floor | 0, label: other.id };
       break;
     }
   }
-  // 2. Move toward a named map object if mentioned
+  // 2. Named map object
   if (!goal) {
     for (const o of sim.objects) {
-      if (!o.carriedBy && (tgt.includes(o.name.toLowerCase()) || act.includes(o.name.toLowerCase()))) {
-        goal = { x: o.x, y: o.y };
+      if (!o.carriedBy && (mv.includes(o.name.toLowerCase()) || tgt.includes(o.name.toLowerCase()) || act.includes(o.name.toLowerCase()))) {
+        goal = { x: o.x, y: o.y, floor: o.floor | 0, label: o.name };
+        stopDist = o.walkable ? 0.5 : 1.15;
         break;
       }
     }
   }
-
-  // Pick a walkable step (1-2 tiles) toward goal, or organic pace
-  const dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
-  if (goal) {
-    let best = { x: agent.x, y: agent.y, d: Math.hypot(goal.x - agent.x, goal.y - agent.y) };
-    for (const [dx, dy] of dirs) {
-      const nx = agent.x + dx, ny = agent.y + dy;
-      if (!isTileWalkable(nx, ny, sim.objects)) continue;
-      const d = Math.hypot(goal.x - nx, goal.y - ny);
-      if (d < best.d && d >= 0.9) best = { x: nx, y: ny, d };
+  // 3. Named zone / room
+  if (!goal && sim.topology) {
+    for (const z of Object.values(sim.topology.zones)) {
+      if (mv && z.name.toLowerCase().includes(mv)) {
+        goal = { ...z.center, label: z.name };
+        break;
+      }
     }
-    agent.x = best.x; agent.y = best.y;
-  } else {
-    const shuffled = dirs.sort(() => Math.random() - 0.5);
-    for (const [dx, dy] of shuffled) {
-      const nx = agent.x + dx, ny = agent.y + dy;
-      if (isTileWalkable(nx, ny, sim.objects)) { agent.x = nx; agent.y = ny; break; }
+  }
+  // 4. Explicit upstairs / downstairs / stairs intent
+  if (!goal && /\b(upstairs|upper|belfry|ascend|climb|stairs|downstairs|descend|gallery|f1|f0)\b/.test(combined)) {
+    const floors = getSortedFloors().map(e => e.f);
+    if (floors.length > 1) {
+      const wantUp = /\b(upstairs|upper|belfry|ascend|climb|gallery|f1)\b/.test(combined);
+      const targetF = wantUp
+        ? (floors.find(f => f > curFloor) ?? floors[floors.length - 1])
+        : (floors.slice().reverse().find(f => f < curFloor) ?? floors[0]);
+      const cellsOnTarget = getWalkableCells(sim.objects, targetF);
+      if (cellsOnTarget.length) {
+        const pick = cellsOnTarget[Math.floor(cellsOnTarget.length / 2)];
+        goal = { ...pick, label: `Floor F${targetF}` };
+      }
     }
   }
 
-  // Elevation reflects Keith Johnstone status / crouch
-  if (act.includes('crouch') || act.includes('floor') || agent.status <= 2) agent.elev = -0.25;
-  else if (agent.status >= 8) agent.elev = 0.06;
+  let movedNote = null;
+  const prevFloor = agent.floor | 0;
+
+  if (goal) {
+    agent.moveGoal = goal;
+    for (let s = 0; s < 3; s++) {
+      const next = findNextStepMultiFloor(agent.x, agent.y, agent.floor | 0, goal.x, goal.y, goal.floor | 0, sim.objects, stopDist);
+      if (!next) break;
+      agent.x = next.x; agent.y = next.y; agent.floor = next.floor | 0;
+      updateAgentExploration(agent);
+      if (agent.floor === (goal.floor | 0) && Math.hypot(agent.x - goal.x, agent.y - goal.y) <= stopDist) {
+        agent.moveGoal = null;
+        break;
+      }
+    }
+  } else {
+    // 5. Purposeful Exploration: seek nearest unexplored frontier tile / unvisited room / upper floor!
+    const frontier = findNearestUnexploredStep(agent, sim.objects);
+    if (frontier) {
+      for (let s = 0; s < 2; s++) {
+        const next = findNextStepMultiFloor(agent.x, agent.y, agent.floor | 0, frontier.goal.x, frontier.goal.y, frontier.goal.floor, sim.objects, 0.5);
+        if (!next) break;
+        agent.x = next.x; agent.y = next.y; agent.floor = next.floor | 0;
+        updateAgentExploration(agent);
+      }
+      movedNote = `Explores toward (${frontier.goal.x},${frontier.goal.y},F${frontier.goal.floor})`;
+    } else {
+      // Whole building already explored: stroll purposefully to another zone or doorway
+      const zones = Object.values(sim.topology?.zones || {});
+      const curZone = getZoneAt(agent.x, agent.y, curFloor);
+      const otherZones = zones.filter(z => !curZone || z.id !== curZone.id);
+      if (otherZones.length) {
+        const pickZ = otherZones[Math.floor(Math.random() * otherZones.length)];
+        const next = findNextStepMultiFloor(agent.x, agent.y, curFloor, pickZ.center.x, pickZ.center.y, pickZ.floor, sim.objects, 1.5);
+        if (next) { agent.x = next.x; agent.y = next.y; agent.floor = next.floor | 0; }
+      }
+      updateAgentExploration(agent);
+    }
+  }
+
+  if ((agent.floor | 0) !== prevFloor) {
+    movedNote = `${(agent.floor | 0) > prevFloor ? 'Ascended' : 'Descended'} stairs from F${prevFloor} to F${agent.floor | 0}`;
+    recordAgentMemory(agent, `I ${movedNote.toLowerCase()}.`, 'action', 6);
+  }
+
+  if (act.includes('crouch') || act.includes('kneel') || act.includes('floor') || agent.status <= 2) agent.elev = -0.18;
+  else if (agent.status >= 8) agent.elev = 0.05;
   else agent.elev = 0;
+
+  return movedNote;
 }
 
 function handleObjectInteraction(agent, pickupName, dropName) {
+  if (agent.vital !== 'alive') return null;
   let note = null;
   if (pickupName) {
     const low = String(pickupName).toLowerCase();
     const obj = sim.objects.find(o => !o.carriedBy && o.pickable && o.name.toLowerCase().includes(low));
     if (obj) {
-      obj.carriedBy = agent.id;
-      if (!agent.inventory.includes(obj.id)) agent.inventory.push(obj.id);
-      note = `Picked up [${obj.name}]`;
+      const sameFloor = (obj.floor | 0) === (agent.floor | 0);
+      const dist = Math.hypot(obj.x - agent.x, obj.y - agent.y);
+      if (sameFloor && dist <= 1.85) {
+        obj.carriedBy = agent.id;
+        if (!agent.inventory.includes(obj.id)) agent.inventory.push(obj.id);
+        note = `Picked up [${obj.name}]`;
+        recordAgentMemory(agent, `I claimed the [${obj.name}] at (${agent.x},${agent.y},F${agent.floor | 0}).`, 'action', 7);
+        broadcastPerception(`${agent.id} picked up [${obj.name}].`, { x: agent.x, y: agent.y, floor: agent.floor | 0 }, { importance: 6, kind: 'witnessed', excludeId: agent.id });
+      } else {
+        // Walk toward it instead of teleporting it across walls!
+        const next = findNextStepMultiFloor(agent.x, agent.y, agent.floor | 0, obj.x, obj.y, obj.floor | 0, sim.objects, 1.2);
+        if (next) { agent.x = next.x; agent.y = next.y; agent.floor = next.floor | 0; updateAgentExploration(agent); }
+        note = `Moving closer to [${obj.name}] (out of arm's reach)`;
+      }
     }
   }
   if (dropName) {
@@ -547,9 +1517,10 @@ function handleObjectInteraction(agent, pickupName, dropName) {
     const obj = sim.objects.find(o => o.carriedBy === agent.id && o.name.toLowerCase().includes(low));
     if (obj) {
       obj.carriedBy = null;
-      obj.x = agent.x; obj.y = agent.y;
+      obj.x = agent.x; obj.y = agent.y; obj.floor = agent.floor | 0;
       agent.inventory = agent.inventory.filter(id => id !== obj.id);
-      note = (note ? note + '; ' : '') + `Dropped [${obj.name}] at (${agent.x},${agent.y})`;
+      note = (note ? note + '; ' : '') + `Dropped [${obj.name}] at (${agent.x},${agent.y},F${agent.floor | 0})`;
+      recordAgentMemory(agent, `I set down [${obj.name}] at (${agent.x},${agent.y},F${agent.floor | 0}).`, 'action', 5);
     }
   }
   return note;
@@ -577,12 +1548,16 @@ DIRECTOR NOTE: ${d.narratorDirective || ''}`;
 }
 
 // ============================================================================
-// TICK EXECUTION
+// TICK EXECUTION (Causal Events + Situated Perception + STM/LTM + Narrator)
 // ============================================================================
 async function stepTick(manualEvent = null, forcedAgentId = null) {
   if (isBusy) return;
   const allIds = Object.keys(sim.agents);
   if (!allIds.length) { flash('Load or create at least one soul first'); return; }
+  if (forcedAgentId && sim.agents[forcedAgentId] && sim.agents[forcedAgentId].vital !== 'alive') {
+    flash(`${forcedAgentId} is ${sim.agents[forcedAgentId].vital.toUpperCase()} and cannot act — revive them in Inspector first.`);
+    return;
+  }
 
   isBusy = true;
   bTick.disabled = true;
@@ -602,85 +1577,156 @@ async function stepTick(manualEvent = null, forcedAgentId = null) {
       manualEvent = manualEvent ? manualEvent + ' | ' + bell : bell;
     }
 
-    // 1. Narrator Scene Cue (no lighting/audio clutter)
+    // 1. Causal Event Adjudication + Narrator Scene Framing
     let narratorCue = null;
+    let stateChangesLog = [];
+    const detChanges = manualEvent ? parseDeterministicEventEffects(manualEvent) : [];
     if (manualEvent) {
-      narratorCue = { act_title: sim.act, scene_narration: '', event_text: manualEvent };
-      sim.recentEvents.push(`[SHIFT] ${manualEvent}`);
-    } else if (d.narratorEnabled !== false) {
-      const worldSummary = (worldData.facts || []).map((f, i) => `${i + 1}. ${f.text}`).join('\n') || 'None.';
-      const objSummary = sim.objects.map(o => `${o.name} at (${o.x},${o.y}) [${o.walkable ? 'walkable' : 'solid'}${o.pickable ? ', pickable' : ''}]${o.carriedBy ? ' (held by ' + o.carriedBy + ')' : ''}`).join('; ') || 'None.';
-      const sys = buildNarratorSystemPrompt(d) + `\n\nRespond ONLY with valid JSON: {"act_title":"...","scene_narration":"1-2 crisp atmospheric sentences","event_text":"a brief spatial event or anomaly","transition_act":false}`;
-      const usr = `Tick ${sim.tick} | Cycle ${sim.cycle} | Countdown: ${sim.ticksToEschaton}\nAct: ${sim.act}\nWorld Facts:\n${worldSummary}\nMap Objects: ${objSummary}\nManifested Entities: ${sim.manifested.join(', ')}\nRecent Events: ${sim.recentEvents.slice(-3).join(' | ') || 'None'}\nStage the next beat in JSON:`;
-      const res = await callLLM(sys, usr, () => ({
-        act_title: sim.act,
-        scene_narration: `Tick ${sim.tick} settles over the ${mapData.w}×${mapData.h} chamber. Shadows shift between the walls and placed artifacts.`,
-        event_text: sim.objects.length ? `A subtle resonance draws attention toward the ${sim.objects[sim.tick % sim.objects.length].name}.` : 'A quiet tremor crosses the floor grid.',
-        transition_act: false
-      }), 0.65);
-      tickCost += res.cost;
-      narratorCue = safeParseJSON(res.content, { act_title: sim.act, scene_narration: 'Silence holds the room.', event_text: 'The countdown advances.' });
-      if (narratorCue.act_title) sim.act = narratorCue.act_title;
-      if (narratorCue.event_text) sim.recentEvents.push(`[CUE] ${narratorCue.event_text}`);
-    }
-
-    // 2. Presence Engine
-    if (d.presenceEngine !== false && allIds.length > 3 && !forcedAgentId) {
-      if (Math.random() < 0.22 && sim.manifested.length > 3) {
-        const idx = 1 + Math.floor(Math.random() * (sim.manifested.length - 1));
-        const leaving = sim.manifested.splice(idx, 1)[0];
-        sim.recentEvents.push(`[DISSOLVED] ${leaving} fades out of phase.`);
-      } else if (sim.manifested.length < allIds.length && Math.random() < 0.35) {
-        const absent = allIds.filter(id => !sim.manifested.includes(id));
-        const entering = absent[Math.floor(Math.random() * absent.length)];
-        sim.manifested.push(entering);
-        sim.recentEvents.push(`[MANIFESTED] ${entering} solidifies on the grid.`);
+      sim.recentEvents.push(`[INSERTED EVENT] ${manualEvent}`);
+      if (detChanges.length) {
+        stateChangesLog.push(...applyStateChanges(detChanges, manualEvent));
+      } else {
+        // Still ensure every living agent immediately perceives the inserted event
+        broadcastPerception(`Stage Event: ${manualEvent}`, null, { global: true, importance: 8, kind: 'event' });
       }
     }
-    if (sim.recentEvents.length > 8) sim.recentEvents = sim.recentEvents.slice(-8);
 
-    // 3. Select active agents for this tick
-    const pool = sim.manifested.length ? sim.manifested : allIds;
-    let selectedIds;
-    if (forcedAgentId && sim.agents[forcedAgentId]) {
-      if (!sim.manifested.includes(forcedAgentId)) sim.manifested.push(forcedAgentId);
-      selectedIds = [forcedAgentId];
-    } else {
-      const k = Math.min(d.maxAgentsPerTick || 3, pool.length);
-      selectedIds = [];
-      for (let i = 0; i < k; i++) selectedIds.push(pool[(sim.turnCursor + i) % pool.length]);
-      sim.turnCursor = (sim.turnCursor + k) % pool.length;
+    if (d.narratorEnabled !== false) {
+      const worldSummary = (worldData.facts || []).map((f, i) => `${i + 1}. ${f.text}`).join('\n') || 'None.';
+      const entSummary = Object.values(sim.agents).map(a =>
+        `${a.id} (${a.maskLabel}) [${a.vital.toUpperCase()}${a.conditions.length ? ', ' + a.conditions.join('/') : ''}] at (${a.x},${a.y},F${a.floor | 0}) status ${a.status}/10`
+      ).join('; ');
+      const objSummary = sim.objects.map(o => `${o.name} at (${o.x},${o.y},F${o.floor | 0}) [${o.walkable ? 'walkable' : 'solid'}${o.pickable ? ', pickable' : ''}]${o.carriedBy ? ' (held by ' + o.carriedBy + ')' : ''}`).join('; ') || 'None.';
+      const effectsStr = sim.chamberEffects.slice(-6).join(' | ') || 'None.';
+
+      const sys = buildNarratorSystemPrompt(d) + `\n\nYou also serve as CAUSAL WORLD REFEREE. If an Inserted Stage Event causes someone to die, collapse unconscious, revive, gain a condition, relocate floors, spawn/destroy an object, or alter the chamber, emit exact entries in "state_changes".
+Do NOT include <thought> tags. Respond ONLY with valid JSON:
+{
+  "act_title": "...",
+  "scene_narration": "1-2 stark atmospheric sentences framing the current state of the chamber",
+  "event_text": "concise spatial event or anomaly",
+  "state_changes": [
+    {"op": "kill|incapacitate|revive|dissolve|condition|status|move|spawn_object|destroy_object|countdown|chamber_state", "entity": "ENTITY_ID", "name": "object", "condition": "...", "delta": 0, "floor": 0, "effect": "...", "cause": "..."}
+  ]
+}
+Leave "state_changes": [] if no physical world-state mutation occurred.`;
+      const usr = `Tick ${sim.tick} | Cycle ${sim.cycle} | Countdown: ${sim.ticksToEschaton}\nAct: ${sim.act}\n${manualEvent ? 'DIRECTOR INSERTED EVENT (YOU MUST ENFORCE ITS REAL CONSEQUENCES): ' + manualEvent + '\n' : ''}Entities: ${entSummary}\nActive Chamber Conditions: ${effectsStr}\nWorld Facts:\n${worldSummary}\nMap Objects: ${objSummary}\nRecent Events: ${sim.recentEvents.slice(-4).join(' | ') || 'None'}\nStage the beat in JSON:`;
+      const res = await callLLM(sys, usr, () => ({
+        act_title: sim.act,
+        scene_narration: manualEvent
+          ? `Tick ${sim.tick} fractures the stillness of the chamber: ${manualEvent}.`
+          : `Tick ${sim.tick} settles over the ${mapData.w}×${mapData.h} architecture. Shadows lengthen across the joined walls and stairwell.`,
+        event_text: manualEvent || (sim.objects.length ? `A subtle resonance draws attention toward the ${sim.objects[sim.tick % sim.objects.length].name}.` : 'A quiet tremor crosses the floor grid.'),
+        state_changes: []
+      }), 0.6);
+      tickCost += res.cost;
+      const parsedCue = safeParseJSON(res.content, null);
+      if (parsedCue && Array.isArray(parsedCue.state_changes) && parsedCue.state_changes.length) {
+        stateChangesLog.push(...applyStateChanges(parsedCue.state_changes, manualEvent || parsedCue.event_text || 'Narrator cue'));
+      }
+      narratorCue = {
+        act_title: parsedCue?.act_title || sim.act,
+        scene_narration: parsedCue?.scene_narration || extractNarratorText(res.content, ['scene_narration', 'narration', 'summary'], 'Silence holds the chamber.'),
+        event_text: manualEvent || parsedCue?.event_text || 'The countdown advances.'
+      };
+      if (narratorCue.act_title) sim.act = narratorCue.act_title;
+      if (!manualEvent && narratorCue.event_text) {
+        sim.recentEvents.push(`[NARRATOR] ${narratorCue.event_text}`);
+        broadcastPerception(`Stage Cue: ${narratorCue.event_text}`, null, { global: true, importance: 6, kind: 'event' });
+      }
+    } else if (manualEvent) {
+      narratorCue = { act_title: sim.act, scene_narration: '', event_text: manualEvent };
     }
 
-    // 4. Execute Character Turns
+    // 2. Theatrical Stage Presence Engine (Exits to the Wings & Dramatic Re-Entrances)
+    const livingIds = allIds.filter(id => sim.agents[id].vital === 'alive');
+    sim.manifested = sim.manifested.filter(id => sim.agents[id] && sim.agents[id].vital === 'alive');
+    const priorityEntrants = [];
+    if (d.presenceEngine !== false && livingIds.length > 3 && !forcedAgentId) {
+      const offStageIds = livingIds.filter(id => !sim.manifested.includes(id));
+      if (offStageIds.length && Math.random() < 0.45) {
+        // Dramatic re-entrance through a doorway or stairwell!
+        const entering = offStageIds[Math.floor(Math.random() * offStageIds.length)];
+        const eAg = sim.agents[entering];
+        sim.manifested.push(entering);
+        const ent = pickEntranceTile(eAg);
+        eAg.x = ent.x; eAg.y = ent.y; eAg.floor = ent.floor | 0;
+        eAg.justEntered = true;
+        const why = eAg.offStageNote ? ` after ${eAg.offStageNote.charAt(0).toLowerCase() + eAg.offStageNote.slice(1)}` : '';
+        const entMsg = `${entering} bursts back on-stage at (${eAg.x},${eAg.y},F${eAg.floor})${why}`;
+        sim.recentEvents.push(`[RE-ENTRANCE] ${entMsg}`);
+        stateChangesLog.push({ kind: 'info', text: `Stage Re-Entrance: ${entMsg}` });
+        recordAgentMemory(eAg, `I re-entered the stage at (${eAg.x},${eAg.y},F${eAg.floor})${why}`, 'action', 7);
+        broadcastPerception(`${entering} suddenly re-entered the stage at (${eAg.x},${eAg.y},F${eAg.floor})!`, { x: eAg.x, y: eAg.y, floor: eAg.floor }, { global: true, importance: 7, kind: 'witnessed', excludeId: entering });
+        eAg.offStageSince = null;
+        eAg.offStageNote = '';
+        priorityEntrants.push(entering);
+      } else if (Math.random() < 0.22 && sim.manifested.length > 3) {
+        const idx = 1 + Math.floor(Math.random() * (sim.manifested.length - 1));
+        const leaving = sim.manifested.splice(idx, 1)[0];
+        const lAg = sim.agents[leaving];
+        lAg.offStageSince = sim.tick;
+        lAg.offStageNote = 'Slipped off-stage into the wings to watch and eavesdrop unseen.';
+        recordAgentMemory(lAg, 'I slipped off-stage into the wings behind the curtain.', 'action', 5);
+        sim.recentEvents.push(`[OFF-STAGE] ${leaving} slips off-stage into the wings.`);
+        stateChangesLog.push({ kind: 'info', text: `${leaving} exited off-stage (lurking in the wings).` });
+      }
+    }
+    if (sim.recentEvents.length > 10) sim.recentEvents = sim.recentEvents.slice(-10);
+
+    // 3. Select active ON-STAGE LIVING agents (dramatic re-entrants get spotlight priority!)
+    const pool = sim.manifested.filter(id => sim.agents[id].vital === 'alive');
+    const activePool = pool.length ? pool : livingIds;
+    let selectedIds = [];
+    if (forcedAgentId && sim.agents[forcedAgentId]?.vital === 'alive') {
+      if (!sim.manifested.includes(forcedAgentId)) {
+        sim.manifested.push(forcedAgentId);
+        sim.agents[forcedAgentId].justEntered = true;
+        sim.agents[forcedAgentId].offStageSince = null;
+      }
+      selectedIds = [forcedAgentId];
+    } else if (activePool.length) {
+      const k = Math.min(d.maxAgentsPerTick || 3, activePool.length);
+      priorityEntrants.forEach(id => { if (selectedIds.length < k && activePool.includes(id)) selectedIds.push(id); });
+      let guard = 0;
+      while (selectedIds.length < k && guard++ < activePool.length * 2) {
+        const cand = activePool[sim.turnCursor % activePool.length];
+        sim.turnCursor = (sim.turnCursor + 1) % activePool.length;
+        if (!selectedIds.includes(cand)) selectedIds.push(cand);
+      }
+    }
+
+    // 4. Execute Character Turns (with Situated Spatial Perception + STM + LTM)
     const worldFactsStr = (worldData.facts || []).map((f, i) => `${i + 1}. ${f.text}`).join('\n') || 'None.';
+    const activeEffectsStr = sim.chamberEffects.slice(-6).join('\n- ') || 'None.';
     const turns = [];
 
     for (const id of selectedIds) {
       const ag = sim.agents[id];
+      if (ag.vital !== 'alive') continue;
+      updateAgentExploration(ag);
+
       const p = ag.data;
+      const perc = buildAgentSpatialPerception(ag);
       const relStr = (p.relations || []).map(r => `- ${r.target}: ${r.attitude}`).join('\n') || 'None.';
+      const dynRelStr = Object.entries(ag.dynamicRelations || {}).map(([k, v]) => `- ${k}: ${v}`).join('\n');
       const modStr = (p.modifiers || []).map(m => `- ${m.amt} when ${m.trigger}`).join('\n') || 'None.';
       const secStr = (p.secrets || []).map(s => `- ${s.secret}${s.reveal ? ' (reveal: ' + s.reveal + ')' : ''}`).join('\n') || 'None.';
       const negStr = (p.negatives || []).map(n => n.rule).join(' ') || 'No physical violence.';
 
-      const floorObjs = sim.objects.filter(o => !o.carriedBy).map(o =>
-        `${o.name} (${o.x},${o.y}) [${o.walkable ? 'walkable' : 'solid'}${o.pickable ? ', pickable' : ''}${o.interactive ? ', interactive' : ''}]${o.description ? ': ' + o.description : ''}`
-      ).join('\n') || 'None.';
       const heldNames = ag.inventory.map(oid => sim.objects.find(o => o.id === oid)?.name).filter(Boolean);
-      const othersPos = Object.values(sim.agents).filter(o => o.id !== id && sim.manifested.includes(o.id))
-        .map(o => `${o.id} at (${o.x},${o.y}) status ${o.status}/10`).join(', ') || 'None.';
+      const stmStr = ag.stm.slice(-6).map(m => `- [T${m.tick} ${m.kind}] ${m.text}`).join('\n') || 'No immediate sensory observations yet.';
+      const ltmQuery = `${sim.act} ${manualEvent || ''} ${narratorCue?.event_text || ''} ${perc.visibleEnts.join(' ')} ${perc.visibleObjs.join(' ')}`;
+      const recalledLtm = retrieveLongTermMemories(ag, ltmQuery, sim.tick, 4)
+        .map(m => `- [T${m.tick} ${m.kind}, imp:${m.importance}] ${m.text}`).join('\n') || 'None.';
 
-      const recentDial = sim.workingMemory.slice(-6).map(m => `[T${m.tick}] ${m.speaker}: "${m.speech || '(silent)'}" (${m.action})`).join('\n') || 'Silence.';
-      const recalled = retrieveMemories(ag.memories, `${sim.act} ${sim.recentEvents.slice(-2).join(' ')}`, 2)
-        .map(m => `- (${m.kind || 'mem'}) ${m.text}`).join('\n') || 'None.';
-
-      const sysPrompt = `You are ${id}, an autonomous character in an enclosed architectural chamber simulation.
+      const sysPrompt = `You are ${id} (wearing the Commedia dell'Arte mask of ${ag.maskLabel}), an autonomous character inside an enclosed multi-floor architectural simulation.
 ROLE: ${p.role || 'Entity'}
-OBJECTIVE: ${p.objective || 'Observe and contest status.'}
+OBJECTIVE: ${p.objective || 'Observe, explore, and contest status.'}
 KEITH JOHNSTONE STATUS (1-10): Base ${p.status || 5}/10, Current ${ag.status}/10.
+ACTIVE PERSONAL CONDITIONS: ${ag.conditions.length ? ag.conditions.join(', ') : 'healthy'}
 Status Modifiers:\n${modStr}
-Relations:\n${relStr}
+Base Relations:\n${relStr}${dynRelStr ? '\nEvolving Relations (from events):\n' + dynRelStr : ''}
 Origin: ${p.origin || ''}
 Worldview: ${p.worldview || ''}
 Secrets (keep hidden unless forced):\n${secStr}
@@ -691,90 +1737,188 @@ Hard Constraints: ${negStr}
 SHARED WORLD KNOWLEDGE:
 ${worldFactsStr}
 
+STRICT REALISM RULES:
+- Respect physical state: DEAD or UNCONSCIOUS characters CANNOT reply to you; you may mourn, inspect, loot, or react to their body.
+- You only directly see entities/objects in your VISIBLE line-of-sight; to reach objects on another floor or unexplored rooms, set "move_to" to "explore", "stairs", "upstairs", an object name, or an entity name.
+- You can only pick up a pickable object when it is WITHIN REACH (otherwise move toward it first).
+- Do NOT include <thought> tags outside the JSON.
+
 Respond ONLY with a valid JSON object:
 {
-  "thought": "internal tactical reasoning",
+  "thought": "internal tactical reasoning grounded in your STM/LTM memories and spatial view",
   "status": <integer 1-10>,
+  "intent": "explore|confront|inspect|claim_object|mourn|retreat|guard|ascend|whisper",
+  "move_to": "entity name, object name, 'explore', 'upstairs', 'downstairs', 'stairs', or 'hold'",
   "action": "concise physical action or movement",
   "speech": "spoken line or null if silent",
   "target": "entity name, object name, or Room",
-  "pickup_object": "exact name of a pickable object to take, or null",
-  "drop_object": "exact name of a held object to drop, or null"
+  "pickup_object": "exact name of a pickable object WITHIN REACH, or null",
+  "drop_object": "exact name of a held object to drop, or null",
+  "relation_note": "optional brief update on how you now feel about target, or null"
 }`;
 
-      const usrPrompt = `Tick ${sim.tick} | Act: ${sim.act} | Countdown: ${sim.ticksToEschaton}
-Your Grid Position: (${ag.x}, ${ag.y}) | Inventory: ${heldNames.length ? heldNames.join(', ') : 'empty'}
-Other Manifested Entities: ${othersPos}
-Map Objects on Grid:\n${floorObjs}
-Recent Events: ${sim.recentEvents.slice(-3).join(' | ') || 'None.'}
-Recent Room Dialogue:\n${recentDial}
-Recalled Memories:\n${recalled}
+      const usrPrompt = `Tick ${sim.tick} | Act: ${sim.act} | Countdown: T-${sim.ticksToEschaton}
+${ag.justEntered ? 'STAGE CUE: You have JUST burst back ON-STAGE from the wings! React dramatically to what you overheard off-stage.\n' : ''}YOUR LOCATION: ${perc.zoneName} at (${ag.x}, ${ag.y}, F${ag.floor | 0}) | Explored: ${perc.expPct}% | Inventory: ${heldNames.length ? heldNames.join(', ') : 'empty'}
+ACTIVE CHAMBER REALITIES:\n- ${activeEffectsStr}
+VISIBLE IN LINE OF SIGHT:\n${perc.visibleEnts.length ? perc.visibleEnts.map(s => '- ' + s).join('\n') : '- (No entities in direct line of sight)'}
+${perc.nearbyEnts.length ? 'NEARBY / BEHIND WALLS: ' + perc.nearbyEnts.join('; ') + '\n' : ''}${perc.unseenEnts.length ? 'OUT OF SIGHT / OTHER FLOORS: ' + perc.unseenEnts.join('; ') + '\n' : ''}VISIBLE OBJECTS:\n${perc.visibleObjs.length ? perc.visibleObjs.map(s => '- ' + s).join('\n') : '- (None in sight)'}
+${perc.remoteObjs.length ? 'KNOWN OBJECTS ELSEWHERE: ' + perc.remoteObjs.join('; ') + '\n' : ''}EXITS & STAIRS: ${perc.exits.join(', ') || 'None'}
+UNEXPLORED ZONES: ${perc.unvisitedZones.join(', ') || 'All zones visited'}
+CURRENT STAGE EVENT: ${narratorCue?.event_text || 'None'}
+SHORT-TERM MEMORY (recent direct perceptions):\n${stmStr}
+LONG-TERM MEMORY (recalled episodic & beliefs):\n${recalledLtm}
 Output JSON:`;
 
       const res = await callLLM(sysPrompt, usrPrompt, () => {
-        const pickable = sim.objects.find(o => !o.carriedBy && o.pickable);
-        const other = Object.values(sim.agents).find(o => o.id !== id);
-        const doPick = pickable && Math.random() < 0.25 && ag.inventory.length === 0;
+        const deadNearby = Object.values(sim.agents).find(o => o.id !== id && o.vital === 'dead');
+        const reachPick = sim.objects.find(o => !o.carriedBy && o.pickable && (o.floor | 0) === (ag.floor | 0) && Math.hypot(o.x - ag.x, o.y - ag.y) <= 1.85);
+        const anyPick = sim.objects.find(o => !o.carriedBy && o.pickable);
+        const livingOther = Object.values(sim.agents).find(o => o.id !== id && o.vital === 'alive' && sim.manifested.includes(o.id));
         const nextStat = Math.max(1, Math.min(10, ag.status + (Math.random() < 0.5 ? 1 : -1)));
+
+        if (deadNearby && !ag.seenFlags.has('mourned_' + deadNearby.id)) {
+          ag.seenFlags.add('mourned_' + deadNearby.id);
+          return {
+            thought: `${deadNearby.id} is dead. The balance of status in the chamber has collapsed permanently.`,
+            status: nextStat,
+            intent: 'mourn',
+            move_to: deadNearby.id,
+            action: `Approaches ${deadNearby.id}'s fallen mask at (${deadNearby.x},${deadNearby.y},F${deadNearby.floor | 0}) in stunned silence.`,
+            speech: `${deadNearby.id} is gone—nothing in this enclosure is exempt from the countdown.`,
+            target: deadNearby.id,
+            pickup_object: null,
+            drop_object: null,
+            relation_note: `Witnessed ${deadNearby.id}'s death on Tick ${sim.tick}.`
+          };
+        }
+        if (reachPick && ag.inventory.length === 0) {
+          return {
+            thought: `The ${reachPick.name} is within reach right here in ${perc.zoneName}.`,
+            status: Math.min(10, nextStat + 1),
+            intent: 'claim_object',
+            move_to: 'hold',
+            action: `Reaches down and claims the ${reachPick.name}.`,
+            speech: `I am taking custody of this ${reachPick.name}.`,
+            target: reachPick.name,
+            pickup_object: reachPick.name,
+            drop_object: null,
+            relation_note: null
+          };
+        }
+        if (perc.unvisitedZones.length && Math.random() < 0.55) {
+          return {
+            thought: `${perc.unvisitedZones[0]} remains unexplored (${perc.expPct}% mapped). I must inspect the architecture myself.`,
+            status: nextStat,
+            intent: 'explore',
+            move_to: 'explore',
+            action: `Moves purposefully out of ${perc.zoneName} to explore ${perc.unvisitedZones[0]}.`,
+            speech: manualEvent ? `Did you feel that—"${manualEvent}"? I am checking ${perc.unvisitedZones[0]}.` : `I am surveying ${perc.unvisitedZones[0]}; blind corners invite betrayal.`,
+            target: perc.unvisitedZones[0],
+            pickup_object: null,
+            drop_object: null,
+            relation_note: null
+          };
+        }
+        const goPick = anyPick && ag.inventory.length === 0 && Math.random() < 0.35;
         return {
-          thought: `Tracking status (${nextStat}/10) and proximity to ${doPick ? pickable.name : (other ? other.id : 'the walls')}.`,
+          thought: `Tracking status (${nextStat}/10) inside ${perc.zoneName}; ${manualEvent ? 'reacting to ' + manualEvent : 'watching ' + (livingOther ? livingOther.id : 'the room')}.`,
           status: nextStat,
-          action: doPick ? `Moves to (${pickable.x},${pickable.y}) and reaches for the ${pickable.name}.` : `Shifts across the floor grid toward ${other ? other.id : 'the center'}, measuring distance.`,
-          speech: doPick ? `I am taking custody of this ${pickable.name}.` : `${other ? other.id + ', ' : ''}observe the grid interval—nothing here is accidental.`,
-          target: doPick ? pickable.name : (other ? other.id : 'Room'),
-          pickup_object: doPick ? pickable.name : null,
-          drop_object: null
+          intent: goPick ? 'claim_object' : 'confront',
+          move_to: goPick ? anyPick.name : (livingOther ? livingOther.id : 'explore'),
+          action: goPick ? `Walks toward the ${anyPick.name} (${anyPick.x},${anyPick.y},F${anyPick.floor | 0}).` : `Closes distance across ${perc.zoneName} toward ${livingOther ? livingOther.id : 'the stairwell'}.`,
+          speech: manualEvent
+            ? `After "${manualEvent}", none of the old protocols hold.`
+            : `${livingOther ? livingOther.id + ', ' : ''}hold your ground in ${perc.zoneName}—the interval is narrowing.`,
+          target: goPick ? anyPick.name : (livingOther ? livingOther.id : 'Room'),
+          pickup_object: null,
+          drop_object: null,
+          relation_note: livingOther ? `Contested space with ${livingOther.id} on Tick ${sim.tick}.` : null
         };
       }, 0.72);
 
       tickCost += res.cost;
       const parsed = safeParseJSON(res.content, {
-        thought: res.content.slice(0, 160),
+        thought: stripReasoningTags(res.content).slice(0, 180) || 'Observing the chamber.',
         status: ag.status,
-        action: 'Holds position and watches the room.',
+        intent: 'inspect',
+        move_to: 'explore',
+        action: 'Surveys the architecture and holds position.',
         speech: null,
         target: 'Room'
       });
 
       ag.status = Math.max(1, Math.min(10, parseInt(parsed.status, 10) || ag.status));
       ag.lastThought = parsed.thought || '';
-      moveAgentStep(ag, parsed.target, parsed.action);
+      ag.justEntered = false;
+      const spokenLine = parsed.speech ? String(parsed.speech).trim() : '';
+      ag.lastSpeech = spokenLine;
+      ag.speechTick = spokenLine ? sim.tick : -1;
+      ag.speechTime = spokenLine ? performance.now() : 0;
+      const moveNote = moveAgentStep(ag, parsed.target, parsed.action, parsed.move_to);
       const itemNote = handleObjectInteraction(ag, parsed.pickup_object, parsed.drop_object);
+      const combinedNote = [moveNote, itemNote].filter(Boolean).join(' · ') || null;
 
-      if (parsed.speech) {
-        ag.memories.push({ id: ODSession.rid('m'), tick: sim.tick, kind: 'perceived', text: `I said to ${parsed.target}: "${parsed.speech}"` });
+      if (parsed.relation_note && parsed.target && sim.agents[String(parsed.target).toUpperCase()]) {
+        ag.dynamicRelations[String(parsed.target).toUpperCase()] = String(parsed.relation_note).slice(0, 120);
       }
-      sim.workingMemory.push({ tick: sim.tick, speaker: id, speech: parsed.speech, action: parsed.action });
-      if (sim.workingMemory.length > 10) sim.workingMemory = sim.workingMemory.slice(-10);
+
+      // Encode turn into agent's own STM/LTM AND broadcast spatially to nearby witnesses!
+      const actSummary = `${id}: ${parsed.action}${parsed.speech ? ` — "${parsed.speech}"` : ''}`;
+      recordAgentMemory(ag, `I ${parsed.action}${parsed.speech ? ` and said to ${parsed.target}: "${parsed.speech}"` : ''}`, 'action', parsed.speech ? 6 : 4);
+      broadcastPerception(actSummary, { x: ag.x, y: ag.y, floor: ag.floor | 0 }, {
+        importance: parsed.speech ? 6 : 4,
+        kind: parsed.speech ? 'heard' : 'witnessed',
+        excludeId: id
+      });
+
+      sim.workingMemory.push({ tick: sim.tick, speaker: id, speech: parsed.speech, action: parsed.action, floor: ag.floor | 0 });
+      if (sim.workingMemory.length > 14) sim.workingMemory = sim.workingMemory.slice(-14);
 
       turns.push({
         entity_id: id,
         thought: ag.lastThought,
+        intent: parsed.intent || '',
         status: ag.status,
         action: parsed.action || '',
         speech: parsed.speech || null,
         target: parsed.target || 'Room',
-        itemNote,
-        pos: { x: ag.x, y: ag.y }
+        itemNote: combinedNote,
+        pos: { x: ag.x, y: ag.y, floor: ag.floor | 0 }
       });
     }
 
-    // 5. Narrator Epilogue
-    let epilogue = '';
+    // 4b. Off-Stage Backstage Activity (characters in the wings eavesdrop, plot, and shift between exits!)
+    const wingsNotes = simulateOffStageBackstage(turns);
+
+    // 5. Narrator Event Synthesis / Chronicle (resumes ALL state changes, events & character actions)
+    const chLines = stateChangesLog.map(c => c.text);
+    const fallbackEpi = [
+      ...chLines,
+      turns.length
+        ? `Across Tick ${sim.tick}, ${turns.map(t => `${t.entity_id} (${t.action.replace(/\.$/, '')})`).join('; ')}.`
+        : `No living entities remain active in the chamber on Tick ${sim.tick}.`
+    ].join(' ');
+    let epilogue = fallbackEpi;
     if (d.epilogueEnabled !== false) {
-      const turnLines = turns.map(t => `- ${t.entity_id} [${t.status}/10] to ${t.target}: ${t.speech ? '"' + t.speech + '"' : '(silent)'} (${t.action})`).join('\n');
+      const turnLines = turns.length
+        ? turns.map(t => `- ${t.entity_id} [${t.status}/10, (${t.pos.x},${t.pos.y},F${t.pos.floor})] → ${t.target}: ${t.speech ? '"' + t.speech + '"' : '(silent)'} (${t.action}${t.itemNote ? '; ' + t.itemNote : ''})`).join('\n')
+        : '(No living entities acted this tick.)';
+      const evLine = narratorCue?.event_text ? `Stage Event: ${narratorCue.event_text}\n` : '';
+      const chLine = chLines.length ? `World State Changes Enforced: ${chLines.join(' | ')}\n` : '';
+      const wLine = wingsNotes.length ? `Off-Stage Activity (in the wings): ${wingsNotes.join(' | ')}\n` : '';
       const res = await callLLM(
-        buildNarratorSystemPrompt(d) + `\n\nSynthesize this tick into a 2-sentence stark chronicle. Respond ONLY with JSON: {"epilogue":"..."}`,
-        `Tick ${sim.tick} | Act: ${sim.act} | Countdown: ${sim.ticksToEschaton}\nTurns:\n${turnLines}`,
-        () => ({ epilogue: `Tick ${sim.tick} closes across the chamber. ${turns.map(t => t.entity_id).join(' and ')} recalibrate their claims on space as the countdown drops to T-${sim.ticksToEschaton}.` }),
-        0.7
+        buildNarratorSystemPrompt(d) + `\n\nDo NOT include <thought> tags. Synthesize and resume ALL events, deaths/state changes, movements, off-stage whispers, and status shifts of this tick in 2-3 stark, omniscient sentences. Respond ONLY with JSON: {"epilogue":"..."}`,
+        `Tick ${sim.tick} | Act: ${sim.act} | Countdown: T-${sim.ticksToEschaton}\n${evLine}${chLine}${wLine}Character Turns:\n${turnLines}`,
+        () => ({ epilogue: fallbackEpi }),
+        0.68
       );
       tickCost += res.cost;
-      epilogue = safeParseJSON(res.content, {}).epilogue || '';
+      epilogue = extractNarratorText(res.content, ['epilogue', 'chronicle', 'summary', 'narration', 'text'], fallbackEpi);
     }
 
-    const log = { tick: sim.tick, act: sim.act, narratorCue, turns, epilogue, tickCost };
+    const log = { tick: sim.tick, act: sim.act, narratorCue, stateChanges: stateChangesLog, wingsNotes, turns, epilogue, tickCost };
     sim.history.push(log);
+    updateNarratorBanner(log);
     appendTickToFeed(log);
     renderAllUI();
   } catch (e) {
@@ -805,22 +1949,30 @@ function appendTickToFeed(log) {
   if (sim.tick === 1) feed.innerHTML = '';
   const wrap = document.createElement('div');
   let html = `<div class="tick-hdr">TICK ${log.tick} · ${esc(log.act)} · Cost $${log.tickCost.toFixed(5)}</div>`;
-  if (log.narratorCue) {
+  if (log.narratorCue && (log.narratorCue.scene_narration || log.narratorCue.event_text)) {
     html += `<div class="narr-box">
-      ${log.narratorCue.scene_narration ? `<div style="font-style:italic;margin-bottom:3px;">“${esc(log.narratorCue.scene_narration)}”</div>` : ''}
-      <div><b>Event:</b> ${esc(log.narratorCue.event_text)}</div>
+      <div style="font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:#b8b8b8;font-weight:700;margin-bottom:2px;">NARRATOR · SCENE FRAMING</div>
+      ${log.narratorCue.scene_narration ? `<div style="font-style:italic;margin-bottom:3px;color:#ffffff;">“${esc(log.narratorCue.scene_narration)}”</div>` : ''}
+      ${log.narratorCue.event_text ? `<div><b>Stage Event:</b> ${esc(log.narratorCue.event_text)}</div>` : ''}
     </div>`;
   }
+  if (log.stateChanges && log.stateChanges.length) {
+    log.stateChanges.forEach(sc => {
+      html += `<div class="state-chg ${sc.kind === 'info' ? 'info' : ''}"><b>[WORLD STATE]</b> ${esc(sc.text)}</div>`;
+    });
+  }
   log.turns.forEach(t => {
-    const col = sim.agents[t.entity_id]?.color || ODSession.colorForId(t.entity_id);
+    const ag = sim.agents[t.entity_id];
+    const mInfo = ODSession.maskInfo(ag?.mask, t.entity_id);
     html += `<div class="turn">
       <div class="turn-hdr">
-        <span style="width:8px;height:8px;border-radius:50%;background:${col};display:inline-block;"></span>
+        <img class="mask-ico" src="../../shared/masks/${mInfo.id}.png" alt="${esc(mInfo.label)}" title="${esc(mInfo.label)}">
         <span class="turn-id">${esc(t.entity_id)}</span>
+        <span style="color:var(--text-dim);font-size:10px;">(${esc(mInfo.label)})</span>
         <span>→</span>
         <span class="turn-tag">${esc(t.target)}</span>
         <span class="turn-meter">[${asciiMeter(t.status)}] ${t.status}/10</span>
-        <span style="color:var(--text-dim);font-size:10px;">(${t.pos.x},${t.pos.y})</span>
+        <span style="color:var(--text-dim);font-size:10px;">(${t.pos.x},${t.pos.y}${t.pos.floor !== undefined ? ',F' + t.pos.floor : ''})</span>
       </div>
       <div class="turn-thought">&lt;thought&gt; ${esc(t.thought)} &lt;/thought&gt;</div>
       <div class="turn-action">• ${esc(t.action)}</div>
@@ -828,8 +1980,16 @@ function appendTickToFeed(log) {
       ${t.speech ? `<div class="turn-speech">"${esc(t.speech)}"</div>` : `<div style="color:var(--text-dim);font-size:10.5px;">(chooses silence)</div>`}
     </div>`;
   });
+  if (log.wingsNotes && log.wingsNotes.length) {
+    html += `<div style="background:#0d0c10;border:1px dashed #353042;padding:5px 8px;color:#a8a0bd;font-size:10.5px;font-style:italic;margin:4px 0;">
+      <b style="color:#c9bfe0;font-style:normal;">[OFF-STAGE / WINGS]</b> ${log.wingsNotes.map(esc).join(' · ')}
+    </div>`;
+  }
   if (log.epilogue) {
-    html += `<div class="narr-epi"><b>[CHRONICLE]</b> ${esc(log.epilogue)}</div>`;
+    html += `<div class="narr-epi">
+      <div style="font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#cfcfcf;font-weight:700;margin-bottom:2px;">NARRATOR · CHRONICLE OF TICK ${log.tick}</div>
+      <div style="font-style:italic;">“${esc(log.epilogue)}”</div>
+    </div>`;
   }
   wrap.innerHTML = html;
   feed.appendChild(wrap);
@@ -837,12 +1997,25 @@ function appendTickToFeed(log) {
 }
 
 // ============================================================================
-// 3D TACTICAL GREYSCALE ARCHITECTURAL VIEWPORT (Solid Shaded Planes + Tower)
+// 3D ARCHITECTURAL ENGINE (Sims Cutaway + Joined Thin Walls + Multi-Floor Stairs)
 // ============================================================================
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), vp = document.getElementById('viewport');
 const towerAnchor = document.getElementById('tower-anchor');
-let cam = { yaw: -0.68, pitch: 0.68, zoom: 34, panX: 0, panY: 16 };
+const bWalls = document.getElementById('bWalls');
+const bFloorView = document.getElementById('bFloorView');
+
+const FLOOR_H = 1.56;       // vertical floor-to-floor interval
+const SLAB_T = 0.11;        // structural floor slab thickness
+const WALL_H = FLOOR_H - SLAB_T; // full wall height (meets upper slab soffit seamlessly)
+const CUT_H = 0.17;         // Sims cutaway plinth height
+const WALL_HW = 0.085;      // thin joined wall half-width (total thickness = 0.17)
+
+let cam = { yaw: -0.68, pitch: 0.64, zoom: 34, panX: 0, panY: 22 };
 let showTower = true;
+let showBubbles = true;
+let wallMode = 'cutaway';   // 'cutaway' (Sims default) | 'xray' | 'up' | 'down'
+let viewMaxFloor = null;    // null = ALL floors, or integer floor cap
+const wallCutAnim = {};     // smooth per-cell cutaway interpolation { "f:x,y": 0..1 }
 
 function toggleTower() {
   showTower = !showTower;
@@ -850,10 +2023,45 @@ function toggleTower() {
   bTower.textContent = showTower ? 'TOWER: ON' : 'TOWER: OFF';
 }
 
+function toggleBubbles() {
+  showBubbles = !showBubbles;
+  const el = document.getElementById('bBubbles');
+  if (el) el.textContent = showBubbles ? 'BUBBLES: ON' : 'BUBBLES: OFF';
+}
+
+function cycleWallMode() {
+  const order = ['cutaway', 'xray', 'up', 'down'];
+  wallMode = order[(order.indexOf(wallMode) + 1) % order.length];
+  const labels = { cutaway: 'WALLS: CUTAWAY', xray: 'WALLS: X-RAY', up: 'WALLS: UP', down: 'WALLS: DOWN' };
+  if (bWalls) bWalls.textContent = labels[wallMode];
+}
+
+function cycleFloorView(delta = 1) {
+  const floors = getSortedFloors().map(e => e.f);
+  if (floors.length <= 1) { viewMaxFloor = null; return; }
+  const opts = [null, ...floors];
+  const curIdx = opts.indexOf(viewMaxFloor);
+  const nextIdx = ((curIdx < 0 ? 0 : curIdx) + delta + opts.length) % opts.length;
+  viewMaxFloor = opts[nextIdx];
+  syncFloorViewBtn();
+}
+
+function syncFloorViewBtn() {
+  if (!bFloorView) return;
+  const floors = getSortedFloors().map(e => e.f);
+  if (floors.length <= 1) {
+    bFloorView.style.display = 'none';
+    viewMaxFloor = null;
+  } else {
+    bFloorView.style.display = '';
+    bFloorView.textContent = viewMaxFloor === null ? 'FLOOR: ALL' : `FLOOR: ≤F${viewMaxFloor}`;
+  }
+}
+
 function setCam(p) {
-  if (p === 'iso') cam = { yaw: -0.68, pitch: 0.68, zoom: 34, panX: 0, panY: 16 };
+  if (p === 'iso') cam = { yaw: -0.68, pitch: 0.64, zoom: 34, panX: 0, panY: 22 };
   else if (p === 'top') cam = { yaw: 0, pitch: 1.54, zoom: 36, panX: 0, panY: 0 };
-  else if (p === 'low') cam = { yaw: -0.45, pitch: 0.28, zoom: 40, panX: 0, panY: 36 };
+  else if (p === 'low') cam = { yaw: -0.45, pitch: 0.28, zoom: 40, panX: 0, panY: 38 };
 }
 
 function resizeCanvas() {
@@ -875,7 +2083,6 @@ function project(gx, y, gz) {
   const x1 = x * cosY - z * sinY;
   const z1 = x * sinY + z * cosY;
 
-  // Overhead camera pitch: looking DOWN onto the map from above (+pitch tilts top-down)
   const cosP = Math.cos(cam.pitch), sinP = Math.sin(cam.pitch);
   const y2 = y * cosP + z1 * sinP;
   const z2 = -y * sinP + z1 * cosP;
@@ -894,28 +2101,573 @@ function drawQuad(pts, fill, stroke, lw = 1) {
   if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
 }
 
-// Solid flat-shaded 3D prism with painter-sorted visible faces (military schematic sobriety)
-function drawSolidBox(x0, y0, z0, x1, y1, z1, shades, edge, lw = 1) {
+// Solid flat-shaded 3D prism with screen-space back-face culling + depth sort
+function drawSolidBox(x0, y0, z0, x1, y1, z1, shades, edge, lw = 1, alpha = 1) {
   const p = [
     project(x0, y0, z0), project(x1, y0, z0), project(x1, y0, z1), project(x0, y0, z1),
     project(x0, y1, z0), project(x1, y1, z0), project(x1, y1, z1), project(x0, y1, z1)
   ];
-  const faces = [
-    { pts: [p[0], p[1], p[5], p[4]], col: shades.ns, d: (p[0].depth + p[1].depth + p[5].depth + p[4].depth) / 4 }, // north
-    { pts: [p[2], p[3], p[7], p[6]], col: shades.ns, d: (p[2].depth + p[3].depth + p[7].depth + p[6].depth) / 4 }, // south
-    { pts: [p[1], p[2], p[6], p[5]], col: shades.ew, d: (p[1].depth + p[2].depth + p[6].depth + p[5].depth) / 4 }, // east
-    { pts: [p[3], p[0], p[4], p[7]], col: shades.ew, d: (p[3].depth + p[0].depth + p[4].depth + p[7].depth) / 4 }, // west
-    { pts: [p[4], p[5], p[6], p[7]], col: shades.top, d: (p[4].depth + p[5].depth + p[6].depth + p[7].depth) / 4 - 0.01 } // top
+  // Clockwise base winding from above: 0(-x,-z) -> 1(+x,-z) -> 2(+x,+z) -> 3(-x,+z)
+  const rawFaces = [
+    { b0: p[0], b1: p[1], t1: p[5], t0: p[4], col: shades.ns }, // north
+    { b0: p[1], b1: p[2], t1: p[6], t0: p[5], col: shades.ew }, // east
+    { b0: p[2], b1: p[3], t1: p[7], t0: p[6], col: shades.ns }, // south
+    { b0: p[3], b1: p[0], t1: p[4], t0: p[7], col: shades.ew }  // west
   ];
-  // Draw back-to-front (skip the 2 back-most vertical faces for clean solid read)
-  faces.sort((a, b) => b.d - a.d);
-  for (let i = 2; i < faces.length; i++) {
-    drawQuad(faces[i].pts, faces[i].col, edge, lw);
+  const vis = [];
+  for (const f of rawFaces) {
+    const cross = (f.b1.sx - f.b0.sx) * (f.t0.sy - f.b0.sy) - (f.b1.sy - f.b0.sy) * (f.t0.sx - f.b0.sx);
+    if (cross < -0.01) {
+      vis.push({
+        pts: [f.b0, f.b1, f.t1, f.t0],
+        col: f.col,
+        d: (f.b0.depth + f.b1.depth + f.t1.depth + f.t0.depth) / 4
+      });
+    }
   }
+  vis.sort((a, b) => b.d - a.d);
+  const prevAlpha = ctx.globalAlpha;
+  if (alpha !== 1) ctx.globalAlpha = prevAlpha * alpha;
+  for (const v of vis) drawQuad(v.pts, v.col, edge, lw);
+  // Top face (visible whenever camera is above y1, which is always true for overhead pitch > 0)
+  drawQuad([p[4], p[5], p[6], p[7]], shades.top, edge, lw);
+  if (alpha !== 1) ctx.globalAlpha = prevAlpha;
+}
+
+// Wall topology helpers (matching MapGen's exposed wall & door joining logic)
+function isCellExposed(cells, x, y) {
+  const w = mapData.w, h = mapData.h;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      if ((cells[ny * w + nx] || 0) >= 2) return true;
+    }
+  }
+  return false;
+}
+
+function cellJoinsWall(cells, x, y) {
+  if (x < 0 || y < 0 || x >= mapData.w || y >= mapData.h) return false;
+  const v = cells[y * mapData.w + x] || 0;
+  return (v === 1 && isCellExposed(cells, x, y)) || v === 3;
+}
+
+// Sims-style cutaway: front perimeter walls & interior partitions drop down + turn see-through
+// while back exterior walls stay full height to frame the building cleanly.
+function computeFloorWallCuts(f, cells) {
+  const w = mapData.w, h = mapData.h;
+  const raw = new Float32Array(w * h);
+  if (wallMode === 'up') return raw; // all 0
+  if (wallMode === 'down' || wallMode === 'xray') {
+    raw.fill(1);
+    return raw;
+  }
+
+  // Camera-ward horizontal unit vector (points toward viewer / foreground of screen)
+  const camOutX = -Math.sin(cam.yaw);
+  const camOutZ = -Math.cos(cam.yaw);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = y * w + x;
+      const v = cells[idx] || 0;
+      if (v !== 1 && v !== 3) continue;
+      if (v === 1 && !isCellExposed(cells, x, y)) continue;
+
+      let hasOutside = false;
+      let hasInside = false;
+      let outX = 0, outZ = 0;
+
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = x + dx, ny = y + dy;
+          const nv = (nx < 0 || ny < 0 || nx >= w || ny >= h) ? 0 : (cells[ny * w + nx] || 0);
+          const wt = (dx !== 0 && dy !== 0) ? 0.55 : 1.0;
+          if (nv === 0) {
+            hasOutside = true;
+            outX += dx * wt;
+            outZ += dy * wt;
+          } else if (nv >= 2) {
+            hasInside = true;
+            outX -= dx * wt;
+            outZ -= dy * wt;
+          }
+        }
+      }
+
+      if (!hasOutside && hasInside) {
+        // Interior partition wall / interior doorway: cut away in Sims mode so rooms behind aren't blocked
+        raw[idx] = 1;
+      } else {
+        const len = Math.hypot(outX, outZ);
+        if (len > 1e-4) {
+          const dot = (outX / len) * camOutX + (outZ / len) * camOutZ;
+          raw[idx] = dot > 0.14 ? 1 : 0;
+        }
+      }
+    }
+  }
+
+  // Corner coherence pass: align L-corners with their two attached orthogonal walls
+  const out = new Float32Array(raw);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = y * w + x;
+      if ((cells[idx] || 0) !== 1) continue;
+      const nbrs = [];
+      if (cellJoinsWall(cells, x, y - 1)) nbrs.push(raw[(y - 1) * w + x]);
+      if (cellJoinsWall(cells, x + 1, y)) nbrs.push(raw[y * w + (x + 1)]);
+      if (cellJoinsWall(cells, x, y + 1)) nbrs.push(raw[(y + 1) * w + x]);
+      if (cellJoinsWall(cells, x - 1, y)) nbrs.push(raw[y * w + (x - 1)]);
+      if (nbrs.length === 2 && nbrs[0] === nbrs[1]) out[idx] = nbrs[0];
+    }
+  }
+
+  // Smooth temporal lerp per cell so orbiting camera glides walls up/down smoothly
+  const smoothed = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const key = `${f}:${i}`;
+    const prev = wallCutAnim[key] ?? out[i];
+    const next = prev + (out[i] - prev) * 0.22;
+    wallCutAnim[key] = Math.abs(next - out[i]) < 0.004 ? out[i] : next;
+    smoothed[i] = wallCutAnim[key];
+  }
+  return smoothed;
+}
+
+// Build seamless 2D footprint & merged exterior faces for a joined thin wall cell
+function buildJoinedWallGeometry(n, e, s, w, hw = WALL_HW) {
+  const ext = 0.503; // tiny overlap eliminates 1px anti-aliased cracks between joined cells
+  if (!n && !e && !s && !w) {
+    const pw = hw * 1.35;
+    const pts = [[-pw, -pw], [pw, -pw], [pw, pw], [-pw, pw]];
+    return {
+      pts,
+      segs: [
+        { x0: -pw, z0: -pw, x1: pw, z1: -pw, isSeam: false, shade: 'ns' },
+        { x0: pw, z0: -pw, x1: pw, z1: pw, isSeam: false, shade: 'ew' },
+        { x0: pw, z0: pw, x1: -pw, z1: pw, isSeam: false, shade: 'ns' },
+        { x0: -pw, z0: pw, x1: -pw, z1: -pw, isSeam: false, shade: 'ew' }
+      ]
+    };
+  }
+
+  const rawSegs = [];
+  const add = (x0, z0, x1, z1, isSeam, shade) => rawSegs.push({ x0, z0, x1, z1, isSeam, shade });
+
+  if (n) {
+    add(-hw, -hw, -hw, -ext, false, 'ew');
+    add(-hw, -ext, hw, -ext, true, 'ns');
+    add(hw, -ext, hw, -hw, false, 'ew');
+  } else add(-hw, -hw, hw, -hw, false, 'ns');
+
+  if (e) {
+    add(hw, -hw, ext, -hw, false, 'ns');
+    add(ext, -hw, ext, hw, true, 'ew');
+    add(ext, hw, hw, hw, false, 'ns');
+  } else add(hw, -hw, hw, hw, false, 'ew');
+
+  if (s) {
+    add(hw, hw, hw, ext, false, 'ew');
+    add(hw, ext, -hw, ext, true, 'ns');
+    add(-hw, ext, -hw, hw, false, 'ew');
+  } else add(hw, hw, -hw, hw, false, 'ns');
+
+  if (w) {
+    add(-hw, hw, -ext, hw, false, 'ns');
+    add(-ext, hw, -ext, -hw, true, 'ew');
+    add(-ext, -hw, -hw, -hw, false, 'ns');
+  } else add(-hw, hw, -hw, -hw, false, 'ew');
+
+  // Merge collinear consecutive segments so straight walls & outer corners are single clean quads
+  const merged = [];
+  for (const seg of rawSegs) {
+    const last = merged[merged.length - 1];
+    if (last && !last.isSeam && !seg.isSeam && last.shade === seg.shade &&
+        Math.abs(last.x1 - seg.x0) < 1e-5 && Math.abs(last.z1 - seg.z0) < 1e-5 &&
+        ((Math.abs(last.z0 - last.z1) < 1e-5 && Math.abs(seg.z0 - seg.z1) < 1e-5) ||
+         (Math.abs(last.x0 - last.x1) < 1e-5 && Math.abs(seg.x0 - seg.x1) < 1e-5))) {
+      last.x1 = seg.x1; last.z1 = seg.z1;
+    } else {
+      merged.push({ ...seg });
+    }
+  }
+  // Check wrap-around merge between last and first segment
+  if (merged.length > 1) {
+    const first = merged[0], last = merged[merged.length - 1];
+    if (!first.isSeam && !last.isSeam && first.shade === last.shade &&
+        Math.abs(last.x1 - first.x0) < 1e-5 && Math.abs(last.z1 - first.z0) < 1e-5 &&
+        ((Math.abs(last.z0 - last.z1) < 1e-5 && Math.abs(first.z0 - first.z1) < 1e-5) ||
+         (Math.abs(last.x0 - last.x1) < 1e-5 && Math.abs(first.x0 - first.x1) < 1e-5))) {
+      first.x0 = last.x0; first.z0 = last.z0;
+      merged.pop();
+    }
+  }
+
+  return { pts: merged.map(m => [m.x0, m.z0]), segs: merged };
+}
+
+function drawExtrudedWallFootprint(cx, cz, y0, y1, geom, shades, strokeCol, lw = 0.85, drawBottomStroke = false) {
+  if (y1 - y0 < 0.005) return;
+  // 1. Collect visible exterior vertical faces (back-face culled in screen space)
+  const visFaces = [];
+  for (const seg of geom.segs) {
+    if (seg.isSeam) continue;
+    const b0 = project(cx + seg.x0, y0, cz + seg.z0);
+    const b1 = project(cx + seg.x1, y0, cz + seg.z1);
+    const t1 = project(cx + seg.x1, y1, cz + seg.z1);
+    const t0 = project(cx + seg.x0, y1, cz + seg.z0);
+    const cross = (b1.sx - b0.sx) * (t0.sy - b0.sy) - (b1.sy - b0.sy) * (t0.sx - b0.sx);
+    if (cross < -0.01) {
+      visFaces.push({
+        b0, b1, t1, t0,
+        col: shades[seg.shade],
+        d: (b0.depth + b1.depth + t1.depth + t0.depth) / 4
+      });
+    }
+  }
+  visFaces.sort((a, b) => b.d - a.d);
+
+  for (const f of visFaces) {
+    ctx.beginPath();
+    ctx.moveTo(f.b0.sx, f.b0.sy);
+    ctx.lineTo(f.b1.sx, f.b1.sy);
+    ctx.lineTo(f.t1.sx, f.t1.sy);
+    ctx.lineTo(f.t0.sx, f.t0.sy);
+    ctx.closePath();
+    ctx.fillStyle = f.col;
+    ctx.fill();
+    if (strokeCol && drawBottomStroke) {
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.moveTo(f.b0.sx, f.b0.sy);
+      ctx.lineTo(f.b1.sx, f.b1.sy);
+      ctx.stroke();
+    }
+  }
+
+  // 2. Seamless unified top cap polygon (stroked ONLY along non-seam exterior edges!)
+  const topPts = geom.pts.map(([px, pz]) => project(cx + px, y1, cz + pz));
+  if (topPts.length >= 3) {
+    ctx.beginPath();
+    ctx.moveTo(topPts[0].sx, topPts[0].sy);
+    for (let i = 1; i < topPts.length; i++) ctx.lineTo(topPts[i].sx, topPts[i].sy);
+    ctx.closePath();
+    ctx.fillStyle = shades.top;
+    ctx.fill();
+
+    if (strokeCol) {
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      for (const seg of geom.segs) {
+        if (seg.isSeam) continue;
+        const p0 = project(cx + seg.x0, y1, cz + seg.z0);
+        const p1 = project(cx + seg.x1, y1, cz + seg.z1);
+        ctx.moveTo(p0.sx, p0.sy);
+        ctx.lineTo(p1.sx, p1.sy);
+      }
+      ctx.stroke();
+    }
+  }
+}
+
+function drawJoinedWall3D(x, y, fy, cells, cutVal) {
+  const n = cellJoinsWall(cells, x, y - 1);
+  const e = cellJoinsWall(cells, x + 1, y);
+  const s = cellJoinsWall(cells, x, y + 1);
+  const w = cellJoinsWall(cells, x - 1, y);
+  const geom = buildJoinedWallGeometry(n, e, s, w, WALL_HW);
+
+  // Solid height smoothly interpolates from WALL_H (1.45) down to CUT_H (0.17)
+  const solidH = wallMode === 'xray'
+    ? CUT_H
+    : (WALL_H * (1 - cutVal) + CUT_H * cutVal);
+
+  const solidShades = cutVal > 0.5
+    ? { top: '#5a5a5a', ns: '#343434', ew: '#272727' }
+    : { top: '#585858', ns: '#3a3a3a', ew: '#2b2b2b' };
+
+  drawExtrudedWallFootprint(x, y, fy, fy + solidH, geom, solidShades, '#6c6c6c', 0.85, false);
+
+  // Sims see-through ghost upper wall when cut away (lets you see right through while sensing room volume)
+  if ((wallMode === 'cutaway' || wallMode === 'xray') && cutVal > 0.15 && WALL_H - solidH > 0.08) {
+    const ghostAlpha = wallMode === 'xray' ? 0.16 : (0.10 * cutVal);
+    const lineAlpha = wallMode === 'xray' ? 0.28 : (0.19 * cutVal);
+    drawExtrudedWallFootprint(
+      x, y, fy + solidH, fy + WALL_H, geom,
+      {
+        top: `rgba(185, 190, 198, ${ghostAlpha * 0.9})`,
+        ns: `rgba(140, 146, 154, ${ghostAlpha})`,
+        ew: `rgba(110, 116, 124, ${ghostAlpha})`
+      },
+      `rgba(210, 215, 222, ${lineAlpha})`,
+      0.7,
+      false
+    );
+  }
+}
+
+function drawDoor3D(x, y, fy, cells, cutVal) {
+  const ewAxis = cellJoinsWall(cells, x - 1, y) || cellJoinsWall(cells, x + 1, y);
+  const nsAxis = !ewAxis && (cellJoinsWall(cells, x, y - 1) || cellJoinsWall(cells, x, y + 1));
+  const horiz = ewAxis || !nsAxis;
+
+  const fullH = WALL_H;
+  const solidH = wallMode === 'xray' ? CUT_H : (fullH * (1 - cutVal) + CUT_H * cutVal);
+  const jambShades = { top: '#707070', ns: '#4c4c4c', ew: '#3a3a3a' };
+  const leafShades = { top: '#454545', ns: '#2d2d2d', ew: '#222222' };
+  const hw = WALL_HW;
+
+  if (horiz) {
+    const jh = Math.min(solidH, fullH);
+    drawSolidBox(x - 0.502, fy, y - hw, x - 0.33, fy + jh, y + hw, jambShades, '#848484', 0.8);
+    drawSolidBox(x + 0.33, fy, y - hw, x + 0.502, fy + jh, y + hw, jambShades, '#848484', 0.8);
+    // Slightly ajar / recessed architectural threshold leaf
+    const leafH = Math.min(solidH * 0.92, 1.16);
+    drawSolidBox(x - 0.33, fy + 0.02, y - 0.025, x + 0.08, fy + leafH, y + 0.025, leafShades, '#606060', 0.7, cutVal > 0.4 ? 0.45 : 0.9);
+    if (solidH > 1.2) {
+      drawSolidBox(x - 0.502, fy + 1.18, y - hw, x + 0.502, fy + fullH, y + hw, jambShades, '#888888', 0.8);
+    } else if (wallMode !== 'down' && cutVal > 0.25) {
+      drawSolidBox(x - 0.502, fy + 1.18, y - hw, x + 0.502, fy + fullH, y + hw, jambShades, '#a0a0a0', 0.6, 0.14);
+    }
+  } else {
+    const jh = Math.min(solidH, fullH);
+    drawSolidBox(x - hw, fy, y - 0.502, x + hw, fy + jh, y - 0.33, jambShades, '#848484', 0.8);
+    drawSolidBox(x - hw, fy, y + 0.33, x + hw, fy + jh, y + 0.502, jambShades, '#848484', 0.8);
+    const leafH = Math.min(solidH * 0.92, 1.16);
+    drawSolidBox(x - 0.025, fy + 0.02, y - 0.33, x + 0.025, fy + leafH, y + 0.08, leafShades, '#606060', 0.7, cutVal > 0.4 ? 0.45 : 0.9);
+    if (solidH > 1.2) {
+      drawSolidBox(x - hw, fy + 1.18, y - 0.502, x + hw, fy + fullH, y + 0.502, jambShades, '#888888', 0.8);
+    } else if (wallMode !== 'down' && cutVal > 0.25) {
+      drawSolidBox(x - hw, fy + 1.18, y - 0.502, x + hw, fy + fullH, y + 0.502, jambShades, '#a0a0a0', 0.6, 0.14);
+    }
+  }
+}
+
+// Determine stair role ('flight' ascending from f to f+1, or 'landing' opening where f-1 stairs arrive)
+// and auto-orient ascension direction ('N', 'E', 'S', 'W') from adjacent walkable tiles
+function analyzeStairCell(x, y, f, hasFloorAbove) {
+  const belowIsStair = tileAt(x, y, f - 1) === 5;
+  const aboveCells = getFloorCells(f + 1);
+  const aboveHasNearby = aboveCells && [
+    [0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]
+  ].some(([dx, dy]) => tileAt(x + dx, y + dy, f + 1) >= 2);
+
+  if (belowIsStair && !aboveHasNearby) {
+    return { role: 'landing' };
+  }
+
+  // Score each cardinal direction (dx, dz) as the UPWARD ascension vector
+  const candidates = [
+    { dir: 'N', dx: 0, dz: -1 },
+    { dir: 'S', dx: 0, dz: 1 },
+    { dir: 'E', dx: 1, dz: 0 },
+    { dir: 'W', dx: -1, dz: 0 }
+  ];
+  let best = candidates[0], bestScore = -999;
+  for (const c of candidates) {
+    let score = 0;
+    const entryV = tileAt(x - c.dx, y - c.dz, f);
+    const fwdLowerV = tileAt(x + c.dx, y + c.dz, f);
+    if (entryV >= 2 && entryV !== 5) score += 5;
+    else if (entryV === 5) score += 2;
+    else if (entryV === 1) score -= 4;
+
+    if (fwdLowerV === 1 || fwdLowerV === 0) score += 1.5;
+
+    if (aboveHasNearby) {
+      const exitUpperV = tileAt(x + c.dx, y + c.dz, f + 1);
+      if (exitUpperV >= 2) score += 6;
+      else if (exitUpperV === 1) score -= 3;
+    }
+    if (score > bestScore) { bestScore = score; best = c; }
+  }
+  return { role: 'flight', dir: best.dir, dx: best.dx, dz: best.dz, fullFlight: !!(hasFloorAbove || aboveHasNearby) };
+}
+
+function drawStairs3D(x, y, fy, f, hasFloorAbove) {
+  const info = analyzeStairCell(x, y, f, hasFloorAbove);
+  if (info.role === 'landing') {
+    // Open stairwell shaft arriving from f - 1: draw safety guardrail posts & top rail on non-walkable sides
+    const railShades = { top: '#787878', ns: '#525252', ew: '#3e3e3e' };
+    const rh = 0.42, rt = 0.035;
+    const sides = [
+      { open: tileAt(x, y - 1, f) >= 2 && tileAt(x, y - 1, f) !== 5, x0: x - 0.48, z0: y - 0.48, x1: x + 0.48, z1: y - 0.48 + rt * 2 },
+      { open: tileAt(x, y + 1, f) >= 2 && tileAt(x, y + 1, f) !== 5, x0: x - 0.48, z0: y + 0.48 - rt * 2, x1: x + 0.48, z1: y + 0.48 },
+      { open: tileAt(x - 1, y, f) >= 2 && tileAt(x - 1, y, f) !== 5, x0: x - 0.48, z0: y - 0.48, x1: x - 0.48 + rt * 2, z1: y + 0.48 },
+      { open: tileAt(x + 1, y, f) >= 2 && tileAt(x + 1, y, f) !== 5, x0: x + 0.48 - rt * 2, z0: y - 0.48, x1: x + 0.48, z1: y + 0.48 }
+    ];
+    for (const s of sides) {
+      if (s.open) continue;
+      // Corner posts + top rail bar
+      drawSolidBox(s.x0, fy, s.z0, s.x0 + rt * 2, fy + rh, s.z0 + rt * 2, railShades, '#8e8e8e', 0.7);
+      drawSolidBox(s.x1 - rt * 2, fy, s.z1 - rt * 2, s.x1, fy + rh, s.z1, railShades, '#8e8e8e', 0.7);
+      drawSolidBox(s.x0, fy + rh - 0.05, s.z0, s.x1, fy + rh, s.z1, railShades, '#9a9a9a', 0.7);
+    }
+    return;
+  }
+
+  // Full 7-step architectural flight from fy up to fy + totalH
+  const steps = 7;
+  const totalH = info.fullFlight ? FLOOR_H : (WALL_H * 0.85);
+  const stepH = totalH / steps;
+  const span = 0.96;
+  const stepD = span / steps;
+  const halfW = 0.42;
+  const strT = 0.045; // side stringer thickness
+
+  const stepList = [];
+  for (let i = 0; i < steps; i++) {
+    const t0 = -0.48 + i * stepD;
+    const t1 = t0 + stepD + 0.015;
+    const yBottom = fy + Math.max(0, (i - 1.2) * stepH); // stepped carriage underside (not a heavy solid wedge)
+    const yTop = fy + (i + 1) * stepH;
+    let sx0, sx1, sz0, sz1;
+    if (info.dir === 'S') {
+      sx0 = x - halfW; sx1 = x + halfW; sz0 = y + t0; sz1 = y + t1;
+    } else if (info.dir === 'N') {
+      sx0 = x - halfW; sx1 = x + halfW; sz0 = y - t1; sz1 = y - t0;
+    } else if (info.dir === 'E') {
+      sx0 = x + t0; sx1 = x + t1; sz0 = y - halfW; sz1 = y + halfW;
+    } else {
+      sx0 = x - t1; sx1 = x - t0; sz0 = y - halfW; sz1 = y + halfW;
+    }
+    const lum = Math.round(62 + (i / (steps - 1)) * 42);
+    const nsLum = Math.round(lum * 0.72);
+    const ewLum = Math.round(lum * 0.56);
+    stepList.push({
+      x0: sx0, y0: yBottom, z0: sz0, x1: sx1, y1: yTop, z1: sz1,
+      shades: {
+        top: `rgb(${lum},${lum},${lum})`,
+        ns: `rgb(${nsLum},${nsLum},${nsLum})`,
+        ew: `rgb(${ewLum},${ewLum},${ewLum})`
+      },
+      d: project((sx0 + sx1) / 2, (yBottom + yTop) / 2, (sz0 + sz1) / 2).depth
+    });
+  }
+
+  // Side stringer rails / banisters along both sides of the stair flight
+  const railH = 0.28;
+  const railPosts = [0, 3, steps - 1];
+  for (const side of [-1, 1]) {
+    for (const pi of railPosts) {
+      const st = stepList[pi];
+      let px0, px1, pz0, pz1;
+      if (info.dir === 'S' || info.dir === 'N') {
+        const cx = x + side * (halfW + strT * 0.5);
+        px0 = cx - strT * 0.5; px1 = cx + strT * 0.5;
+        pz0 = (st.z0 + st.z1) / 2 - strT * 0.5; pz1 = (st.z0 + st.z1) / 2 + strT * 0.5;
+      } else {
+        const cz = y + side * (halfW + strT * 0.5);
+        px0 = (st.x0 + st.x1) / 2 - strT * 0.5; px1 = (st.x0 + st.x1) / 2 + strT * 0.5;
+        pz0 = cz - strT * 0.5; pz1 = cz + strT * 0.5;
+      }
+      stepList.push({
+        x0: px0, y0: st.y1, z0: pz0, x1: px1, y1: st.y1 + railH, z1: pz1,
+        shades: { top: '#888888', ns: '#5c5c5c', ew: '#464646' },
+        d: project((px0 + px1) / 2, st.y1 + railH / 2, (pz0 + pz1) / 2).depth - 0.01
+      });
+    }
+  }
+
+  stepList.sort((a, b) => b.d - a.d);
+  for (const s of stepList) {
+    drawSolidBox(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, s.shades, '#828282', 0.75);
+  }
+
+  // Draw sloped handrail lines on both sides
+  const dpr = devicePixelRatio || 1;
+  ctx.strokeStyle = '#9e9e9e';
+  ctx.lineWidth = 1.4 * dpr;
+  for (const side of [-1, 1]) {
+    let a0, a1;
+    if (info.dir === 'S') {
+      const rx = x + side * (halfW + strT * 0.5);
+      a0 = project(rx, fy + stepH + railH, y - 0.42);
+      a1 = project(rx, fy + totalH + railH, y + 0.44);
+    } else if (info.dir === 'N') {
+      const rx = x + side * (halfW + strT * 0.5);
+      a0 = project(rx, fy + stepH + railH, y + 0.42);
+      a1 = project(rx, fy + totalH + railH, y - 0.44);
+    } else if (info.dir === 'E') {
+      const rz = y + side * (halfW + strT * 0.5);
+      a0 = project(x - 0.42, fy + stepH + railH, rz);
+      a1 = project(x + 0.44, fy + totalH + railH, rz);
+    } else {
+      const rz = y + side * (halfW + strT * 0.5);
+      a0 = project(x + 0.42, fy + stepH + railH, rz);
+      a1 = project(x - 0.44, fy + totalH + railH, rz);
+    }
+    ctx.beginPath();
+    ctx.moveTo(a0.sx, a0.sy);
+    ctx.lineTo(a1.sx, a1.sy);
+    ctx.stroke();
+  }
+}
+
+// Architectural 3D object primitives (tables with legs, chairs, chronometer/bell towers, books, etc.)
+function drawObject3D(o, fy, isSel) {
+  const dpr = devicePixelRatio || 1;
+  const edge = isSel ? '#ffffff' : '#9c9c9c';
+  const lw = isSel ? 1.5 : 0.85;
+  const nm = (o.name || '').toLowerCase();
+  const baseShades = isSel
+    ? { top: '#ececec', ns: '#bcbcbc', ew: '#969696' }
+    : (o.pickable
+      ? { top: '#b8b8b8', ns: '#828282', ew: '#646464' }
+      : { top: '#8a8a8a', ns: '#5e5e5e', ew: '#464646' });
+  const darkShades = isSel
+    ? { top: '#cccccc', ns: '#9a9a9a', ew: '#787878' }
+    : { top: '#646464', ns: '#424242', ew: '#303030' };
+
+  let labelH = 0.6;
+  if (/table|desk|altar|bench/.test(nm)) {
+    // 4 corner legs + crisp tabletop slab
+    const r = 0.38, leg = 0.06, th = 0.46;
+    const corners = [[-r, -r], [r - leg, -r], [r - leg, r - leg], [-r, r - leg]]
+      .map(([dx, dz]) => ({ dx, dz, d: project(o.x + dx, fy + 0.2, o.y + dz).depth }))
+      .sort((a, b) => b.d - a.d);
+    for (const c of corners) {
+      drawSolidBox(o.x + c.dx, fy, o.y + c.dz, o.x + c.dx + leg, fy + th - 0.06, o.y + c.dz + leg, darkShades, edge, 0.7);
+    }
+    drawSolidBox(o.x - r - 0.02, fy + th - 0.06, o.y - r - 0.02, o.x + r + 0.02, fy + th, o.y + r + 0.02, baseShades, edge, lw);
+    labelH = th + 0.14;
+  } else if (/chair|stool|seat|throne/.test(nm)) {
+    const r = 0.22, sh = 0.28;
+    drawSolidBox(o.x - r, fy, o.y - r, o.x + r, fy + sh, o.y + r, darkShades, edge, 0.75);
+    drawSolidBox(o.x - r, fy + sh, o.y - r, o.x + r, fy + sh + 0.32, o.y - r + 0.06, baseShades, edge, lw);
+    labelH = sh + 0.44;
+  } else if (/chronometer|clock|bell|pillar|obelisk|tower/.test(nm)) {
+    drawSolidBox(o.x - 0.34, fy, o.y - 0.34, o.x + 0.34, fy + 0.14, o.y + 0.34, darkShades, edge, 0.8);
+    drawSolidBox(o.x - 0.20, fy + 0.14, o.y - 0.20, o.x + 0.20, fy + 0.78, o.y + 0.20, baseShades, edge, lw);
+    drawSolidBox(o.x - 0.25, fy + 0.78, o.y - 0.25, o.x + 0.25, fy + 0.96, o.y + 0.25, baseShades, edge, lw);
+    labelH = 1.08;
+  } else if (/book|ledger|scroll|note|chart/.test(nm)) {
+    drawSolidBox(o.x - 0.22, fy, o.y - 0.16, o.x + 0.22, fy + 0.09, o.y + 0.16, baseShades, edge, lw);
+    drawSolidBox(o.x - 0.22, fy + 0.09, o.y - 0.16, o.x - 0.16, fy + 0.13, o.y + 0.16, darkShades, edge, 0.7);
+    labelH = 0.28;
+  } else {
+    const h = o.pickable ? 0.18 : (o.walkable ? 0.10 : 0.50);
+    const r = o.pickable ? 0.20 : 0.32;
+    drawSolidBox(o.x - r, fy, o.y - r, o.x + r, fy + h, o.y + r, baseShades, edge, lw);
+    labelH = h + 0.14;
+  }
+
+  const top = project(o.x, fy + labelH, o.y);
+  ctx.fillStyle = isSel ? '#ffffff' : '#c8c8c8';
+  ctx.textAlign = 'center';
+  ctx.font = `bold ${8.2 * dpr}px Menlo, monospace`;
+  ctx.fillText(`[${o.glyph}] ${o.name.toUpperCase()}`, top.sx, top.sy);
 }
 
 function getTowerGridPos(maxFloor) {
   if (!sim || !mapData) return { x: 8, y: 6, floor: maxFloor || 0 };
+  const onTop = sim.objects.find(o => !o.carriedBy && (o.floor | 0) === maxFloor && /chronometer|clock|tower|bell/i.test(o.name));
+  if (onTop) return { x: onTop.x, y: onTop.y, floor: maxFloor };
   const target = sim.objects.find(o => !o.carriedBy && /chronometer|clock|tower|bell/i.test(o.name));
   if (target) return { x: target.x, y: target.y, floor: maxFloor };
   return { x: (mapData.w - 1) / 2, y: (mapData.h - 1) / 2, floor: maxFloor };
@@ -926,181 +2678,398 @@ function drawScene() {
   ctx.clearRect(0, 0, cv.width, cv.height);
   if (!mapData || !sim) return;
 
-  // Determine floors to render (sorted bottom to top)
-  const floorEntries = (mapData.floors && Object.keys(mapData.floors).length)
-    ? Object.entries(mapData.floors).map(([k, cells]) => ({ f: Number(k) | 0, cells })).sort((a, b) => a.f - b.f)
-    : [{ f: 0, cells: mapData.cells }];
-  const maxFloor = floorEntries[floorEntries.length - 1].f;
+  const allFloors = getSortedFloors();
+  syncFloorViewBtn();
+  const floorEntries = viewMaxFloor === null
+    ? allFloors
+    : allFloors.filter(e => e.f <= viewMaxFloor);
+  if (!floorEntries.length) return;
 
-  // Position tower.gif always on the TOP floor
-  if (towerAnchor && showTower) {
-    const tp = getTowerGridPos(maxFloor);
-    const baseY = maxFloor * 1.65;
-    const sp = project(tp.x, baseY + 1.1, tp.y);
-    towerAnchor.style.left = `${sp.sx / dpr}px`;
-    towerAnchor.style.top = `${sp.sy / dpr}px`;
-    const w = Math.max(36, Math.min(110, 62 * (cam.zoom / 34)));
-    towerAnchor.querySelector('img').style.width = `${w}px`;
+  const minFloor = allFloors[0].f;
+  const maxFloor = allFloors[allFloors.length - 1].f;
+  const floorSet = new Set(allFloors.map(e => e.f));
+
+  // Position tower.gif on the top floor (hide if user sliced view below maxFloor)
+  if (towerAnchor) {
+    const showNow = showTower && (viewMaxFloor === null || viewMaxFloor >= maxFloor);
+    towerAnchor.style.display = showNow ? '' : 'none';
+    if (showNow) {
+      const tp = getTowerGridPos(maxFloor);
+      const baseY = maxFloor * FLOOR_H;
+      const sp = project(tp.x, baseY + 1.25, tp.y);
+      towerAnchor.style.left = `${sp.sx / dpr}px`;
+      towerAnchor.style.top = `${sp.sy / dpr}px`;
+      const w = Math.max(36, Math.min(110, 62 * (cam.zoom / 34)));
+      towerAnchor.querySelector('img').style.width = `${w}px`;
+    }
   }
 
-  // 1. Tactical Baseplate Perimeter & Coordinate Ticks (on Floor 0)
-  const bp1 = project(-0.5, -0.02, -0.5), bp2 = project(mapData.w - 0.5, -0.02, -0.5),
-        bp3 = project(mapData.w - 0.5, -0.02, mapData.h - 0.5), bp4 = project(-0.5, -0.02, mapData.h - 0.5);
-  drawQuad([bp1, bp2, bp3, bp4], '#101010', '#2b2b2b', 1);
+  // Smoothly advance agent 3D positions (including vertical stair traversal between floors)
+  Object.values(sim.agents).forEach(ag => {
+    const targetY = (ag.floor | 0) * FLOOR_H + (ag.elev || 0);
+    ag.renderPos.x += (ag.x - ag.renderPos.x) * 0.13;
+    ag.renderPos.y += (targetY - ag.renderPos.y) * 0.13;
+    ag.renderPos.z += (ag.y - ag.renderPos.z) * 0.13;
+    ag.renderFloor = Math.round((ag.renderPos.y - (ag.elev || 0)) / FLOOR_H);
+  });
 
-  ctx.fillStyle = '#555';
+  // 1. Tactical Baseplate Perimeter & Subtle Grid Ticks (at minFloor / Ground)
+  const baseLevelY = Math.min(0, minFloor * FLOOR_H) - 0.06;
+  const bp1 = project(-0.5, baseLevelY, -0.5), bp2 = project(mapData.w - 0.5, baseLevelY, -0.5),
+        bp3 = project(mapData.w - 0.5, baseLevelY, mapData.h - 0.5), bp4 = project(-0.5, baseLevelY, mapData.h - 0.5);
+  drawQuad([bp1, bp2, bp3, bp4], '#0d0d0d', '#262626', 1);
+
+  ctx.fillStyle = '#4e4e4e';
   ctx.font = `${8 * dpr}px Menlo, monospace`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (let x = 0; x < mapData.w; x += 2) {
-    const p = project(x, 0, mapData.h - 0.05);
+    const p = project(x, baseLevelY, mapData.h - 0.05);
     ctx.fillText(String(x), p.sx, p.sy + 8 * dpr);
   }
   for (let y = 0; y < mapData.h; y += 2) {
-    const p = project(-0.95, 0, y);
+    const p = project(-0.95, baseLevelY, y);
     ctx.fillText(String(y), p.sx, p.sy);
   }
 
-  // 2. Render each floor's ground planes, then depth-sorted volumes (walls, stairs, doors, objects, agents)
+  // 2. Render floors bottom-to-top: structural floor slabs first, then depth-sorted 3D architecture & entities
   for (const { f, cells } of floorEntries) {
-    const fy = f * 1.65;
+    const fy = f * FLOOR_H;
+    const isUpper = f > minFloor;
+    const slabH = isUpper ? SLAB_T : 0.055;
+    const cuts = computeFloorWallCuts(f, cells);
 
-    // Ground planes (floor / corridor / door threshold)
+    // 2a. Depth-sorted 3D floor slabs (with physical stairwell cutouts above lower-floor stairs)
+    const slabTiles = [];
     for (let y = 0; y < mapData.h; y++) {
       for (let x = 0; x < mapData.w; x++) {
         const v = cells[y * mapData.w + x] || 0;
-        if (v !== 2 && v !== 3 && v !== 4 && v !== 5) continue;
-        const p1 = project(x - 0.5, fy, y - 0.5), p2 = project(x + 0.5, fy, y - 0.5),
-              p3 = project(x + 0.5, fy, y + 0.5), p4 = project(x - 0.5, fy, y + 0.5);
-        if (v === 2) drawQuad([p1, p2, p3, p4], '#1e1e1e', '#2c2c2c', 0.8);
-        else if (v === 4) drawQuad([p1, p2, p3, p4], '#151515', '#2a2a2a', 0.8);
-        else if (v === 3) drawQuad([p1, p2, p3, p4], '#2a2a2a', '#4d4d4d', 1);
-        else if (v === 5) drawQuad([p1, p2, p3, p4], '#222222', '#3a3a3a', 0.8);
+        if (v === 0) continue;
+        if (v === 1 && !isCellExposed(cells, x, y)) continue;
+        // Cut open stairwell shaft in upper floor slab where stairs ascend from f - 1
+        const lowerIsStair = isUpper && tileAt(x, y, f - 1) === 5;
+        if (lowerIsStair && v === 5) continue;
+        slabTiles.push({ x, y, v, d: project(x, fy - slabH / 2, y).depth });
+      }
+    }
+    slabTiles.sort((a, b) => b.d - a.d);
+
+    for (const st of slabTiles) {
+      const { x, y, v } = st;
+      let topCol = '#1f1f1f', nsCol = '#161616', ewCol = '#111111', edgeCol = '#2d2d2d';
+      if (v === 4) { topCol = '#171717'; edgeCol = '#282828'; }          // corridor
+      else if (v === 3) { topCol = '#272727'; edgeCol = '#444444'; }     // door threshold
+      else if (v === 5) { topCol = '#1b1b1b'; edgeCol = '#353535'; }     // stair base
+      else if (v === 1) { topCol = '#1b1b1b'; edgeCol = '#2a2a2a'; }     // wall footing
+
+      // Draw slab sides only on exposed outer drop-offs so interior floor reads flat and crisp
+      const expN = (tileAt(x, y - 1, f) === 0);
+      const expS = (tileAt(x, y + 1, f) === 0);
+      const expE = (tileAt(x + 1, y, f) === 0);
+      const expW = (tileAt(x - 1, y, f) === 0);
+      if (expN || expS || expE || expW) {
+        drawSolidBox(x - 0.501, fy - slabH, y - 0.501, x + 0.501, fy, y + 0.501,
+          { top: topCol, ns: nsCol, ew: ewCol }, edgeCol, 0.75);
+      } else {
+        const p1 = project(x - 0.501, fy, y - 0.501), p2 = project(x + 0.501, fy, y - 0.501),
+              p3 = project(x + 0.501, fy, y + 0.501), p4 = project(x - 0.501, fy, y + 0.501);
+        drawQuad([p1, p2, p3, p4], topCol, edgeCol, 0.65);
+      }
+
+      // Subtle architectural corridor pacing ticks
+      if (v === 4) {
+        const q1 = project(x - 0.28, fy + 0.002, y), q2 = project(x + 0.28, fy + 0.002, y);
+        ctx.strokeStyle = '#252525'; ctx.lineWidth = 0.8 * dpr;
+        ctx.beginPath(); ctx.moveTo(q1.sx, q1.sy); ctx.lineTo(q2.sx, q2.sy); ctx.stroke();
       }
     }
 
-    // Collect depth-sorted solid volumes on this floor
+    // 2b. Collect depth-sorted 3D volumes on this floor (thin joined walls, doors, stairs, balcony rails, objects, agents)
     const items = [];
+    const hasFloorAbove = floorSet.has(f + 1);
     for (let y = 0; y < mapData.h; y++) {
       for (let x = 0; x < mapData.w; x++) {
         const v = cells[y * mapData.w + x] || 0;
-        if (v === 1 || v === 3 || v === 5) {
-          items.push({ kind: 'tile', v, x, y, fy, depth: project(x, fy + 0.5, y).depth });
+        if (v === 1) {
+          if (!isCellExposed(cells, x, y)) continue;
+          items.push({ kind: 'wall', x, y, fy, cut: cuts[y * mapData.w + x], depth: project(x, fy + 0.45, y).depth });
+        } else if (v === 3) {
+          items.push({ kind: 'door', x, y, fy, cut: cuts[y * mapData.w + x], depth: project(x, fy + 0.45, y).depth });
+        } else if (v === 5) {
+          items.push({ kind: 'stairs', x, y, fy, f, hasFloorAbove, depth: project(x, fy + 0.55, y).depth });
+        } else if (isUpper && (v === 2 || v === 4)) {
+          // Low safety parapet along open upper-floor balcony/catwalk edges (where walkable floor meets empty air)
+          const dropN = tileAt(x, y - 1, f) === 0;
+          const dropS = tileAt(x, y + 1, f) === 0;
+          const dropE = tileAt(x + 1, y, f) === 0;
+          const dropW = tileAt(x - 1, y, f) === 0;
+          if (dropN || dropS || dropE || dropW) {
+            items.push({ kind: 'parapet', x, y, fy, dropN, dropS, dropE, dropW, depth: project(x, fy + 0.2, y).depth });
+          }
         }
       }
     }
+
     sim.objects.forEach(o => {
       if (!o.carriedBy && (o.floor | 0) === f) {
         items.push({ kind: 'obj', o, fy, depth: project(o.x, fy + 0.35, o.y).depth });
       }
     });
-    if (f === (mapData.activeFloor | 0) || floorEntries.length === 1) {
-      Object.values(sim.agents).forEach(ag => {
-        ag.renderPos.x += (ag.x - ag.renderPos.x) * 0.1;
-        ag.renderPos.y += (ag.elev - ag.renderPos.y) * 0.1;
-        ag.renderPos.z += (ag.y - ag.renderPos.z) * 0.1;
-        items.push({ kind: 'agent', ag, fy, depth: project(ag.renderPos.x, fy + 0.5, ag.renderPos.z).depth });
-      });
-    }
+
+    Object.values(sim.agents).forEach(ag => {
+      const agFloor = floorEntries.length === 1 ? f : ag.renderFloor;
+      if (agFloor === f) {
+        items.push({ kind: 'agent', ag, depth: project(ag.renderPos.x, ag.renderPos.y + 0.35, ag.renderPos.z).depth });
+      }
+    });
 
     items.sort((a, b) => b.depth - a.depth);
 
     for (const it of items) {
-      if (it.kind === 'tile') {
-        if (it.v === 1) {
-          // Solid concrete-grey architectural wall block
-          drawSolidBox(it.x - 0.5, it.fy, it.y - 0.5, it.x + 0.5, it.fy + 1.05, it.y + 0.5,
-            { top: '#4a4a4a', ns: '#323232', ew: '#242424' }, '#5e5e5e', 0.9);
-        } else if (it.v === 5) {
-          // 3-step grey staircase
-          drawSolidBox(it.x - 0.48, it.fy, it.y - 0.48, it.x + 0.48, it.fy + 0.22, it.y + 0.48,
-            { top: '#3c3c3c', ns: '#282828', ew: '#202020' }, '#555', 0.8);
-          drawSolidBox(it.x - 0.48, it.fy + 0.22, it.y - 0.16, it.x + 0.48, it.fy + 0.46, it.y + 0.48,
-            { top: '#4d4d4d', ns: '#333333', ew: '#282828' }, '#666', 0.8);
-          drawSolidBox(it.x - 0.48, it.fy + 0.46, it.y + 0.16, it.x + 0.48, it.fy + 0.70, it.y + 0.48,
-            { top: '#5e5e5e', ns: '#3f3f3f', ew: '#323232' }, '#777', 0.8);
-        } else if (it.v === 3) {
-          // Architectural doorway lintel + posts
-          drawSolidBox(it.x - 0.48, it.fy, it.y - 0.1, it.x - 0.34, it.fy + 1.0, it.y + 0.1,
-            { top: '#6a6a6a', ns: '#4a4a4a', ew: '#383838' }, '#7c7c7c', 0.8);
-          drawSolidBox(it.x + 0.34, it.fy, it.y - 0.1, it.x + 0.48, it.fy + 1.0, it.y + 0.1,
-            { top: '#6a6a6a', ns: '#4a4a4a', ew: '#383838' }, '#7c7c7c', 0.8);
-          drawSolidBox(it.x - 0.48, it.fy + 0.86, it.y - 0.1, it.x + 0.48, it.fy + 1.02, it.y + 0.1,
-            { top: '#787878', ns: '#545454', ew: '#424242' }, '#8c8c8c', 0.8);
-        }
+      if (it.kind === 'wall') {
+        drawJoinedWall3D(it.x, it.y, it.fy, cells, it.cut);
+      } else if (it.kind === 'door') {
+        drawDoor3D(it.x, it.y, it.fy, cells, it.cut);
+      } else if (it.kind === 'stairs') {
+        drawStairs3D(it.x, it.y, it.fy, it.f, it.hasFloorAbove);
+      } else if (it.kind === 'parapet') {
+        const pShades = { top: '#505050', ns: '#363636', ew: '#282828' };
+        const ph = 0.22, pt = 0.05;
+        if (it.dropN) drawSolidBox(it.x - 0.5, it.fy, it.y - 0.5, it.x + 0.5, it.fy + ph, it.y - 0.5 + pt, pShades, '#666', 0.65);
+        if (it.dropS) drawSolidBox(it.x - 0.5, it.fy, it.y + 0.5 - pt, it.x + 0.5, it.fy + ph, it.y + 0.5, pShades, '#666', 0.65);
+        if (it.dropW) drawSolidBox(it.x - 0.5, it.fy, it.y - 0.5, it.x - 0.5 + pt, it.fy + ph, it.y + 0.5, pShades, '#666', 0.65);
+        if (it.dropE) drawSolidBox(it.x + 0.5 - pt, it.fy, it.y - 0.5, it.x + 0.5, it.fy + ph, it.y + 0.5, pShades, '#666', 0.65);
       } else if (it.kind === 'obj') {
-        const o = it.o;
-        const isSel = selected && selected.type === 'object' && selected.id === o.id;
-        const h = o.pickable ? 0.24 : (o.walkable ? 0.12 : 0.56);
-        const r = o.pickable ? 0.24 : 0.36;
-        const shades = isSel
-          ? { top: '#e8e8e8', ns: '#b8b8b8', ew: '#909090' }
-          : (o.pickable
-            ? { top: '#b0b0b0', ns: '#787878', ew: '#5e5e5e' }
-            : { top: '#808080', ns: '#565656', ew: '#404040' });
-        drawSolidBox(o.x - r, it.fy, o.y - r, o.x + r, it.fy + h, o.y + r, shades, isSel ? '#ffffff' : '#9c9c9c', isSel ? 1.6 : 0.9);
-        const top = project(o.x, it.fy + h + 0.14, o.y);
-        ctx.fillStyle = isSel ? '#ffffff' : '#c8c8c8';
-        ctx.textAlign = 'center';
-        ctx.font = `bold ${8.5 * dpr}px Menlo, monospace`;
-        ctx.fillText(`[${o.glyph}] ${o.name.toUpperCase()}`, top.sx, top.sy);
+        const isSel = selected && selected.type === 'object' && selected.id === it.o.id;
+        drawObject3D(it.o, it.fy, isSel);
       } else if (it.kind === 'agent') {
+        // Pass 1 (Depth-sorted inside scene): full-opacity mask & shadow on the floor slab.
         const ag = it.ag;
-        const present = sim.manifested.includes(ag.id);
+        const isDead = ag.vital === 'dead';
+        const isKO = ag.vital === 'unconscious';
+        if (ag.vital === 'alive' && !sim.manifested.includes(ag.id)) continue;
         const isSel = selected && selected.type === 'agent' && selected.id === ag.id;
-        const col = ag.color || ODSession.colorForId(ag.id);
-        const x = ag.renderPos.x, y = it.fy + 0.16, z = ag.renderPos.z;
+        const mInfo = ODSession.maskInfo(ag.mask, ag.id);
+        const maskImg = MASK_IMAGES[mInfo.id];
+        const yOff = isDead ? 0.12 : (isKO ? 0.16 : 0.42);
+        const x = ag.renderPos.x, y = ag.renderPos.y + yOff, z = ag.renderPos.z;
         const pt = project(x, y, z);
-        const rad = Math.max(5.5, Math.min(14, (cam.zoom / 34) * 8)) * dpr;
+        const maskH = Math.max(22, Math.min(54, (cam.zoom / 34) * 32)) * dpr;
+        const maskW = maskH * 0.75;
 
-        if (!present) {
-          ctx.strokeStyle = col; ctx.globalAlpha = 0.45; ctx.lineWidth = 1.4 * dpr; ctx.setLineDash([3, 3]);
-          ctx.beginPath(); ctx.arc(pt.sx, pt.sy, rad, 0, Math.PI * 2); ctx.stroke();
-          ctx.setLineDash([]); ctx.globalAlpha = 1;
-          ctx.fillStyle = '#787878'; ctx.textAlign = 'center'; ctx.font = `${8 * dpr}px Menlo, monospace`;
-          ctx.fillText(`${ag.id} [OUT]`, pt.sx, pt.sy - rad - 5 * dpr);
-          continue;
+        const shPt = project(x, ag.renderPos.y + 0.015, z);
+        ctx.fillStyle = isDead ? 'rgba(90,12,16,0.55)' : 'rgba(0,0,0,0.62)';
+        ctx.beginPath(); ctx.ellipse(shPt.sx, shPt.sy, maskW * (isDead ? 0.56 : 0.42), maskW * (isDead ? 0.28 : 0.22), 0, 0, Math.PI * 2); ctx.fill();
+
+        ctx.save();
+        ctx.translate(pt.sx, pt.sy);
+        if (isDead) { ctx.rotate(1.18); ctx.globalAlpha = 0.62; }
+        else if (isKO) { ctx.rotate(0.75); ctx.globalAlpha = 0.76; }
+        ctx.shadowColor = isSel ? 'rgba(255,255,255,0.95)' : (isDead ? 'rgba(200,50,50,0.55)' : 'rgba(225,232,240,0.58)');
+        ctx.shadowBlur = (isSel ? 8 : 3.5) * dpr;
+        if (maskImg && maskImg.complete && maskImg.naturalWidth) {
+          ctx.drawImage(maskImg, -maskW / 2, -maskH / 2, maskW, maskH);
+          ctx.shadowBlur = 0;
+          ctx.drawImage(maskImg, -maskW / 2, -maskH / 2, maskW, maskH);
         }
-
-        // Colored character dot / circle marker
-        if (isSel) {
-          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8 * dpr;
-          ctx.beginPath(); ctx.arc(pt.sx, pt.sy, rad + 4 * dpr, 0, Math.PI * 2); ctx.stroke();
-        }
-        ctx.fillStyle = col;
-        ctx.beginPath(); ctx.arc(pt.sx, pt.sy, rad, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = isSel ? '#ffffff' : 'rgba(0,0,0,0.85)';
-        ctx.lineWidth = 1.4 * dpr;
-        ctx.stroke();
-
-        // Compact callout label above dot
-        const invTag = ag.inventory.length ? ` +${ag.inventory.length}` : '';
-        const label = `${ag.id} ${ag.status}/10${invTag}`;
-        ctx.font = `bold ${8.5 * dpr}px Menlo, monospace`;
-        const tw = ctx.measureText(label).width + 8 * dpr;
-        const th = 12 * dpr;
-        ctx.fillStyle = isSel ? '#e6e6e6' : 'rgba(10,10,10,0.88)';
-        ctx.fillRect(pt.sx - tw / 2, pt.sy - rad - th - 4 * dpr, tw, th);
-        ctx.strokeStyle = isSel ? '#ffffff' : '#525252';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(pt.sx - tw / 2, pt.sy - rad - th - 4 * dpr, tw, th);
-        ctx.fillStyle = isSel ? '#000000' : '#ececec';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(label, pt.sx, pt.sy - rad - th / 2 - 4 * dpr);
+        ctx.restore();
       }
+    }
+  }
+
+  // 3. Pass 2 — X-Ray See-Through Wall Pass for Characters/Masks + Crisp Callout Labels
+  const overlayAgents = Object.values(sim.agents)
+    .filter(ag => viewMaxFloor === null || (ag.floor | 0) <= viewMaxFloor)
+    .map(ag => ({ ag, d: project(ag.renderPos.x, ag.renderPos.y + 0.42, ag.renderPos.z).depth }))
+    .sort((a, b) => b.d - a.d);
+
+  for (const { ag } of overlayAgents) {
+    const isDead = ag.vital === 'dead';
+    const isKO = ag.vital === 'unconscious';
+    const present = isDead || isKO || sim.manifested.includes(ag.id);
+    const isSel = selected && selected.type === 'agent' && selected.id === ag.id;
+    const mInfo = ODSession.maskInfo(ag.mask, ag.id);
+    const maskImg = MASK_IMAGES[mInfo.id];
+    const yOff = isDead ? 0.12 : (isKO ? 0.16 : 0.42);
+    const x = ag.renderPos.x, y = ag.renderPos.y + yOff, z = ag.renderPos.z;
+    const pt = project(x, y, z);
+    const maskH = Math.max(22, Math.min(54, (cam.zoom / 34) * 32)) * dpr;
+    const maskW = maskH * 0.75;
+
+    if (!present) {
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      if (maskImg && maskImg.complete && maskImg.naturalWidth) {
+        ctx.drawImage(maskImg, pt.sx - maskW / 2, pt.sy - maskH / 2, maskW, maskH);
+      }
+      ctx.restore();
+      ctx.fillStyle = '#9288a8'; ctx.textAlign = 'center'; ctx.font = `${8 * dpr}px Menlo, monospace`;
+      ctx.fillText(`${ag.id} [OFF-STAGE]`, pt.sx, pt.sy - maskH / 2 - 5 * dpr);
+      continue;
+    }
+
+    ctx.save();
+    ctx.translate(pt.sx, pt.sy);
+    if (isDead) ctx.rotate(1.18);
+    else if (isKO) ctx.rotate(0.75);
+    ctx.globalAlpha = isDead ? 0.36 : 0.44;
+    ctx.shadowColor = isSel ? 'rgba(255,255,255,0.9)' : (isDead ? 'rgba(220,70,70,0.6)' : 'rgba(210,225,245,0.55)');
+    ctx.shadowBlur = 3 * dpr;
+    if (maskImg && maskImg.complete && maskImg.naturalWidth) {
+      ctx.drawImage(maskImg, -maskW / 2, -maskH / 2, maskW, maskH);
+    }
+    ctx.restore();
+
+    if (isSel) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.88)';
+      ctx.lineWidth = 1.2 * dpr;
+      ctx.strokeRect(pt.sx - maskW * 0.54, pt.sy - maskH * 0.52, maskW * 1.08, maskH * 1.04);
+    }
+
+    const invTag = ag.inventory.length ? ` +${ag.inventory.length}` : '';
+    const flTag = allFloors.length > 1 ? ` F${ag.floor | 0}` : '';
+    const label = isDead
+      ? `${ag.id} [DEAD]${flTag}`
+      : isKO
+        ? `${ag.id} [KO]${flTag}`
+        : `${ag.id} · ${ag.status}/10${flTag}${invTag}`;
+    ctx.font = `bold ${8.5 * dpr}px Menlo, monospace`;
+    const tw = ctx.measureText(label).width + 8 * dpr;
+    const th = 12 * dpr;
+    const ly = pt.sy - maskH / 2 - th - 4 * dpr;
+    ctx.fillStyle = isSel ? '#e6e6e6' : (isDead ? 'rgba(42,10,12,0.92)' : 'rgba(10,10,10,0.88)');
+    ctx.fillRect(pt.sx - tw / 2, ly, tw, th);
+    ctx.strokeStyle = isSel ? '#ffffff' : (isDead ? '#cc4444' : (isKO ? '#ccaa44' : '#585858'));
+    ctx.lineWidth = 1;
+    ctx.strokeRect(pt.sx - tw / 2, ly, tw, th);
+    ctx.fillStyle = isSel ? '#000000' : (isDead ? '#ff9999' : '#ececec');
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, pt.sx, ly + th / 2);
+  }
+
+  // 4. Pass 3 — 3D Stage Dialogue Bubbles above speaking characters (current tick)
+  if (showBubbles) {
+    const now = performance.now();
+    const placedBoxes = [];
+    const maxW = Math.min(205 * dpr, cv.width * 0.34);
+    const padX = 8 * dpr, padY = 5.5 * dpr, lineH = 11.5 * dpr, tailH = 7 * dpr;
+    ctx.font = `${9.2 * dpr}px Menlo, "SF Mono", Monaco, monospace`;
+
+    for (const { ag } of overlayAgents) {
+      if (ag.vital !== 'alive' || !sim.manifested.includes(ag.id)) continue;
+      if (!ag.lastSpeech || ag.speechTick !== sim.tick) continue;
+
+      const x = ag.renderPos.x, y = ag.renderPos.y + 0.42, z = ag.renderPos.z;
+      const pt = project(x, y, z);
+      const maskH = Math.max(22, Math.min(54, (cam.zoom / 34) * 32)) * dpr;
+      const anchorX = pt.sx;
+      const anchorY = pt.sy - maskH / 2 - 19 * dpr;
+
+      // Word-wrap up to 4 crisp lines
+      const rawText = ag.lastSpeech.length > 135 ? ag.lastSpeech.slice(0, 132).trimEnd() + '…' : ag.lastSpeech;
+      const words = `“${rawText}”`.split(/\s+/);
+      const lines = [];
+      let cur = '';
+      for (const w of words) {
+        const test = cur ? cur + ' ' + w : w;
+        if (ctx.measureText(test).width > maxW - padX * 2 && cur) {
+          lines.push(cur);
+          cur = w;
+          if (lines.length === 3) break;
+        } else {
+          cur = test;
+        }
+      }
+      if (cur && lines.length < 4) lines.push(cur);
+      if (lines.length === 4 && words.join(' ').length > lines.join(' ').length + 2) {
+        lines[3] = lines[3].replace(/[”".,;!?]*$/, '') + '…”';
+      }
+
+      const textW = Math.max(...lines.map(l => ctx.measureText(l).width), 48 * dpr);
+      const bw = Math.min(maxW, textW + padX * 2);
+      const bh = lines.length * lineH + padY * 2;
+
+      // Smooth pop-in animation over 240ms
+      const tAnim = Math.min(1, Math.max(0, (now - (ag.speechTime || 0)) / 240));
+      const ease = 1 - Math.pow(1 - tAnim, 3);
+      const riseOffset = (1 - ease) * 8 * dpr;
+
+      let bx = Math.max(10 * dpr, Math.min(cv.width - bw - 10 * dpr, anchorX - bw / 2));
+      let by = anchorY - tailH - bh + riseOffset;
+
+      // Nudge upward if overlapping a previously placed bubble
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const hit = placedBoxes.find(b => !(bx + bw + 4 * dpr < b.x || bx > b.x + b.w + 4 * dpr || by + bh + 4 * dpr < b.y || by > b.y + b.h + 4 * dpr));
+        if (!hit) break;
+        by = hit.y - bh - 6 * dpr;
+      }
+      by = Math.max(30 * dpr, by);
+      placedBoxes.push({ x: bx, y: by, w: bw, h: bh });
+
+      const tailX = Math.max(bx + 10 * dpr, Math.min(bx + bw - 10 * dpr, anchorX));
+
+      ctx.save();
+      ctx.globalAlpha = 0.96 * ease;
+      // Subtle stage drop shadow
+      ctx.shadowColor = 'rgba(0,0,0,0.72)';
+      ctx.shadowBlur = 8 * dpr;
+      ctx.shadowOffsetY = 2 * dpr;
+
+      // Bubble body + pointer tail as one crisp path
+      const r = 3 * dpr;
+      ctx.beginPath();
+      ctx.moveTo(bx + r, by);
+      ctx.lineTo(bx + bw - r, by);
+      ctx.quadraticCurveTo(bx + bw, by, bx + bw, by + r);
+      ctx.lineTo(bx + bw, by + bh - r);
+      ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw - r, by + bh);
+      ctx.lineTo(tailX + 5 * dpr, by + bh);
+      ctx.lineTo(tailX, by + bh + tailH);
+      ctx.lineTo(tailX - 5 * dpr, by + bh);
+      ctx.lineTo(bx + r, by + bh);
+      ctx.quadraticCurveTo(bx, by + bh, bx, by + bh - r);
+      ctx.lineTo(bx, by + r);
+      ctx.quadraticCurveTo(bx, by, bx + r, by);
+      ctx.closePath();
+
+      ctx.fillStyle = '#f3f1eb';
+      ctx.fill();
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = '#111111';
+      ctx.lineWidth = 1.4 * dpr;
+      ctx.stroke();
+
+      // Bubble dialogue text
+      ctx.fillStyle = '#101010';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      lines.forEach((ln, idx) => {
+        ctx.fillText(ln, bx + padX, by + padY + lineH * (idx + 0.5));
+      });
+      ctx.restore();
     }
   }
 }
 
-// Orbit + Click Inspection
-let dragging = false, moved = false, lx = 0, ly = 0;
-cv.addEventListener('mousedown', e => { dragging = true; moved = false; lx = e.clientX; ly = e.clientY; });
+// Orbit + Pan (Shift/Right-drag) + Click Inspection
+let dragging = false, panDrag = false, moved = false, lx = 0, ly = 0;
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('mousedown', e => {
+  dragging = true;
+  panDrag = e.button === 1 || e.button === 2 || e.shiftKey;
+  moved = false; lx = e.clientX; ly = e.clientY;
+});
 window.addEventListener('mousemove', e => {
   if (!dragging) return;
   const dx = e.clientX - lx, dy = e.clientY - ly;
   if (Math.hypot(dx, dy) > 2) moved = true;
   lx = e.clientX; ly = e.clientY;
-  cam.yaw += dx * 0.008;
-  cam.pitch = Math.max(0.08, Math.min(1.55, cam.pitch + dy * 0.008));
+  if (panDrag) {
+    cam.panX += dx;
+    cam.panY += dy;
+  } else {
+    cam.yaw += dx * 0.008;
+    cam.pitch = Math.max(0.08, Math.min(1.55, cam.pitch + dy * 0.008));
+  }
 });
 window.addEventListener('mouseup', e => {
   if (dragging && !moved && sim) {
@@ -1108,16 +3077,17 @@ window.addEventListener('mouseup', e => {
     const cx = (e.clientX - r.left) * dpr, cy = (e.clientY - r.top) * dpr;
     let hit = null;
     for (const ag of Object.values(sim.agents)) {
-      const fy = (mapData.activeFloor | 0) * 1.65;
-      const p = project(ag.renderPos.x, fy + 0.16, ag.renderPos.z);
-      if (Math.hypot(cx - p.sx, cy - p.sy) < 18 * dpr) {
+      if (viewMaxFloor !== null && (ag.floor | 0) > viewMaxFloor) continue;
+      const p = project(ag.renderPos.x, ag.renderPos.y + 0.42, ag.renderPos.z);
+      if (Math.hypot(cx - p.sx, cy - p.sy) < 24 * dpr) {
         hit = { type: 'agent', id: ag.id }; break;
       }
     }
     if (!hit) {
       for (const o of sim.objects) {
         if (o.carriedBy) continue;
-        const p = project(o.x, 0.35, o.y);
+        if (viewMaxFloor !== null && (o.floor | 0) > viewMaxFloor) continue;
+        const p = project(o.x, (o.floor | 0) * FLOOR_H + 0.35, o.y);
         if (Math.hypot(cx - p.sx, cy - p.sy) < 20 * dpr) { hit = { type: 'object', id: o.id }; break; }
       }
     }
@@ -1125,6 +3095,7 @@ window.addEventListener('mouseup', e => {
     renderInspector();
   }
   dragging = false;
+  panDrag = false;
 });
 cv.addEventListener('wheel', e => {
   e.preventDefault();
@@ -1142,16 +3113,19 @@ function renderInspector() {
   }
   if (selected.type === 'narrator') {
     const ns = sim.narratorSoul;
-    el.innerHTML = ns ? `
-      <div style="color:var(--value);font-weight:700;margin-bottom:4px;">NARRATOR — ${esc(ns.role || 'Chronicler')}</div>
-      <div class="dossier-row"><span class="dossier-lbl">Presence:</span> <b>OMNISCIENT VOICE (NON-PHYSICAL)</b></div>
-      <div class="dossier-row"><span class="dossier-lbl">Objective:</span> ${esc(ns.objective || '—')}</div>
-      <div class="dossier-row"><span class="dossier-lbl">Worldview:</span> ${esc(ns.worldview || '—')}</div>
-      <div class="dossier-row"><span class="dossier-lbl">Tone:</span> ${esc(ns.tone || '—')}</div>
+    const recentChronicles = sim.history.slice(-5).reverse().map(h =>
+      `<div style="border-left:2px solid #888;padding-left:6px;margin-top:4px;"><b style="color:var(--value)">T${h.tick}:</b> ${esc(h.epilogue || h.narratorCue?.scene_narration || '')}</div>`
+    ).join('') || '<div style="color:var(--text-dim)">No ticks recorded yet.</div>';
+    el.innerHTML = `
+      <div style="color:var(--value);font-weight:700;margin-bottom:4px;">NARRATOR — ${esc(ns?.role || 'Omniscient Stage Chronicler')}</div>
+      <div class="dossier-row"><span class="dossier-lbl">Presence:</span> <b>OMNISCIENT VOICE (RESUMES ALL EVENTS)</b></div>
+      ${ns ? `<div class="dossier-row"><span class="dossier-lbl">Objective:</span> ${esc(ns.objective || '—')}</div>
+      <div class="dossier-row"><span class="dossier-lbl">Tone:</span> ${esc(ns.tone || '—')}</div>` : ''}
+      <div class="dossier-row"><span class="dossier-lbl">Recent Chronicles:</span>${recentChronicles}</div>
       <div style="display:flex;gap:5px;margin-top:6px;">
         <a class="ui-btn" href="../soulmoulder/index.html" style="text-decoration:none">Edit Soul</a>
         <button class="ui-btn" onclick="selected=null;renderInspector()">Close</button>
-      </div>` : `<div style="color:var(--text-dim);font-size:11px;">Using default Narrator voice. Save a soul with Entity ID <b>NARRATOR</b> in Soul Moulder (or import <code>soul_narrator.md</code>) to customize its persona.</div>`;
+      </div>`;
     return;
   }
   if (selected.type === 'agent') {
@@ -1159,16 +3133,27 @@ function renderInspector() {
     if (!ag) { selected = null; return renderInspector(); }
     const pres = sim.manifested.includes(ag.id);
     const held = ag.inventory.map(oid => sim.objects.find(o => o.id === oid)?.name).filter(Boolean);
+    const mInfo = ODSession.maskInfo(ag.mask, ag.id);
+    const zone = getZoneAt(ag.x, ag.y, ag.floor | 0);
+    const expPct = Math.min(100, Math.round((ag.explored.size / Math.max(1, sim.topology?.totalWalkable || 1)) * 100));
+    const vitalColor = ag.vital === 'dead' ? '#ff6666' : (ag.vital === 'unconscious' ? '#ffff66' : '#55ff55');
+    const stmHtml = ag.stm.slice(-4).reverse().map(m => `<div class="mem-item"><b>T${m.tick} ${esc(m.kind)}</b> ${esc(m.text)}</div>`).join('') || '<div class="mem-item" style="color:var(--text-dim)">Empty</div>';
+    const ltmHtml = ag.ltm.slice(-4).reverse().map(m => `<div class="mem-item"><b>T${m.tick} ${esc(m.kind)}</b> ${esc(m.text)}</div>`).join('') || '<div class="mem-item" style="color:var(--text-dim)">None</div>';
     el.innerHTML = `
-      <div style="color:var(--value);font-weight:700;margin-bottom:4px;display:flex;align-items:center;gap:6px;"><span style="width:10px;height:10px;border-radius:50%;background:${ag.color || '#cfcfcf'};display:inline-block;"></span>${esc(ag.id)} — ${esc(ag.data.role || 'Entity')}</div>
-      <div class="dossier-row"><span class="dossier-lbl">Presence:</span> <b>${pres ? 'SOLID' : 'DISSOLVED'}</b></div>
+      <div style="color:var(--value);font-weight:700;margin-bottom:4px;display:flex;align-items:center;gap:7px;"><img class="mask-ico" style="width:22px;height:28px;" src="../../shared/masks/${mInfo.id}.png" alt="${esc(mInfo.label)}"><div>${esc(ag.id)} — ${esc(ag.data.role || 'Entity')}<div style="font-size:10px;color:var(--text-dim);font-weight:400;">Mask: ${esc(mInfo.label)}</div></div></div>
+      <div class="dossier-row"><span class="dossier-lbl">Vital / Stage:</span> <b style="color:${vitalColor}">${ag.vital.toUpperCase()}</b> · ${pres ? 'ON-STAGE' : '<span style="color:#b8aed6">OFF-STAGE (WINGS)</span>'}${ag.conditions.length ? ' · ' + esc(ag.conditions.join(', ')) : ''}</div>
+      ${(!pres && ag.vital === 'alive' && ag.offStageNote) ? `<div class="dossier-row"><span class="dossier-lbl">Backstage Activity:</span> <i style="color:#c4bae0">${esc(ag.offStageNote)}</i></div>` : ''}
+      ${ag.causeOfDeath ? `<div class="dossier-row"><span class="dossier-lbl">Cause:</span> ${esc(ag.causeOfDeath)}</div>` : ''}
       <div class="dossier-row"><span class="dossier-lbl">Status:</span> <b>${ag.status}/10</b> <span style="color:#b8b8b8">[${asciiMeter(ag.status)}]</span></div>
-      <div class="dossier-row"><span class="dossier-lbl">Grid Pos:</span> (${ag.x}, ${ag.y})</div>
+      <div class="dossier-row"><span class="dossier-lbl">Spatial:</span> ${esc(zone ? zone.name : 'Floor F' + (ag.floor | 0))} (${ag.x}, ${ag.y}) · <b>${expPct}% explored</b></div>
       <div class="dossier-row"><span class="dossier-lbl">Inventory:</span> ${held.length ? esc(held.join(', ')) : 'empty'}</div>
-      <div class="dossier-row"><span class="dossier-lbl">Objective:</span> ${esc(ag.data.objective || '—')}</div>
       <div class="dossier-row"><span class="dossier-lbl">Last Thought:</span><div style="background:var(--well);border:1px solid var(--edge);padding:4px 6px;margin-top:2px;font-style:italic;">${esc(ag.lastThought || 'Awaiting tick.')}</div></div>
-      <div style="display:flex;gap:5px;margin-top:6px;">
-        <button class="ui-btn primary" onclick="stepTick(null, '${ag.id}')">Force Turn</button>
+      <div class="dossier-row"><span class="dossier-lbl">Short-Term Memory (${ag.stm.length}):</span><div class="mem-list">${stmHtml}</div></div>
+      <div class="dossier-row"><span class="dossier-lbl">Long-Term Memory (${ag.ltm.length}):</span><div class="mem-list">${ltmHtml}</div></div>
+      <div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap;">
+        ${ag.vital === 'alive'
+          ? `<button class="ui-btn primary" onclick="stepTick(null, '${ag.id}')">Force Turn</button>${pres ? `<button class="ui-btn" onclick="sendOffStageNow('${ag.id}')">Send Off-Stage</button>` : `<button class="ui-btn" onclick="cueEntranceNow('${ag.id}')">Cue Entrance</button>`}`
+          : `<button class="ui-btn primary" onclick="reviveAgentNow('${ag.id}')">Revive ${esc(ag.id)}</button>`}
         <button class="ui-btn" onclick="selected=null;renderInspector()">Close</button>
       </div>`;
   } else if (selected.type === 'object') {
@@ -1177,7 +3162,7 @@ function renderInspector() {
     const flags = [o.walkable ? 'WALKABLE' : 'SOLID', o.pickable ? 'PICKABLE' : 'FIXED', o.interactive ? 'INTERACTIVE' : 'PASSIVE'].join(' · ');
     el.innerHTML = `
       <div style="color:var(--value);font-weight:700;margin-bottom:4px;">[${esc(o.glyph)}] ${esc(o.name)}</div>
-      <div class="dossier-row"><span class="dossier-lbl">Grid Position:</span> ${o.carriedBy ? 'Carried by ' + esc(o.carriedBy) : `(${o.x}, ${o.y})`}</div>
+      <div class="dossier-row"><span class="dossier-lbl">Grid Position:</span> ${o.carriedBy ? 'Carried by ' + esc(o.carriedBy) : `(${o.x}, ${o.y}) · Floor F${o.floor | 0}`}</div>
       <div class="dossier-row"><span class="dossier-lbl">Properties:</span> ${flags}</div>
       <div class="dossier-row"><span class="dossier-lbl">Description:</span> ${esc(o.description || 'Abstract map object.')}</div>
       <div style="display:flex;gap:5px;margin-top:6px;">
@@ -1193,7 +3178,8 @@ function renderAllUI() {
   lblCountdown.textContent = `T-${sim.ticksToEschaton}`;
   lblTick.textContent = sim.tick;
   lblAct.textContent = sim.act;
-  sMapInfo.textContent = mapData ? `${mapData.w}×${mapData.h} · ${sim.objects.length} obj` : '';
+  const flCount = getSortedFloors().length;
+  sMapInfo.textContent = mapData ? `${mapData.w}×${mapData.h}${flCount > 1 ? ' · ' + flCount + 'F' : ''} · ${sim.objects.length} obj` : '';
 
   // Entities table (include Narrator voice row at top)
   const tb = tblAgents.querySelector('tbody');
@@ -1205,13 +3191,20 @@ function renderAllUI() {
   tb.appendChild(nTr);
 
   const list = Object.values(sim.agents);
-  entCount.textContent = `${sim.manifested.length}/${list.length}`;
+  const aliveCount = list.filter(a => a.vital === 'alive').length;
+  entCount.textContent = `${aliveCount}/${list.length} alive`;
   list.forEach(ag => {
     const pres = sim.manifested.includes(ag.id);
+    const mInfo = ODSession.maskInfo(ag.mask, ag.id);
     const tr = document.createElement('tr');
-    tr.className = 'row-click' + (pres ? '' : ' ghost');
+    tr.className = 'row-click' + ((ag.vital !== 'alive' || !pres) ? ' ghost' : '');
     tr.onclick = () => { selected = { type: 'agent', id: ag.id }; renderInspector(); };
-    tr.innerHTML = `<td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${ag.color || '#cfcfcf'};margin-right:5px;vertical-align:middle;"></span><b>${esc(ag.id)}</b></td><td>${ag.status}/10</td><td>(${ag.x},${ag.y})</td><td>${pres ? 'SOLID' : 'OUT'}</td>`;
+    const stateBadge = ag.vital === 'dead'
+      ? '<span style="color:#ff6666;font-weight:700;">DEAD</span>'
+      : ag.vital === 'unconscious'
+        ? '<span style="color:#ffff66;font-weight:700;">KO</span>'
+        : (pres ? 'ON-STAGE' : '<span style="color:#b8aed6;">OFF-STAGE</span>');
+    tr.innerHTML = `<td><img class="mask-ico" src="../../shared/masks/${mInfo.id}.png" alt="${esc(mInfo.label)}" title="${esc(mInfo.label)}" style="margin-right:5px;"><b>${esc(ag.id)}</b></td><td>${ag.status}/10</td><td>(${ag.x},${ag.y})${flCount > 1 ? ' F' + (ag.floor | 0) : ''}</td><td>${stateBadge}</td>`;
     tb.appendChild(tr);
   });
 
@@ -1224,19 +3217,8 @@ function renderAllUI() {
     tr.className = 'row-click';
     tr.onclick = () => { selected = { type: 'object', id: o.id }; renderInspector(); };
     const fl = [o.walkable ? 'W' : 'S', o.pickable ? 'P' : '', o.interactive ? 'I' : ''].filter(Boolean).join('');
-    tr.innerHTML = `<td><b>[${esc(o.glyph)}]</b> ${esc(o.name)}</td><td>${o.carriedBy ? '→' + esc(o.carriedBy) : `(${o.x},${o.y})`}</td><td>${fl}</td>`;
+    tr.innerHTML = `<td><b>[${esc(o.glyph)}]</b> ${esc(o.name)}</td><td>${o.carriedBy ? '→' + esc(o.carriedBy) : `(${o.x},${o.y})${flCount > 1 ? ' F' + (o.floor | 0) : ''}`}</td><td>${fl}</td>`;
     otb.appendChild(tr);
-  });
-
-  // Cues
-  const cues = sess.director?.quickEvents || [];
-  cueBar.innerHTML = '';
-  cues.forEach(c => {
-    const b = document.createElement('button');
-    b.className = 'ui-btn';
-    b.textContent = c.label;
-    b.onclick = () => stepTick(c.text);
-    cueBar.appendChild(b);
   });
 
   // World facts
@@ -1259,14 +3241,112 @@ function renderAllUI() {
 }
 
 // ============================================================================
-// API DIALOG & CONTROLS
+// API DIALOG, MODEL PRICING CATALOG & CONTROLS
 // ============================================================================
+const fModelPreset = document.getElementById('fModelPreset');
+const fCostHint = document.getElementById('fCostHint');
+let liveOpenRouterLoaded = false;
+
+function fmtPrice(p) {
+  if (p === 0) return '$0.00';
+  return p < 0.1 ? `$${p.toFixed(3)}` : `$${p.toFixed(2)}`;
+}
+
+function buildModelDropdown() {
+  if (!fModelPreset) return;
+  fModelPreset.innerHTML = '';
+  const groups = {};
+  MODEL_CATALOG.forEach(m => {
+    (groups[m.group] ||= []).push(m);
+  });
+  for (const [gName, items] of Object.entries(groups)) {
+    const og = document.createElement('optgroup');
+    og.label = gName;
+    items.forEach(m => {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = `${m.name} — ${fmtPrice(m.inP)} in / ${fmtPrice(m.outP)} out per 1M`;
+      og.appendChild(opt);
+    });
+    fModelPreset.appendChild(og);
+  }
+  const customOpt = document.createElement('option');
+  customOpt.value = '__custom__';
+  customOpt.textContent = 'Custom / Other OpenRouter or Ollama slug…';
+  fModelPreset.appendChild(customOpt);
+}
+
+function updateModelCostHint() {
+  if (!fCostHint) return;
+  const slug = (fModel.value || '').trim();
+  if (isLocalUrl(fBaseUrl.value)) {
+    fCostHint.textContent = '$0.00 / 1M (Local endpoint)';
+    return;
+  }
+  const rates = PRICING[slug];
+  if (rates) {
+    const [inP, outP] = rates;
+    // Typical tick ~ 5 calls * (~650 prompt + ~150 completion tokens)
+    const estTick = ((3250 / 1e6) * inP + (750 / 1e6) * outP) * 1.055;
+    fCostHint.textContent = `${fmtPrice(inP)} / 1M in · ${fmtPrice(outP)} / 1M out · Est. ~$${estTick.toFixed(5)} / tick`;
+  } else {
+    fCostHint.textContent = 'Custom slug (uses OpenRouter live rate or fallback $0.14/$0.28 per 1M)';
+  }
+}
+
+async function fetchLiveOpenRouterPricing() {
+  if (liveOpenRouterLoaded) return;
+  liveOpenRouterLoaded = true;
+  try {
+    const r = await fetch('https://openrouter.ai/api/v1/models');
+    if (!r.ok) return;
+    const j = await r.json();
+    (j.data || []).forEach(m => {
+      if (m?.id && m?.pricing) {
+        const inP = parseFloat(m.pricing.prompt) * 1e6;
+        const outP = parseFloat(m.pricing.completion) * 1e6;
+        if (!Number.isNaN(inP) && !Number.isNaN(outP) && !(m.id in PRICING)) {
+          PRICING[m.id] = [Math.max(0, inP), Math.max(0, outP)];
+        }
+      }
+    });
+    updateModelCostHint();
+  } catch {}
+}
+
+buildModelDropdown();
+
+if (fModelPreset) {
+  fModelPreset.onchange = () => {
+    if (fModelPreset.value !== '__custom__') {
+      fModel.value = fModelPreset.value;
+      updateModelCostHint();
+    } else {
+      fModel.focus();
+    }
+  };
+}
+fModel.oninput = () => {
+  if (fModelPreset) {
+    const match = MODEL_CATALOG.some(m => m.id === fModel.value.trim());
+    fModelPreset.value = match ? fModel.value.trim() : '__custom__';
+  }
+  updateModelCostHint();
+};
+fBaseUrl.oninput = updateModelCostHint;
+
 function openApiDialog() {
   swDryRun.classList.toggle('on', !!apiCfg.dryRun);
   fApiKey.value = apiCfg.apiKey || '';
   fBaseUrl.value = apiCfg.baseUrl || 'https://openrouter.ai/api/v1/chat/completions';
   fModel.value = apiCfg.model || 'deepseek/deepseek-chat';
+  if (fModelPreset) {
+    const match = MODEL_CATALOG.some(m => m.id === fModel.value.trim());
+    fModelPreset.value = match ? fModel.value.trim() : '__custom__';
+  }
   fBudget.value = apiCfg.maxBudgetUsd ?? 1.0;
+  updateModelCostHint();
+  fetchLiveOpenRouterPricing();
   dApi.showModal();
 }
 bApi.onclick = openApiDialog;
@@ -1299,7 +3379,7 @@ bAuto.onclick = () => {
   autoTimer = setInterval(() => { if (!isBusy) stepTick(); }, 4500);
 };
 bTick.onclick = () => stepTick();
-bReset.onclick = () => { stopAuto(); initSim(); flash('Reset simulation to Tick 0'); };
+bReset.onclick = () => { stopAuto(); initSim(); playStageCurtains(); flash('Reset simulation to Tick 0'); };
 bInject.onclick = () => { const t = inpEvent.value.trim(); if (!t) return; inpEvent.value = ''; stepTick(t); };
 inpEvent.onkeydown = e => { if (e.key === 'Enter') bInject.click(); };
 
@@ -1316,6 +3396,7 @@ mLoad.onclick = e => {
   if (act === 'world') fWorld.click();
   if (act === 'reload') { stopAuto(); initSim(); flash('Reloaded from active browser session'); }
   if (act === 'starter') { stopAuto(); loadStarterNow(); }
+  if (act === 'cube') { stopAuto(); loadCubeNow(); }
 };
 mExport.onclick = e => {
   const act = e.target.dataset.x; if (!act) return;
@@ -1378,13 +3459,17 @@ fWorld.onchange = async () => {
 
 document.querySelectorAll('.section.collapsible .sec-head').forEach(h => h.onclick = () => h.parentElement.classList.toggle('open'));
 document.addEventListener('keydown', e => {
-  if (['INPUT', 'TEXTAREA'].includes(e.target.tagName) || dApi.open) return;
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || dApi.open) return;
   if (e.key === ' ') { e.preventDefault(); stepTick(); }
+  else if (e.key.toLowerCase() === 'w') { cycleWallMode(); }
+  else if (e.key === ']' || e.key === 'PageUp') { e.preventDefault(); cycleFloorView(1); }
+  else if (e.key === '[' || e.key === 'PageDown') { e.preventDefault(); cycleFloorView(-1); }
 });
 
 function animate() { drawScene(); requestAnimationFrame(animate); }
 resizeCanvas();
 initSim();
+playStageCurtains();
 animate();
 </script>
 </body>

@@ -140,7 +140,7 @@ body.ro .entry textarea.ui-field:hover { border-color: transparent; }
 // The shared world lives on the World Eater API (server/worldeater_api.py). ?api=URL overrides the address.
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', ''];
 const API = (new URLSearchParams(location.search).get('api')
-  || (LOCAL_HOSTS.includes(location.hostname) ? 'http://127.0.0.1:8787' : 'https://api.declino.systems')).replace(/\/$/, '');
+  || (LOCAL_HOSTS.includes(location.hostname) ? 'http://127.0.0.1:8787' : location.origin)).replace(/\/$/, '');
 const KEY = 'od.worldeater.v2', KEY_PASS = 'od.worldeater.key';
 const DEFAULT_INTRO = 'Facts every character knows about the world. A sort of collective knowledge. This is available to everyone equally when they spawn.';
 const POLL_MS = 4000, TYPE_MS = 500;

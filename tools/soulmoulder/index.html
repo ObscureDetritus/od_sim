@@ -38,6 +38,13 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
 .cast-role { color: var(--text-dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cast-stat { color: var(--text-dim); font-size: 11px; font-variant-numeric: tabular-nums; }
 .cast-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+.cast-mask { width: 18px; height: 22px; object-fit: contain; flex: none; filter: drop-shadow(0 0 1px rgba(255,255,255,.45)); }
+.mask-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 5px; }
+.mask-card { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 4px;
+  background: var(--well); border: 1px solid var(--edge); border-radius: 2px; cursor: pointer; color: var(--text-dim); font-size: 10px; }
+.mask-card:hover { background: var(--well-hover); color: var(--text); }
+.mask-card.sel { border-color: var(--accent); background: #191919; color: var(--value); font-weight: 600; }
+.mask-card img { width: 36px; height: 46px; object-fit: contain; filter: drop-shadow(0 0 2px rgba(255,255,255,.38)); }
 @media (max-width: 760px) { #main { grid-template-columns: 1fr; grid-template-rows: 1fr 40%; } #form { border-right: 0; border-bottom: 1px solid var(--edge); } }
 </style>
 </head>
@@ -88,6 +95,7 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
           <div class="cast-bar">
             <button class="ui-btn" id="bImportBatch" title="Import one or more soul .md files directly into the Session">+ Load .md files into Session</button>
             <button class="ui-btn" id="bLoadStarter" title="Populate session with starter Decameron cast">Load Starter Cast</button>
+            <button class="ui-btn" id="bLoadCube" title="Populate session with The Cube (3x3x3 labyrinth) cast">Load Cube Cast</button>
           </div>
           <div class="cast-list" id="castList"></div>
         </div>
@@ -98,12 +106,8 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
         <div class="sec-body">
           <div class="row"><label title="Unique identifier or name">Entity ID</label><input class="ui-field" data-k="id" placeholder="Vessel_03"></div>
           <div class="row"><label title="Protagonist, Observer, Antagonist, Catalyst, or your own">System role</label><input class="ui-field" data-k="role" list="dl-role" placeholder="Catalyst"></div>
-          <div class="row"><label title="Dot color used on the 3D Play map and Director">Marker color</label>
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <input type="color" id="cPick" value="#c2410c" style="width:26px;height:22px;padding:0;border:1px solid var(--well-border);background:var(--well);cursor:pointer;">
-              <input class="ui-field" data-k="color" id="cHex" style="width:86px;" placeholder="#c2410c">
-              <div id="cSwatches" style="display:flex;gap:3px;align-items:center;"></div>
-            </div>
+          <div class="row"><label title="Commedia dell'Arte mask worn by this soul on the 3D Play stage">Commedia mask</label>
+            <div class="mask-grid" id="maskGrid"></div>
           </div>
           <div class="row"><label title="The core drive or narrative goal of the agent">Objective</label><textarea class="ui-field" data-k="objective" rows="2" placeholder="Extract information from Entity_B."></textarea></div>
         </div>
@@ -170,7 +174,7 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
 const KEY = 'od.soulmoulder.v1';
 const DEFAULT_FORMAT = 'Internal reasoning must be enclosed in <thought> tags. Speech must be plain text.';
 const blank = () => ({
-  id: '', role: '', color: '#c2410c', objective: '', status: 5,
+  id: '', role: '', mask: 'capitano', objective: '', status: 5,
   modifiers: [], relations: [],
   origin: '', worldview: '', secrets: [],
   tone: '', include: '', exclude: '', format: DEFAULT_FORMAT,
@@ -214,13 +218,16 @@ function renderSessionCast() {
     row.className = 'cast-row' + (entry.id === curId ? ' active' : '') + (entry.enabled === false ? ' off' : '');
     const role = entry.data?.role || 'Character';
     const st = entry.data?.status || 5;
-    const col = entry.data?.color || ODSession.colorForId(entry.id);
+    const isNarr = entry.id === 'NARRATOR';
+    const mInfo = ODSession.maskInfo(entry.data?.mask, entry.id);
+    const badgeHtml = isNarr
+      ? '<span style="font-size:9.5px;border:1px solid var(--well-border);padding:0 3px;color:var(--value);">VOICE</span>'
+      : `<img class="cast-mask" src="../../shared/masks/${mInfo.id}.png" alt="${mInfo.label}" title="${mInfo.label}">`;
     row.innerHTML = `
       <div style="min-width:0;display:flex;align-items:center;gap:6px;">
-        <span style="width:9px;height:9px;border-radius:50%;background:${col};flex:none;border:1px solid rgba(255,255,255,.3);"></span>
+        ${badgeHtml}
         <span class="cast-id">${entry.id}</span>
-        ${entry.id === 'NARRATOR' ? '<span style="font-size:9.5px;border:1px solid var(--well-border);padding:0 3px;color:var(--value);">VOICE</span>' : ''}
-        <span class="cast-role"> · ${role}</span>
+        <span class="cast-role"> · ${isNarr ? role : (mInfo.label + ' · ' + role)}</span>
       </div>
       <span class="cast-stat">${st}/10</span>
       <button class="switch ${entry.enabled !== false ? 'on' : ''}" title="Include in Play simulation"></button>
@@ -272,7 +279,7 @@ fileBatch.onchange = async () => {
 bLoadStarter.onclick = () => {
   const s = ODSession.load();
   const hasAny = Object.keys(s.souls || {}).length > 0;
-  if (hasAny && !confirm('Add starter cast (CORVO, ORLA, VANE, KIP) to the active session?')) return;
+  if (hasAny && !confirm('Load Decameron Starter Chamber (CORVO, ORLA, VANE, KIP) into the active session?')) return;
   const starter = ODSession.loadStarterSession();
   const first = Object.values(starter.souls)[0];
   if (first) S = { ...blank(), ...first.data };
@@ -280,28 +287,49 @@ bLoadStarter.onclick = () => {
   renderSessionCast();
   flash('Loaded starter cast into Session');
 };
+bLoadCube.onclick = () => {
+  const s = ODSession.load();
+  const hasAny = Object.keys(s.souls || {}).length > 0;
+  if (hasAny && !confirm('Load The Cube (3x3x3 Labyrinth + 6 trapped souls) into the active session?')) return;
+  const cube = ODSession.loadCubeSession();
+  const first = Object.values(cube.souls)[1] || Object.values(cube.souls)[0];
+  if (first) S = { ...blank(), ...first.data };
+  renderAll();
+  renderSessionCast();
+  flash('Loaded The Cube cast into Session');
+};
 
 // ---------------------------------------------------------------- form
+function renderMaskPicker() {
+  const grid = document.getElementById('maskGrid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  const activeMask = ODSession.normalizeMaskId(S.mask) || ODSession.maskForId(S.id || 'capitano');
+  S.mask = activeMask;
+  (ODSession.COMMEDIA_MASKS || []).forEach(m => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mask-card' + (m.id === activeMask ? ' sel' : '');
+    btn.title = m.label;
+    btn.innerHTML = `<img src="../../shared/masks/${m.id}.png" alt="${m.label}"><span>${m.label}</span>`;
+    btn.onclick = () => {
+      S.mask = m.id;
+      renderMaskPicker();
+      changed();
+    };
+    grid.appendChild(btn);
+  });
+}
+
 function bindScalars() {
   document.querySelectorAll('[data-k]').forEach(el => {
     el.value = S[el.dataset.k] ?? '';
     el.oninput = () => {
       S[el.dataset.k] = el.value;
-      if (el.dataset.k === 'color' && /^#[0-9a-f]{6}$/i.test(el.value)) cPick.value = el.value;
       changed();
     };
   });
-  cPick.value = /^#[0-9a-f]{6}$/i.test(S.color || '') ? S.color : '#c2410c';
-  cPick.oninput = () => { S.color = cPick.value; cHex.value = cPick.value; changed(); };
-  cSwatches.innerHTML = '';
-  (ODSession.DEFAULT_PALETTE || []).forEach(hex => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.title = hex;
-    b.style.cssText = `width:14px;height:14px;border-radius:50%;border:1px solid #555;background:${hex};cursor:pointer;padding:0;`;
-    b.onclick = () => { S.color = hex; cPick.value = hex; cHex.value = hex; changed(); };
-    cSwatches.appendChild(b);
-  });
+  renderMaskPicker();
   syncStatus();
 }
 function syncStatus() {
