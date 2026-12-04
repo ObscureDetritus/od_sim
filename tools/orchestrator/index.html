@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orchestrator</title>
+<link rel="stylesheet" href="../../shared/ui.css?v=4">
+<style>
+#main { grid-template-columns: minmax(0, 1fr) minmax(0, 44%); }
+#form { overflow-y: auto; border-right: 1px solid var(--edge); }
+#preview { overflow: auto; padding: 12px 14px; }
+#md { margin: 0; font: 11px/1.5 var(--mono); color: var(--ink); white-space: pre-wrap; word-break: break-word; user-select: text; }
+#md .hd { color: var(--value); }
+#md .file { color: var(--draft); }
+.row { grid-template-columns: 110px minmax(0, 1fr); align-items: start; }
+.row > label { padding-top: 4px; }
+.row > label.wrap { white-space: normal; line-height: 1.25; }
+textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: vertical; line-height: 1.35; display: block; }
+.ui-field::placeholder { color: #4a4a4a; }
+.list { display: flex; flex-direction: column; gap: 4px; }
+.item { display: grid; gap: 4px; align-items: center; }
+.item .x { width: 22px; height: 22px; padding: 0; background: transparent; border: 0; border-radius: 2px; color: var(--text-dim);
+  display: inline-flex; align-items: center; justify-content: center; }
+.item .x:hover { background: var(--button-hover); color: var(--text); }
+.ui-add { height: 22px; width: 100%; background: transparent; border: 1px dashed var(--edge); border-radius: 2px; color: var(--text-dim);
+  display: flex; align-items: center; justify-content: center; gap: 5px; }
+.ui-add:hover { background: var(--button); color: var(--text); }
+.sec-head.fold { cursor: default; }
+.hint { color: var(--text-dim); font-size: 11px; line-height: 1.4; padding: 0 0 2px; }
+dialog.dlg { background: #0a0a0a; color: var(--text); border: 1px solid var(--edge); border-radius: 2px; padding: 14px 16px 12px;
+  width: min(440px, calc(100vw - 32px)); box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+dialog.dlg::backdrop { background: rgba(0,0,0,.6); }
+dialog.dlg h2 { margin: 0 0 8px; font-size: inherit; color: var(--value); font-weight: 600; }
+dialog.dlg p { margin: 0 0 12px; color: var(--text-dim); line-height: 1.35; }
+dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; }
+/* play structure: beats as cards, each with its actions */
+.tickrow { display: flex; align-items: center; gap: 8px; color: var(--text-dim); }
+.tickrow input { width: 70px; }
+#beats { display: flex; flex-direction: column; gap: 8px; }
+.beat { border: 1px solid var(--edge); border-radius: 2px; padding: 6px; display: flex; flex-direction: column; gap: 4px; background: #070707; }
+.beat .bh { display: grid; grid-template-columns: 56px minmax(0, 1fr) 70px 64px 22px; gap: 4px; align-items: center; }
+.beat .bn { color: var(--value); }
+.beat .mmss, .act .mmss { color: var(--text-dim); font-size: 11px; white-space: nowrap; }
+.beat .ln { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px; align-items: start; }
+.beat .ln > span { color: var(--text-dim); padding-top: 4px; font-size: 11px; }
+.acts { display: flex; flex-direction: column; gap: 4px; }
+.act { display: grid; grid-template-columns: 56px 40px 118px minmax(0, 1fr) 22px 22px; gap: 4px; align-items: start; }
+.act .fields { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.act .fields > * { flex: 1 1 120px; min-width: 0; }
+.act .fields .nf { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; color: var(--text-dim); font-size: 11px; }
+.act .fields .nf input { width: 58px; }
+.act .fields .sel { flex: 0 0 96px; }
+.act .fields textarea { flex-basis: 100%; min-height: 34px; }
+.x, .play { width: 22px; height: 22px; padding: 0; background: transparent; border: 0; border-radius: 2px; color: var(--text-dim);
+  display: inline-flex; align-items: center; justify-content: center; }
+.x:hover, .play:hover { background: var(--button-hover); color: var(--text); }
+/* save status: green when saved for everyone, yellow while it's a draft */
+#status .saved, #status .saved b { color: var(--ok); } #status .saved .led { background: var(--ok); }
+#status .draft { color: var(--draft); } #status .draft .led { background: var(--draft); }
+@media (max-width: 760px) { #main { grid-template-columns: 1fr; grid-template-rows: 1fr 40%; } #form { border-right: 0; border-bottom: 1px solid var(--edge); } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-home" viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 12 12"><path d="M4.5 3L7.5 6 4.5 9"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 12 12"><path d="M3 6h6 M6 3v6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 12 12"><path d="M3.5 2.5v7l6-3.5z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-x" viewBox="0 0 12 12"><path d="M3.5 3.5l5 5 M8.5 3.5l-5 5"/></symbol>
+</svg>
+
+<datalist id="dl-voices"></datalist>
+<dialog class="dlg" id="dAsk">
+  <form method="dialog">
+    <h2 id="askTitle"></h2>
+    <p id="askText"></p>
+    <div class="btns"><button class="ui-btn" value="cancel">Cancel</button><button class="ui-btn primary" value="ok" id="askOk"></button></div>
+  </form>
+</dialog>
+
+<div id="app">
+  <div id="toolbar">
+    <div class="l">
+      <a class="tool home" href="../../index.html" title="All tools"><svg class="i"><use href="#i-home"/></svg></a>
+      <div class="vsep"></div>
+      <div class="title" id="title">Orchestrator</div>
+    </div>
+    <div></div>
+    <div class="r">
+      <button class="ui-btn" id="bReload" title="Throw away your changes and load the Orchestrator everyone sees">Reload</button>
+      <button class="ui-btn" id="bSave" title="Save the Orchestrator for everyone (⌘S)">Save</button>
+      <button class="ui-btn" id="bExport">Export</button>
+      <div class="menu" id="mExport">
+        <button data-x="copy">Copy markdown</button>
+        <button data-x="md">Download .md</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="form">
+      <div class="section collapsible open" title="The Orchestrator as a character: how it speaks to the cast and runs the event">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Orchestrator</div>
+        <div class="sec-body">
+          <div class="row"><label title="What the Orchestrator is called">Name</label><input class="ui-field" data-k="orchestrator.name" placeholder="The Orchestrator"></div>
+          <div class="row"><label title="Who the Orchestrator is in the world">Lore</label><textarea class="ui-field" data-k="orchestrator.lore" rows="2" placeholder="Keeper of the red abbey's bells. Nobody has seen its face."></textarea></div>
+          <div class="row"><label title="How it speaks to the cast">Syntax and tone</label><input class="ui-field" data-k="orchestrator.tone" placeholder="Dry, ceremonial, never in a hurry."></div>
+          <div class="row"><label title="How the Orchestrator behaves: habits, rules it lives by, what it would never do">Behaviour</label><div class="list" data-list="behaviour"></div></div>
+        </div>
+      </div>
+
+      <div class="section collapsible open">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Stage directions</div>
+        <div class="sec-body">
+          <div class="hint">Rules every agent follows, whoever they are.</div>
+          <div class="row"><label title="Rules every agent follows">Rules</label><div class="list" data-list="rules"></div></div>
+          <div class="row"><label class="wrap" title="How every agent structures its reasoning and speech">Output format</label><textarea class="ui-field" data-k="rules.format" rows="2" placeholder="Internal reasoning must be enclosed in &lt;thought&gt; tags. Speech must be plain text."></textarea></div>
+        </div>
+      </div>
+
+      <div class="section collapsible open" title="Every tool an agent can have. Every soul gets the Default ones; Special ones are added per soul in Soul Moulder">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Tools</div>
+        <div class="sec-body">
+          <div class="row"><label title="Name, who gets it, and what the agent is told it does">Tools</label><div>
+            <div class="hint">Default tools go to every soul; Special ones only to souls that add them in Soul Moulder. The name is lowercase with no spaces; the description is what the agent is told.</div>
+            <div class="list" data-list="tools"></div></div></div>
+        </div>
+      </div>
+
+      <div class="section collapsible open" title="How an event is paced: beats in order. Each lasts a number of ticks, can end early when its condition is met, and runs actions at given ticks">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Play structure</div>
+        <div class="sec-body">
+          <div class="row"><label title="How long one tick lasts. Every duration and action time is in ticks">Tick length</label>
+            <div class="tickrow"><input class="ui-field num" id="nTick" type="number" min="0.1" max="60" step="0.1"> seconds <span id="sTotal"></span></div></div>
+          <div class="row"><label title="The event's beats, in order">Beats</label><div><div id="beats"></div></div></div>
+        </div>
+      </div>
+    </div>
+    <div id="preview"><pre id="md"></pre></div>
+  </div>
+
+  <div id="status">
+    <div class="cell"><i class="led" id="led"></i><span id="sFill"></span></div>
+    <div class="cell" id="sFile">stage_directions/</div>
+    <div class="cell grow" id="sMsg"></div>
+    <div class="cell"><i class="led" id="sLed"></i><span id="sSave"></span></div>
+    <div class="cell" id="sWords"></div>
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------- model
+// The Orchestrator lives on the server in stage_directions/: orchestrator.md, rules.md, tools.md, play_structure.md.
+// This page edits all four and saves them together (POST /stage_directions/ops).
+const KEY = 'od.orchestrator.v1';
+const API = (new URLSearchParams(location.search).get('api')
+  || (['localhost', '127.0.0.1', ''].includes(location.hostname) ? 'http://127.0.0.1:8787' : location.origin)).replace(/\/$/, '');
+const blank = () => ({
+  orchestrator: { name: '', lore: '', tone: '', behaviour: [] },
+  rules: { format: '', rules: [] },
+  tools: [],        // [{name, default: 'yes'|'no', text}] here; the server takes default as true/false
+  structure: { tick: 1, beats: [] },   // beats: [{id, duration (ticks), happens, until, actions: [{at, type, …fields}]}]
+});
+// Repeatable rows: where they live in S, and [field, placeholder, column width, choices (makes it a drop-down)]
+const LISTS = {
+  behaviour: { at: () => S.orchestrator.behaviour, set: v => S.orchestrator.behaviour = v, add: 'Behaviour', cols: [['rule', 'Never explains its reasons.']] },
+  rules:     { at: () => S.rules.rules, set: v => S.rules.rules = v, add: 'Rule', cols: [['rule', 'Speak only to characters in the same room.']] },
+  tools:     { at: () => S.tools, set: v => S.tools = v, add: 'Tool',
+               cols: [['name', 'play_piano', '120px'], ['default', '', '104px', [['yes', 'Default'], ['no', 'Special']]], ['text', 'What the agent is told the tool does']] },
+};
+
+// dirty = the form differs from what was last loaded or saved (base), so undoing an edit makes it clean again
+let S = blank(), rev = null, dirty = false, base = null;
+try {   // a draft from before the rename (Director) moves over once
+  const old = localStorage.getItem('od.director.v1');
+  const o = old && !localStorage.getItem(KEY) ? JSON.parse(old) : null;
+  if (o && o.dirty && o.S && o.S.director) {   // only unsaved changes are worth keeping; otherwise the server's version loads
+    o.S.orchestrator = o.S.director; delete o.S.director; o.base = null;
+    localStorage.setItem(KEY, JSON.stringify(o));
+  }
+  localStorage.removeItem('od.director.v1');
+} catch {}
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (saved && saved.S) { S = { ...blank(), ...saved.S }; S.structure = asStructure(S.structure); rev = saved.rev ?? null; base = saved.base ?? null; dirty = !!saved.dirty; }
+} catch {}
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ S, rev, base, dirty })); } catch {} };
+// What the Orchestrator can do at a tick (the server checks the same list). Field kinds: file (an Are.na audio link),
+// text, line, choice [options], number [min, max, step].
+const ACTIONS = {
+  play_music:   { label: 'Play music',   fields: { file: ['file', 'Are.na link to the audio'], loop: ['choice', ['yes', 'no']], volume: ['number', [0, 100, 1], 80] } },
+  sound_effect: { label: 'Sound effect', fields: { file: ['file', 'Are.na link to the audio'], volume: ['number', [0, 100, 1], 100] } },
+  speak:        { label: 'Speak text',   fields: { text: ['text', 'What the voice says'], voice: ['line', 'voice (e.g. Samantha)'], rate: ['number', [0.5, 2, 0.1], 1], pitch: ['number', [0, 2, 0.1], 1] } },
+  show_text:    { label: 'Show text',    fields: { text: ['text', 'What appears on screen'], seconds: ['number', [1, 600, 1], 5] } },
+  message_cast: { label: 'Message cast', fields: { text: ['text', 'What the cast is told'], to: ['line', 'to: everyone, or names'] } },
+};
+const newAction = (type, at = 0) => ({ at, type, ...Object.fromEntries(Object.entries(ACTIONS[type].fields).map(([k, [kind, opt, def]]) =>
+  [k, kind === 'choice' ? (k === 'loop' ? 'no' : opt[0]) : kind === 'number' ? def : ''])) });
+const asStructure = st => Array.isArray(st)   // older drafts and servers: a plain list of {name, happens, until}
+  ? { tick: 1, beats: st.map(b => ({ id: b.name || '', duration: 0, happens: b.happens || '', until: b.until || '', actions: [] })) }
+  : { tick: st?.tick ?? 1, beats: (st?.beats || []).map(b => ({ ...b, actions: b.actions || [] })) };
+const fromServer = d => ({ ...blank(), ...d, tools: (d.tools || []).map(t => ({ ...t, default: t.default ? 'yes' : 'no' })), structure: asStructure(d.structure) });
+const beatId = v => String(v || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+const toServer = () => ({ ...S, tools: S.tools.filter(t => t.name.trim()).map(t => ({ ...t, name: t.name.trim(), default: t.default === 'yes' })),
+  structure: { tick: S.structure.tick, beats: S.structure.beats.map(b => ({ ...b, id: beatId(b.id), actions: [...b.actions].sort((a, c) => a.at - c.at) })) } });
+
+// ---------------------------------------------------------------- markdown (the same four files the server writes)
+const TOOLS_HEAD = `# Tools
+
+Every tool an agent can have. Tools marked (default) are given to every soul; a soul can add or remove tools
+in Soul Moulder. Each line is what the agent is told the tool does.`;
+const ml = v => String(v || '').trim().replace(/\r/g, '').split('\n').join('\n    ');
+const f = (label, v) => `*   **${label}:**${String(v ?? '').trim() ? ' ' + ml(v) : ''}`;
+const sub = s => `    *   ${ml(s)}`;
+const filled = (list, k) => list.filter(r => String(r[k] || '').trim());
+function files() {
+  const d = S.orchestrator, r = S.rules;
+  return {
+    'orchestrator.md': ['# Orchestrator', '', 'The Orchestrator as a character: how it speaks to the cast and runs the event.', '',
+      f('Name', d.name), f('Lore', d.lore), f('Syntax/Tone', d.tone), f('Behaviour', ''), ...filled(d.behaviour, 'rule').map(x => sub(x.rule))].join('\n') + '\n',
+    'rules.md': ['# Rules', '', 'Stage directions every agent follows, whoever they are.', '',
+      f('Output Format', r.format), f('Rules', ''), ...filled(r.rules, 'rule').map(x => sub(x.rule))].join('\n') + '\n',
+    'tools.md': [TOOLS_HEAD, '', ...S.tools.filter(t => t.name.trim()).map(t => `*   **${t.name.trim()}**${t.default === 'yes' ? ' (default)' : ''}: ${String(t.text || '').trim().replace(/\s+/g, ' ')}`)].join('\n') + '\n',
+    'play_structure.md': ['# Play Structure', '', 'How an event is paced: beats in order. Each lasts a number of ticks, can end early when its condition is met, and runs actions at given ticks.', '',
+      `*   **Tick Length:** ${+S.structure.tick} s`,
+      ...toServer().structure.beats.filter(b => b.id || b.happens.trim() || b.until.trim() || b.duration || b.actions.length).flatMap((b, i) => [
+        f(`Beat ${i + 1}${b.id ? ` (${b.id})` : ''}`, b.happens), sub(`*Duration:* ${+b.duration || 0} ticks`),
+        ...(b.until.trim() ? [sub(`*Moves on when:* ${b.until.trim()}`)] : []),
+        ...b.actions.map(a => `    *   *At tick ${+a.at || 0}:* ${a.type} ` + Object.keys(ACTIONS[a.type].fields).map(k => `${k}=${JSON.stringify(String(a[k] ?? ''))}`).join(' '))])].join('\n') + '\n',
+  };
+}
+const allMarkdown = () => Object.entries(files()).map(([n, t]) => `<!-- stage_directions/${n} -->\n${t}`).join('\n');
+
+// ---------------------------------------------------------------- form
+const $ = s => document.querySelector(s);
+const getK = k => k.split('.').reduce((o, p) => o[p], S);
+const setK = (k, v) => { const ps = k.split('.'), last = ps.pop(); ps.reduce((o, p) => o[p], S)[last] = v; };
+function bindScalars() {
+  document.querySelectorAll('[data-k]').forEach(el => { el.value = getK(el.dataset.k) ?? ''; el.oninput = () => { setK(el.dataset.k, el.value); changed(); }; });
+}
+function renderList(name) {
+  const box = document.querySelector(`[data-list="${name}"]`), def = LISTS[name], rows = def.at();
+  box.innerHTML = '';
+  rows.forEach((row, i) => {
+    const item = document.createElement('div'); item.className = 'item';
+    item.style.gridTemplateColumns = def.cols.map(c => c[2] || 'minmax(0, 1fr)').join(' ') + ' 22px';
+    for (const [k, ph, , choices] of def.cols) {
+      if (choices) {
+        const sel = document.createElement('select'); sel.className = 'ui-field';
+        for (const [v, label] of choices) sel.append(new Option(label, v));
+        if (!choices.some(([v]) => v === row[k])) row[k] = choices[0][0];
+        sel.value = row[k]; sel.onchange = () => { row[k] = sel.value; changed(); };
+        item.appendChild(sel); continue;
+      }
+      const inp = document.createElement('input'); inp.className = 'ui-field'; inp.value = row[k] ?? ''; inp.placeholder = ph;
+      inp.oninput = () => {
+        if (name === 'tools' && k === 'name') {   // tool names: lowercase letters, digits and _, starting with a letter
+          const clean = inp.value.toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '').replace(/^[^a-z]+/, '').slice(0, 32);
+          if (clean !== inp.value) inp.value = clean;
+        }
+        row[k] = inp.value; changed();
+      };
+      item.appendChild(inp);
+    }
+    const x = document.createElement('button'); x.className = 'x'; x.title = `Remove ${def.add.toLowerCase()}`;
+    x.innerHTML = '<svg class="i s"><use href="#i-x"/></svg>';
+    x.onclick = () => { rows.splice(i, 1); renderList(name); changed(); };
+    item.appendChild(x); box.appendChild(item);
+  });
+  const add = document.createElement('button'); add.className = 'ui-add';
+  add.innerHTML = `<svg class="i s"><use href="#i-plus"/></svg>${def.add}`;
+  add.onclick = () => {
+    rows.push(Object.fromEntries(def.cols.map(c => [c[0], c[3] ? c[3][0][0] : ''])));
+    renderList(name); changed();
+    box.querySelectorAll('.item')[rows.length - 1]?.querySelector('input')?.focus();
+  };
+  box.appendChild(add);
+}
+// ---------------------------------------------------------------- play structure: beats and their actions
+const tickSec = () => Math.max(0.1, +S.structure.tick || 1);
+const mmss = ticks => { const t = Math.round((+ticks || 0) * tickSec()); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const xBtn = (title, fn) => { const b = el('button', { className: 'x', title }); b.innerHTML = '<svg class="i s"><use href="#i-x"/></svg>'; b.onclick = fn; return b; };
+function input(value, ph, on, cls = '') {
+  const i = el('input', { className: 'ui-field ' + cls, value: value ?? '', placeholder: ph }); i.oninput = () => on(i.value); return i;
+}
+function renderBeats() {
+  const box = $('#beats'); box.replaceChildren();
+  nTick.value = S.structure.tick;
+  S.structure.beats.forEach((b, bi) => {
+    const durText = el('span', { className: 'mmss', textContent: '= ' + mmss(b.duration) });
+    const dur = input(b.duration || '', 'ticks', v => { b.duration = Math.max(0, parseInt(v) || 0); durText.textContent = '= ' + mmss(b.duration); changed(); }, 'num');
+    dur.type = 'number'; dur.min = 0; dur.title = 'How many ticks this beat lasts';
+    const head = el('div', { className: 'bh' }, el('span', { className: 'bn', textContent: `Beat ${bi + 1}` }),
+      input(b.id, 'id (e.g. intro)', v => { b.id = v; changed(); }), dur, durText,
+      xBtn('Remove beat', () => { S.structure.beats.splice(bi, 1); renderBeats(); changed(); }));
+    const happens = el('textarea', { className: 'ui-field', value: b.happens || '', placeholder: 'What happens', rows: 2 }); happens.oninput = () => { b.happens = happens.value; changed(); };
+    const until = input(b.until, 'optional: ends the beat at once when this happens', v => { b.until = v; changed(); });
+    const acts = el('div', { className: 'acts' });
+    b.actions.forEach((a, ai) => acts.append(actionRow(b, a, ai)));
+    const add = el('button', { className: 'ui-add' }); add.innerHTML = '<svg class="i s"><use href="#i-plus"/></svg>Action';
+    add.onclick = () => { b.actions.push(newAction('play_music', b.actions.length ? Math.max(...b.actions.map(x => +x.at || 0)) : 0)); renderBeats(); changed(); };
+    box.append(el('div', { className: 'beat' }, head,
+      el('div', { className: 'ln' }, el('span', { textContent: 'What happens' }), happens),
+      el('div', { className: 'ln' }, el('span', { textContent: 'Moves on when' }), until),
+      el('div', { className: 'ln' }, el('span', { textContent: 'Actions' }), el('div', {}, acts, add))));
+  });
+  const add = el('button', { className: 'ui-add' }); add.innerHTML = '<svg class="i s"><use href="#i-plus"/></svg>Beat';
+  add.onclick = () => { S.structure.beats.push({ id: '', duration: 60, happens: '', until: '', actions: [] }); renderBeats(); changed(); };
+  box.append(add);
+  syncTotal();
+}
+function actionRow(b, a, ai) {
+  const atText = el('span', { className: 'mmss', textContent: mmss(a.at) });
+  const at = input(a.at, 'tick', v => { a.at = Math.max(0, parseInt(v) || 0); atText.textContent = mmss(a.at); changed(); }, 'num');
+  at.type = 'number'; at.min = 0; at.title = 'At which tick of this beat it happens (0 = when the beat starts)';
+  const type = el('select', { className: 'ui-field', title: 'What the Orchestrator does' });
+  for (const [k, d] of Object.entries(ACTIONS)) type.append(new Option(d.label, k));
+  type.value = a.type;
+  type.onchange = () => { b.actions[ai] = newAction(type.value, a.at); renderBeats(); changed(); };
+  const fields = el('div', { className: 'fields' });
+  for (const [k, [kind, opt]] of Object.entries(ACTIONS[a.type].fields)) {
+    let f;
+    if (kind === 'text') { f = el('textarea', { className: 'ui-field', value: a[k] ?? '', placeholder: opt, rows: 2 }); f.oninput = () => { a[k] = f.value; changed(); }; }
+    else if (kind === 'choice') { f = el('select', { className: 'ui-field sel', title: k }); opt.forEach(o => f.append(new Option(`${k} ${o}`, o))); f.value = a[k]; f.onchange = () => { a[k] = f.value; changed(); }; }
+    else if (kind === 'number') { const n = input(a[k], '', v => { a[k] = v === '' ? '' : +v; changed(); }, 'num'); n.type = 'number'; [n.min, n.max, n.step] = opt;
+      f = el('label', { className: 'nf', title: k }, k, n); }
+    else { f = input(a[k], opt, v => { a[k] = v; changed(); }); if (k === 'voice') f.setAttribute('list', 'dl-voices'); if (kind === 'file') f.title = 'An Are.na audio file: a block link (are.na/block/…) or an attachments.are.na link'; }
+    fields.append(f);
+  }
+  const play = el('button', { className: 'play', title: 'Try it here' }); play.innerHTML = '<svg class="i s"><use href="#i-play"/></svg>';
+  play.onclick = () => tryAction(a);
+  return el('div', { className: 'act' }, at, atText, type, fields, play,
+    xBtn('Remove action', () => { b.actions.splice(ai, 1); renderBeats(); changed(); }));
+}
+function syncTotal() {
+  const ticks = S.structure.beats.reduce((n, b) => n + (+b.duration || 0), 0);
+  sTotal.textContent = `· total ${ticks} ticks = ${mmss(ticks)}`;
+}
+nTick.oninput = () => { S.structure.tick = Math.min(60, Math.max(0.1, +nTick.value || 1)); renderBeats(); nTick.focus(); changed(); };
+
+// Try an action on this computer: speech with the browser's voices, audio straight from Are.na.
+let trying = null;
+async function arenaAudio(url) {
+  const m = String(url).match(/are\.na\/block\/(\d+)/);
+  if (!m) return /^https:\/\/attachments\.are\.na\//.test(url) ? url : null;
+  const b = await (await fetch(`https://api.are.na/v2/blocks/${m[1]}`)).json();
+  return b.attachment?.url || null;
+}
+async function tryAction(a) {
+  speechSynthesis.cancel(); if (trying) { trying.pause(); trying = null; }
+  if (a.type === 'speak') {
+    if (!String(a.text).trim()) return flash('Nothing to say yet.');
+    const u = new SpeechSynthesisUtterance(a.text), v = speechSynthesis.getVoices().find(x => x.name === a.voice);
+    if (v) u.voice = v; else if (a.voice) flash(`This computer has no voice called ${a.voice}; using its default.`);
+    u.rate = +a.rate || 1; u.pitch = +a.pitch || 1; speechSynthesis.speak(u); return;
+  }
+  if (a.type === 'play_music' || a.type === 'sound_effect') {
+    let src; try { src = await arenaAudio(a.file); } catch {}
+    if (!src) return flash('Give it an Are.na audio link first (a block link or an attachments.are.na link).');
+    trying = new Audio(src); trying.volume = Math.min(1, (+a.volume || 0) / 100); trying.loop = false;
+    trying.play().catch(() => flash("Couldn't play that file.")); flash('Playing… press the button again to restart, or reload to stop.'); return;
+  }
+  flash(a.type === 'show_text' ? `Would show: ${a.text}` : `Would tell ${a.to || 'everyone'}: ${a.text}`);
+}
+function loadVoices() {
+  const names = [...new Set(speechSynthesis.getVoices().map(v => v.name))].sort();
+  $('#dl-voices').replaceChildren(...names.map(n => new Option(n)));
+}
+if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+
+const renderAll = () => { bindScalars(); Object.keys(LISTS).forEach(renderList); renderBeats(); changed(); };
+document.querySelectorAll('.section.collapsible .sec-head').forEach(h => h.onclick = () => h.parentElement.classList.toggle('open'));
+
+// ---------------------------------------------------------------- preview, status
+const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+let loading = false;   // true while the form is filled from the server, so it doesn't count as an edit
+function changed() {
+  if (!loading) dirty = base === null || JSON.stringify(toServer()) !== base;
+  saveState();
+  const md = allMarkdown();
+  $('#md').innerHTML = md.split('\n').map(l => l.startsWith('<!--') ? `<span class="file">${esc(l)}</span>` : l.startsWith('#') ? `<span class="hd">${esc(l)}</span>` : esc(l)).join('\n');
+  const tools = S.tools.filter(t => t.name.trim()), beats = S.structure.beats;
+  if (window.sTotal) syncTotal();
+  $('#sFill').innerHTML = `<b>${tools.length}</b>&nbsp;tools (${tools.filter(t => t.default === 'yes').length} default) · <b>${beats.length}</b>&nbsp;beats`;
+  $('#sWords').innerHTML = `<b>${(md.replace(/<!--.*?-->/g, '').match(/\S+/g) || []).length}</b>&nbsp;words`;
+  persist();
+}
+let flashTimer = 0;
+function flash(t) { sMsg.textContent = t; clearTimeout(flashTimer); flashTimer = setTimeout(() => sMsg.textContent = '', 6000); }
+function saveState() {
+  const saved = rev !== null && !dirty;
+  sSave.textContent = saved ? 'saved for everyone' : 'draft';
+  sSave.title = saved ? 'This matches the Orchestrator everyone sees' : 'Being worked on: not saved for everyone yet';
+  sSave.parentElement.classList.toggle('saved', saved);
+  sSave.parentElement.classList.toggle('draft', !saved);
+}
+// yes/no dialog; the text goes in as plain text, never as HTML
+function ask(title, text, okLabel) {
+  askTitle.textContent = title; askText.textContent = text; askOk.textContent = okLabel;
+  return new Promise(resolve => {
+    dAsk.returnValue = 'cancel';
+    dAsk.addEventListener('close', () => resolve(dAsk.returnValue === 'ok'), { once: true });
+    dAsk.showModal(); dAsk.querySelector('button[value="cancel"]').focus();
+  });
+}
+
+// ---------------------------------------------------------------- server
+function load(data, r) { loading = true; S = fromServer(data); rev = r; dirty = false; renderAll(); base = JSON.stringify(toServer()); loading = false; persist(); saveState(); }
+async function fetchStage() {
+  const r = await fetch(API + '/stage_directions', { cache: 'no-store' });
+  if (!r.ok) throw new Error('server');
+  return r.json();
+}
+async function boot() {
+  loading = true; renderAll(); loading = false; saveState();
+  let e;
+  try { e = await fetchStage(); } catch { flash("Can't reach the server. Showing what this browser kept."); return; }
+  if (!dirty) { load(e.data, e.rev); return; }
+  if (e.rev !== rev) flash('You have unsaved changes from before. Saving will ask before replacing what others saved meanwhile.');
+  else flash('Your unsaved changes are kept.');
+}
+async function save(force = false) {
+  let res;
+  try {
+    const r = await fetch(API + '/stage_directions/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ op: 'save', data: toServer(), base_rev: rev, force }) });
+    res = { status: r.status, body: await r.json().catch(() => ({})) };
+  } catch { flash("Can't reach the server. Your changes are kept in this browser; try saving again later."); return; }
+  if (res.status === 200) { load(res.body.data, res.body.rev); flash('Saved the Orchestrator for everyone.'); return; }
+  if (res.status === 409 && res.body.conflict) {
+    if (await ask('Replace the saved Orchestrator?', 'Someone else saved the Orchestrator after you opened it. Saving will replace their version for everyone.', 'Replace')) return save(true);
+    return;
+  }
+  flash(res.body.error || 'Saving failed.');
+}
+bSave.onclick = () => save();
+document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); } });
+bReload.onclick = async () => {
+  if (dirty && !(await ask('Reload the Orchestrator?', 'Your unsaved changes will be lost.', 'Discard'))) return;
+  try { const e = await fetchStage(); load(e.data, e.rev); flash('Loaded the Orchestrator everyone sees.'); }
+  catch { flash("Can't reach the server."); }
+};
+bExport.onclick = e => { e.stopPropagation(); mExport.classList.toggle('open'); };
+document.addEventListener('click', () => mExport.classList.remove('open'));
+mExport.onclick = async e => {
+  const x = e.target.dataset.x; if (!x) return;
+  const md = allMarkdown();
+  if (x === 'copy') { try { await navigator.clipboard.writeText(md); flash('Copied.'); } catch {} }
+  if (x === 'md') {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+    a.download = 'stage_directions.md'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+};
+
+boot();
+</script>
+</body>
+</html>

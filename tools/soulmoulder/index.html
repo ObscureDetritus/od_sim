@@ -4,25 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Soul Moulder</title>
-<link rel="stylesheet" href="../../shared/ui.css?v=2">
+<link rel="stylesheet" href="../../shared/ui.css?v=7">
 <style>
 #main { grid-template-columns: minmax(0, 1fr) minmax(0, 44%); }
 #form { overflow-y: auto; border-right: 1px solid var(--edge); }
 #preview { overflow: auto; padding: 12px 14px; }
 #md { margin: 0; font: 11px/1.5 var(--mono); color: var(--ink); white-space: pre-wrap; word-break: break-word; user-select: text; }
 #md .hd { color: var(--value); }
-#toolbar .title { color: var(--value); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row { grid-template-columns: 110px minmax(0, 1fr); align-items: start; }
 .row > label { padding-top: 4px; }
+.row > label.wrap { white-space: normal; line-height: 1.25; }
 .row.slider { grid-template-columns: 110px 1fr 52px; align-items: center; }
 .row.slider > label { padding-top: 0; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--well-border); border-radius: 2px; overflow: hidden; }
+.seg button { height: 22px; padding: 0 12px; background: var(--well); border: 0; color: var(--text-dim); display: flex; align-items: center; justify-content: center; }
+.seg button + button { border-left: 1px solid var(--well-border); }
+.seg button:hover { color: var(--text); }
+.seg button.on { background: var(--accent); color: var(--on-accent); }
 textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: vertical; line-height: 1.35; display: block; }
 .ui-field::placeholder { color: #4a4a4a; }
 .list { display: flex; flex-direction: column; gap: 4px; }
 .item { display: grid; gap: 4px; align-items: center; }
-.item .x { width: 22px; height: 22px; padding: 0; background: transparent; border: 0; border-radius: 2px; color: var(--text-dim);
+.item .x, #inv .x { width: 22px; height: 22px; padding: 0; background: transparent; border: 0; border-radius: 2px; color: var(--text-dim);
   display: inline-flex; align-items: center; justify-content: center; }
-.item .x:hover { background: var(--button-hover); color: var(--text); }
+.item .x:hover, #inv .x:hover { background: var(--button-hover); color: var(--text); }
 .ui-add { height: 22px; width: 100%; background: transparent; border: 1px dashed var(--edge); border-radius: 2px; color: var(--text-dim);
   display: flex; align-items: center; justify-content: center; gap: 5px; }
 .ui-add:hover { background: var(--button); color: var(--text); }
@@ -34,54 +39,72 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
 .cast-row:hover { background: var(--well-hover); }
 .cast-row.active { border-color: var(--accent); background: #141414; }
 .cast-row.off { opacity: .48; }
-.cast-id { color: var(--value); font-weight: 600; }
+.cast-id { color: var(--value); font-weight: 600; white-space: nowrap; }
 .cast-role { color: var(--text-dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cast-stat { color: var(--text-dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+.cast-stat { color: var(--text-dim); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cast-bar { display: flex; gap: 6px; flex-wrap: wrap; }
 .cast-mask { width: 32px; height: 40px; object-fit: contain; flex: none; filter: drop-shadow(0 0 2px rgba(255,255,255,.45)); }
+.presence-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--error); flex: none; display: inline-block; }
 .mask-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 6px; }
 .mask-card { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px;
   background: #000; border: 1px solid var(--edge); border-radius: 2px; cursor: pointer; color: var(--text-dim); font-size: 10px; }
 .mask-card:hover { border-color: #666; }
 .mask-card.sel { border-color: var(--accent); background: #0a0a0a; color: var(--value); }
-.mask-card img, .mask-card canvas { width: 96px; height: 120px; object-fit: contain; display: block; background: #000; }
+.mask-card img { width: 96px; height: 120px; object-fit: contain; display: block; background: #000; }
 .mask-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
 .mask-cur { width: 88px; height: 110px; background: #000; border: 1px solid var(--well-border); object-fit: contain; display: block; }
+/* tools chips */
+#tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 4px; }
+#tools .tl { display: grid; grid-template-columns: minmax(0, 1fr) 20px; align-items: center; height: 24px; padding-left: 6px;
+  background: var(--well); border: 1px solid var(--well-border); border-radius: 2px; cursor: default; }
+#tools .tl b { color: var(--value); font-weight: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tools .tl .tag { color: var(--draft); font-size: 10px; margin-left: 5px; }
+#tools .x { width: 20px; height: 22px; padding: 0; background: transparent; border: 0; border-radius: 2px; color: var(--text-dim);
+  display: inline-flex; align-items: center; justify-content: center; }
+#tools .x:hover { background: var(--button-hover); color: var(--text); }
+#tools .addrow { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+#tools .none { grid-column: 1 / -1; color: var(--text-dim); font-size: 11px; }
+/* inventory */
+#inv { display: flex; flex-direction: column; gap: 6px; }
+#inv .it { display: grid; grid-template-columns: 84px minmax(0, 1fr) 22px; gap: 4px; align-items: start; }
+#inv select { width: 100%; }
+#inv textarea { width: 100%; box-sizing: border-box; min-height: 40px; resize: vertical; font: inherit; }
+#inv .from { display: block; color: var(--text-dim); font-size: 10px; margin-top: 2px; }
+/* save status */
+#status .saved, #status .saved b { color: var(--ok); }
+#status .saved .led { background: var(--ok); }
+#status .draft { color: var(--draft); }
+#status .draft .led { background: var(--draft); }
 @media (max-width: 760px) { #main { grid-template-columns: 1fr; grid-template-rows: 1fr 40%; } #form { border-right: 0; border-bottom: 1px solid var(--edge); } }
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute">
   <symbol id="i-home" viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/></symbol>
-  <symbol id="i-new" viewBox="0 0 16 16"><path d="M4 1.5h5.5L12.5 4.5V14.5H4z M9.5 1.5v3h3"/></symbol>
-  <symbol id="i-open" viewBox="0 0 16 16"><path d="M1.5 4.5v8.5h13V6H7.5L6 4.5z M1.5 4.5V3h4l1 1.5"/></symbol>
-  <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 2v8 M4.5 7L8 10.5 11.5 7 M2.5 13.5h11"/></symbol>
-  <symbol id="i-save" viewBox="0 0 16 16"><path d="M3 2h8l2 2v10H3z M5.5 2v4h5V2 M5 14v-4h6v4"/></symbol>
   <symbol id="i-chev" viewBox="0 0 12 12"><path d="M4.5 3L7.5 6 4.5 9"/></symbol>
   <symbol id="i-plus" viewBox="0 0 12 12"><path d="M3 6h6 M6 3v6"/></symbol>
   <symbol id="i-x" viewBox="0 0 12 12"><path d="M3.5 3.5l5 5 M8.5 3.5l-5 5"/></symbol>
 </svg>
 
-<datalist id="dl-role"><option>Protagonist</option><option>Observer</option><option>Antagonist</option><option>Catalyst</option></datalist>
 <datalist id="dl-att"><option>Deferential</option><option>Suspicious</option><option>Collaborative</option><option>Dismissive</option><option>Protective</option><option>Hostile</option><option>Curious</option></datalist>
-<datalist id="dl-mem"><option>Core Belief</option><option>Event Record</option><option>Spatial Awareness</option></datalist>
 
 <div id="app">
   <div id="toolbar">
     <div class="l">
-      <a class="tool" href="../../index.html" title="All tools"><svg class="i"><use href="#i-home"/></svg></a>
+      <a class="tool home" href="../../index.html" title="All tools"><svg class="i"><use href="#i-home"/></svg></a>
       <div class="vsep"></div>
-      <button class="tool" id="bNew" title="New soul"><svg class="i"><use href="#i-new"/></svg></button>
-      <button class="tool" id="bOpen" title="Open a soul .md"><svg class="i"><use href="#i-open"/></svg></button>
+      <div class="title" id="title">Soul Moulder</div>
+    </div>
+    <div></div>
+    <div class="r">
+      <button class="ui-btn" id="bNew" title="Start a new empty soul">New</button>
+      <button class="ui-btn" id="bOpen" title="Import a soul .md file">Import</button>
       <input type="file" id="file" accept=".md,.markdown,.txt" hidden>
       <input type="file" id="fileBatch" accept=".md,.markdown,.txt" multiple hidden>
-    </div>
-    <div class="title" id="title">Soul Moulder</div>
-    <div class="r">
-      <button class="ui-btn" id="bSaveSess" title="Save this soul into the active Session (Ctrl+S)"><svg class="i s"><use href="#i-save"/></svg>Save to Session</button>
+      <button class="ui-btn primary" id="bSaveSess" title="Save this soul for everyone (Ctrl+S)">Save</button>
+      <a class="ui-btn" href="../orchestrator/index.html" style="text-decoration:none">Orchestrator</a>
       <a class="ui-btn" href="../play/index.html" style="text-decoration:none">Play →</a>
-      <div class="vsep"></div>
-      <button class="ui-btn primary" id="bExport"><svg class="i"><use href="#i-down"/></svg>Export</button>
+      <button class="ui-btn" id="bExport">Export</button>
       <div class="menu" id="mExport">
         <button data-x="copy">Copy markdown</button>
         <button data-x="md">Download .md</button>
@@ -92,13 +115,13 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
   <div id="main">
     <div id="form">
       <div class="section collapsible open" id="secSession">
-        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Session Cast <span id="castCount" style="margin-left:auto;color:var(--text-dim);font-weight:400;font-size:11px;">0 saved</span></div>
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Shared Cast <span id="castCount" style="margin-left:auto;color:var(--text-dim);font-weight:400;font-size:11px;">0 saved</span></div>
         <div class="sec-body">
           <div class="cast-bar">
             <button class="ui-btn primary" id="bNewEmpty" title="Start a completely blank soul to fill from scratch">+ New Empty Soul</button>
-            <button class="ui-btn" id="bImportBatch" title="Import one or more soul .md files directly into the Session">+ Load .md files into Session</button>
-            <button class="ui-btn" id="bLoadStarter" title="Populate session with starter Decameron cast">Load Starter Cast</button>
-            <button class="ui-btn" id="bLoadCube" title="Populate session with The Cube (3x3x3 labyrinth) cast">Load Cube Cast</button>
+            <button class="ui-btn" id="bImportBatch" title="Import one or more soul .md files directly into the shared cast">+ Load .md files</button>
+            <button class="ui-btn" id="bLoadStarter" title="Populate with Decameron starter cast">Starter Cast</button>
+            <button class="ui-btn" id="bLoadCube" title="Populate with The Cube (3x3x3 labyrinth) cast">Cube Cast</button>
           </div>
           <div class="cast-list" id="castList"></div>
         </div>
@@ -107,8 +130,7 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
       <div class="section collapsible open">
         <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Core identity</div>
         <div class="sec-body">
-          <div class="row"><label title="Unique identifier or name">Entity ID</label><input class="ui-field" data-k="id" placeholder="Vessel_03"></div>
-          <div class="row"><label title="Protagonist, Observer, Antagonist, Catalyst, or your own">System role</label><input class="ui-field" data-k="role" list="dl-role" placeholder="Catalyst"></div>
+          <div class="row"><label title="Unique identifier or name">Character ID</label><input class="ui-field" data-k="id" placeholder="Vessel_03"></div>
           <div class="row" id="maskRow"><label title="Procedural V3 chimera mask worn by this soul on the 3D Play stage">Mask (V3)</label>
             <div>
               <div class="mask-toolbar">
@@ -119,52 +141,49 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
               <div class="mask-grid" id="maskGrid"></div>
             </div>
           </div>
-          <div class="row"><label title="The core drive or narrative goal of the agent">Objective</label><textarea class="ui-field" data-k="objective" rows="2" placeholder="Extract information from Entity_B."></textarea></div>
+          <div class="row"><label title="Who this character is in the world: role, background, what it's known for">Lore</label><textarea class="ui-field" data-k="role" rows="2" placeholder="Perimeter warden of the sealed chamber since Cycle 1."></textarea></div>
         </div>
       </div>
 
       <div class="section collapsible open">
-        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Improvisation and status</div>
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Status transactions</div>
         <div class="sec-body">
-          <div class="row slider"><label title="1 = absolute submissive / reactive, 10 = absolute dominant / proactive">Base status</label>
+          <div class="row"><label title="The character's actual status">Is</label><div class="seg" data-status="status_is"><button type="button" value="low">Low</button><button type="button" value="high">High</button></div></div>
+          <div class="row"><label title="The status the character plays: how it behaves">Plays</label><div class="seg" data-status="status_plays"><button type="button" value="low">Low</button><button type="button" value="high">High</button></div></div>
+          <div class="row slider"><label title="Fine-grained 1-10 status value used in Play simulation">Status (1-10)</label>
             <input type="range" id="rStatus" min="1" max="10" step="1"><input class="ui-field num" id="nStatus"></div>
-          <div class="row"><label title="Triggers that raise or lower the status level">Modifiers</label><div class="list" data-list="modifiers"></div></div>
+          <div class="row"><label class="wrap" title="What makes the status it plays go high or low">Status modifiers</label><div class="list" data-list="modifiers"></div></div>
           <div class="row"><label title="How this soul treats each other character">Relations</label><div class="list" data-list="relations"></div></div>
         </div>
       </div>
 
       <div class="section collapsible open">
-        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Epistemological state</div>
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Psychological profile</div>
         <div class="sec-body">
-          <div class="row"><label title="Strictly facts known to the agent before the simulation starts">Origin</label><textarea class="ui-field" data-k="origin" rows="3" placeholder="Woke in the entrance hall. Remembers nothing before the well."></textarea></div>
-          <div class="row"><label title="The filter through which the agent reads what it perceives">Worldview</label><textarea class="ui-field" data-k="worldview" rows="2" placeholder="Every room is a test."></textarea></div>
+          <div class="row"><label title="What this character wants">Goals</label><textarea class="ui-field" data-k="objective" rows="2" placeholder="Extract information from Entity_B."></textarea></div>
+          <div class="row"><label title="How this character behaves: habits, worldview, hard rules it won't break">Behaviour</label><div class="list" data-list="behaviour"></div></div>
           <div class="row"><label title="Known to the agent, never said aloud unless the reveal condition is met">Secrets</label><div class="list" data-list="secrets"></div></div>
+          <div class="row"><label title="What this character remembers: beliefs, events, places, origin">Memories</label><div class="list" data-list="memories"></div></div>
         </div>
       </div>
 
       <div class="section collapsible open">
-        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Language and output</div>
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Language</div>
         <div class="sec-body">
           <div class="row"><label title="How it speaks">Syntax and tone</label><input class="ui-field" data-k="tone" placeholder="Clinical, fragmented, metric-focused."></div>
-          <div class="row"><label title="Words it must use, comma separated">Always use</label><input class="ui-field" data-k="include" placeholder="vector, threshold"></div>
-          <div class="row"><label title="Words it must never use, comma separated">Never use</label><input class="ui-field" data-k="exclude" placeholder="feel, hope"></div>
-          <div class="row"><label title="How reasoning and speech are structured in its output">Output format</label><textarea class="ui-field" data-k="format" rows="2"></textarea></div>
+          <div class="row"><label title="Words or phrases it must use">Always use</label><div class="list" data-list="include"></div></div>
+          <div class="row"><label title="Words or phrases it must never use">Never use</label><div class="list" data-list="exclude"></div></div>
         </div>
       </div>
 
-      <div class="section collapsible later" title="Fill in once the world and event cycle are defined">
-        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Pre-loaded memory</div>
-        <div class="sec-body">
-          <div class="row"><label title="Core beliefs, event records, spatial awareness">Memories</label><div class="list" data-list="memories"></div></div>
-        </div>
+      <div class="section collapsible open" title="What this character can do. Defaults come from the Orchestrator's stage directions">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Tools</div>
+        <div class="sec-body"><div class="row"><label title="Tools this soul can use">Tools</label><div id="tools"></div></div></div>
       </div>
 
-      <div class="section collapsible later" title="Fill in once the world and event cycle are defined">
-        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Action space and constraints</div>
-        <div class="sec-body">
-          <div class="row"><label title="State changes it may request from the orchestrator">Actions</label><div class="list" data-list="actions"></div></div>
-          <div class="row"><label title="Absolute rules it must not break">Never</label><div class="list" data-list="negatives"></div></div>
-        </div>
+      <div class="section collapsible open" title="What this soul holds. Notes and objects picked up on maps land here too">
+        <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Inventory</div>
+        <div class="sec-body"><div class="row"><label title="Objects this soul holds">Objects</label><div id="inv"></div></div></div>
       </div>
     </div>
     <div id="preview"><pre id="md"></pre></div>
@@ -174,54 +193,151 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
     <div class="cell"><i class="led" id="led"></i><span id="sFill"></span></div>
     <div class="cell" id="sFile"></div>
     <div class="cell grow" id="sMsg" style="color:var(--value)"></div>
+    <div class="cell" id="sSaveCell"><i class="led" id="sSaveLed"></i><span id="sSave">draft</span></div>
     <div class="cell"><i class="led" id="sSrvLed"></i><span id="sSrvMode">connecting…</span></div>
     <div class="cell" id="sWords"></div>
   </div>
 </div>
 
-<script src="../../shared/mask_v3.js?v=2"></script>
-<script src="../../shared/session.js?v=6"></script>
+<script src="../../shared/mask_v3.js?v=3"></script>
+<script src="../../shared/session.js?v=7"></script>
 <script>
 // ---------------------------------------------------------------- model
-const KEY = 'od.soulmoulder.v1';
-const DEFAULT_FORMAT = 'Internal reasoning must be enclosed in <thought> tags. Speech must be plain text.';
+const KEY = 'od.soulmoulder.v2';
 const blank = () => ({
-  id: '', role: '', mask: 'capitano', objective: '', status: 5,
+  id: '', role: '', mask: ODMaskV3.randomMaskId(), objective: '',
+  status: 5, status_is: 'low', status_plays: 'low',
   modifiers: [], relations: [],
-  origin: '', worldview: '', secrets: [],
-  tone: '', include: '', exclude: '', format: DEFAULT_FORMAT,
-  memories: [], actions: [], negatives: [],
+  origin: '', worldview: '', behaviour: [], secrets: [], memories: [],
+  tone: '', include: [], exclude: [], format: '',
+  actions: [], negatives: [],
+  tools_added: [], tools_removed: [], inventory: [],
 });
+
 const LISTS = {
-  modifiers: { add: 'Modifier', cols: [['amt', '+2', '52px'], ['trigger', 'discussing technology']] },
+  modifiers: { add: 'Modifier', cols: [['to', '', '116px', null, [['high', 'Plays high'], ['low', 'Plays low']]], ['trigger', 'when an audience is watching']] },
   relations: { add: 'Relation', cols: [['target', 'Entity_B'], ['attitude', 'Suspicious', null, 'dl-att']] },
+  behaviour: { add: 'Behaviour', cols: [['rule', 'Every room is a test.']] },
   secrets:   { add: 'Secret',   cols: [['secret', 'Knows the well is dry'], ['reveal', 'asked twice by the same entity']] },
-  memories:  { add: 'Memory',   cols: [['kind', 'Core Belief', '120px', 'dl-mem'], ['text', 'The environment is structurally unstable.']] },
-  actions:   { add: 'Action',   cols: [['act', 'Move(x,y)']] },
-  negatives: { add: 'Constraint', cols: [['rule', 'Do not acknowledge the physical hardware.']] },
+  memories:  { add: 'Memory',   cols: [['text', 'The environment is structurally unstable.']] },
+  include:   { add: 'Word',     cols: [['word', 'perimeter']] },
+  exclude:   { add: 'Word',     cols: [['word', 'sorry']] },
 };
 
+function normalizeSoulForForm(raw) {
+  const d = { ...blank(), ...(raw || {}) };
+  // Merge legacy worldview & negatives into behaviour
+  const beh = Array.isArray(d.behaviour) ? d.behaviour.map(r => ({ rule: String(r?.rule || r || '') })) : [];
+  if (typeof d.worldview === 'string' && d.worldview.trim() && !beh.some(b => b.rule === d.worldview.trim())) {
+    beh.unshift({ rule: d.worldview.trim() });
+  }
+  if (Array.isArray(d.negatives)) {
+    d.negatives.forEach(n => {
+      const r = String(n?.rule || n || '').trim();
+      if (r && !beh.some(b => b.rule === r)) beh.push({ rule: r });
+    });
+  }
+  d.behaviour = beh;
+  // Normalize memories to plain text list (fold origin in if present and not already there)
+  const mems = Array.isArray(d.memories) ? d.memories.map(m => {
+    if (typeof m === 'string') return { text: m };
+    const k = String(m?.kind || '').trim();
+    const t = String(m?.text || '').trim();
+    return { text: (k && k !== 'Note' && t) ? `${k}: ${t}` : t };
+  }) : [];
+  if (typeof d.origin === 'string' && d.origin.trim()) {
+    const origLine = 'Origin: ' + d.origin.trim();
+    if (!mems.some(m => m.text === origLine || m.text === d.origin.trim())) mems.unshift({ text: origLine });
+  }
+  d.memories = mems;
+  // Normalize modifiers
+  d.modifiers = (Array.isArray(d.modifiers) ? d.modifiers : []).map(m => ({
+    to: m.to || (/^[-−]/.test(String(m.amt || '').trim()) ? 'low' : 'high'),
+    trigger: String(m.trigger ?? m.when ?? '')
+  }));
+  // Normalize include/exclude to list rows
+  for (const k of ['include', 'exclude']) {
+    if (typeof d[k] === 'string') {
+      d[k] = d[k].split(',').map(w => w.trim()).filter(Boolean).map(word => ({ word }));
+    } else if (Array.isArray(d[k])) {
+      d[k] = d[k].map(w => typeof w === 'string' ? { word: w } : { word: String(w?.word || '') });
+    } else {
+      d[k] = [];
+    }
+  }
+  d.status = Math.min(10, Math.max(1, Number(d.status) || 5));
+  if (!d.status_is) d.status_is = d.status >= 6 ? 'high' : 'low';
+  if (!d.status_plays) d.status_plays = d.status >= 6 ? 'high' : 'low';
+  d.tools_added = Array.isArray(d.tools_added) ? d.tools_added.slice() : [];
+  d.tools_removed = Array.isArray(d.tools_removed) ? d.tools_removed.slice() : [];
+  d.inventory = Array.isArray(d.inventory) ? d.inventory.map(it => ({ ...it })) : [];
+  return d;
+}
+
+function soulForSession(formS) {
+  return {
+    ...formS,
+    id: String(formS.id || '').trim().toUpperCase(),
+    origin: '',
+    worldview: '',
+    negatives: [],
+    include: (formS.include || []).map(r => r.word).filter(Boolean).join(', '),
+    exclude: (formS.exclude || []).map(r => r.word).filter(Boolean).join(', '),
+    modifiers: (formS.modifiers || []).map(m => ({
+      to: m.to || 'high',
+      amt: m.to === 'low' ? '-2' : '+2',
+      trigger: m.trigger || ''
+    }))
+  };
+}
+
 let S = blank();
-try { const saved = JSON.parse(localStorage.getItem(KEY)); if (saved) S = { ...blank(), ...saved }; } catch {}
+let savedId = null;
+let dirty = true;
+let loading = false;
+let presenceMap = {}; // { ID: [sessionIds] }
+const TAB_SESSION = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem('od.soulmoulder.v1'));
+  if (saved) S = normalizeSoulForForm(saved);
+} catch {}
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
 const rows = (k) => (S[k] || []).filter(r => Object.values(r).some(v => String(v).trim()));
-const toMarkdown = () => ODSession.soulToMarkdown(S);
-const fromMarkdown = (text, fallback) => ({ ...blank(), ...ODSession.parseSoulMarkdown(text, fallback) });
+const toMarkdown = () => ODSession.soulToMarkdown(soulForSession(S));
+const fromMarkdown = (text, fallback) => normalizeSoulForForm(ODSession.parseSoulMarkdown(text, fallback));
+
+// ---------------------------------------------------------------- presence
+function heartbeat() {
+  const curId = (S.id || '').trim().toUpperCase();
+  ODSession.pingSoulPresence(TAB_SESSION, savedId && savedId === curId ? curId : '');
+}
+setInterval(heartbeat, 15000);
+addEventListener('pagehide', () => ODSession.beaconSoulPresence(TAB_SESSION, ''));
 
 // ---------------------------------------------------------------- session cast
 const $ = s => document.querySelector(s);
 let flashTimer = 0;
-function flash(msg) { $('#sMsg').textContent = msg; clearTimeout(flashTimer); flashTimer = setTimeout(() => $('#sMsg').textContent = '', 3500); }
+function flash(msg) { $('#sMsg').textContent = msg; clearTimeout(flashTimer); flashTimer = setTimeout(() => $('#sMsg').textContent = '', 4000); }
+
+function updateSaveBadge() {
+  const curId = (S.id || '').trim().toUpperCase();
+  const isSaved = !!savedId && savedId === curId && !dirty;
+  const cell = $('#sSaveCell');
+  $('#sSave').textContent = isSaved ? 'saved for everyone' : 'draft';
+  cell.classList.toggle('saved', isSaved);
+  cell.classList.toggle('draft', !isSaved);
+}
 
 function renderSessionCast() {
   const sess = ODSession.load();
   const entries = Object.values(sess.souls || {});
-  $('#castCount').textContent = `${entries.length} saved in session`;
+  $('#castCount').textContent = `${entries.length} saved`;
   const box = $('#castList');
   box.innerHTML = '';
   if (!entries.length) {
-    box.innerHTML = '<div style="color:var(--text-dim);font-size:11px;padding:2px 0;">No souls saved to session yet. Edit below and click "Save to Session", or load .md files.</div>';
+    box.innerHTML = '<div style="color:var(--text-dim);font-size:11px;padding:2px 0;">No souls saved yet. Edit below and click Save, or load a starter cast.</div>';
     return;
   }
   const curId = (S.id || '').trim().toUpperCase();
@@ -232,24 +348,33 @@ function renderSessionCast() {
     const st = entry.data?.status || 5;
     const isNarr = entry.id === 'NARRATOR';
     const mInfo = ODSession.maskInfo(entry.data?.mask, entry.id);
+    const others = (presenceMap[entry.id] || []).filter(sid => sid !== TAB_SESSION);
+    const dotHtml = others.length ? `<span class="presence-dot" title="Open in another browser right now"></span>` : '';
     const badgeHtml = isNarr
       ? '<span style="font-size:9.5px;border:1px solid var(--well-border);padding:0 3px;color:var(--value);">VOICE</span>'
       : `<img class="cast-mask" src="${ODMaskV3.getDataURL(mInfo.id, 72, 90)}" alt="${mInfo.label}" title="${mInfo.label}">`;
     row.innerHTML = `
       <div style="min-width:0;display:flex;align-items:center;gap:6px;">
         ${badgeHtml}
+        ${dotHtml}
         <span class="cast-id">${entry.id}</span>
-        <span class="cast-role"> · ${isNarr ? role : (mInfo.label + ' · ' + role)}</span>
+        <span class="cast-role"> · ${role}</span>
       </div>
-      <span class="cast-stat">${st}/10</span>
+      <span class="cast-stat">${st >= 6 ? 'high' : 'low'} · ${st}/10</span>
       <button class="switch ${entry.enabled !== false ? 'on' : ''}" title="Include in Play simulation"></button>
-      <button class="item x" style="width:20px;height:20px;background:transparent;border:0;color:var(--text-dim);cursor:pointer" title="Remove from session"><svg class="i s"><use href="#i-x"/></svg></button>
+      <button class="item x" style="width:20px;height:20px;background:transparent;border:0;color:var(--text-dim);cursor:pointer" title="Delete from shared cast"><svg class="i s"><use href="#i-x"/></svg></button>
     `;
     row.onclick = (e) => {
       if (e.target.closest('button')) return;
-      S = { ...blank(), ...(entry.data || fromMarkdown(entry.markdown, entry.id)) };
+      loading = true;
+      S = normalizeSoulForForm(entry.data || ODSession.parseSoulMarkdown(entry.markdown, entry.id));
+      savedId = entry.id;
+      dirty = false;
       renderAll();
-      flash(`Loaded ${entry.id} from session`);
+      loading = false;
+      updateSaveBadge();
+      heartbeat();
+      flash(`Opened ${entry.id}`);
     };
     row.querySelector('.switch').onclick = async (e) => {
       e.stopPropagation();
@@ -263,6 +388,7 @@ function renderSessionCast() {
       if (!confirm(`Delete soul ${entry.id} for everyone?`)) return;
       const res = await ODSession.removeSharedSoul(entry.id);
       setSrvStatus(res.ok);
+      if (savedId === entry.id) { savedId = null; dirty = true; updateSaveBadge(); }
       renderSessionCast();
       flash(res.ok ? `Removed ${entry.id} from shared server` : `Removed ${entry.id} locally`);
     };
@@ -280,16 +406,24 @@ function setSrvStatus(online) {
 async function syncFromServer(force = false) {
   const res = await ODSession.pullSharedSouls(force);
   setSrvStatus(res.ok);
-  if (res.ok && res.changed) renderSessionCast();
+  if (res.ok && res.presence) presenceMap = res.presence;
+  if (res.ok && (res.changed || force)) renderSessionCast();
 }
 
 bSaveSess.onclick = async () => {
-  if (!S.id.trim()) { flash('Enter an Entity ID before saving'); document.querySelector('[data-k="id"]').focus(); return; }
-  const res = await ODSession.pushSharedSoul(S, toMarkdown());
+  const id = S.id.trim().toUpperCase();
+  if (!id) { flash('Enter a Character ID before saving'); document.querySelector('[data-k="id"]').focus(); return; }
+  const payload = soulForSession(S);
+  const res = await ODSession.pushSharedSoul(payload, ODSession.soulToMarkdown(payload));
   setSrvStatus(res.ok);
+  savedId = id;
+  dirty = false;
+  updateSaveBadge();
+  heartbeat();
   renderSessionCast();
-  flash(res.ok ? `Saved ${S.id.trim().toUpperCase()} to shared server` : `Saved ${S.id.trim().toUpperCase()} locally (server offline)`);
+  flash(res.ok ? `Saved ${id} for everyone` : `Saved ${id} locally (server offline)`);
 };
+
 bImportBatch.onclick = () => fileBatch.click();
 fileBatch.onchange = async () => {
   const files = [...fileBatch.files]; fileBatch.value = '';
@@ -298,16 +432,25 @@ fileBatch.onchange = async () => {
   for (const f of files) {
     const txt = await f.text();
     const fallback = f.name.replace(/^soul_/i, '').replace(/\.[^.]+$/, '');
-    const parsed = fromMarkdown(txt, fallback);
+    const parsed = ODSession.parseSoulMarkdown(txt, fallback);
     const res = await ODSession.pushSharedSoul(parsed, txt);
     if (res.ok) okCount++;
     last = parsed;
   }
   setSrvStatus(okCount > 0);
-  if (last) { S = last; renderAll(); }
+  if (last) {
+    loading = true;
+    S = normalizeSoulForForm(last);
+    savedId = last.id;
+    dirty = false;
+    renderAll();
+    loading = false;
+    updateSaveBadge();
+  }
   renderSessionCast();
   flash(`Imported ${files.length} soul(s)` + (okCount ? ' to shared server' : ' locally'));
 };
+
 bLoadStarter.onclick = async () => {
   const s = ODSession.load();
   const hasAny = Object.keys(s.souls || {}).length > 0;
@@ -319,12 +462,12 @@ bLoadStarter.onclick = async () => {
     if (r.ok) okAny = true;
   }
   setSrvStatus(okAny);
-  const first = Object.values(starter.souls)[0];
-  if (first) S = { ...blank(), ...first.data };
-  renderAll();
+  const first = Object.values(starter.souls)[1] || Object.values(starter.souls)[0];
+  if (first) { loading = true; S = normalizeSoulForForm(first.data); savedId = first.id; dirty = false; renderAll(); loading = false; updateSaveBadge(); }
   renderSessionCast();
   flash(okAny ? 'Saved starter cast to shared server' : 'Loaded starter cast locally');
 };
+
 bLoadCube.onclick = async () => {
   const s = ODSession.load();
   const hasAny = Object.keys(s.souls || {}).length > 0;
@@ -337,13 +480,12 @@ bLoadCube.onclick = async () => {
   }
   setSrvStatus(okAny);
   const first = Object.values(cube.souls)[1] || Object.values(cube.souls)[0];
-  if (first) S = { ...blank(), ...first.data };
-  renderAll();
+  if (first) { loading = true; S = normalizeSoulForForm(first.data); savedId = first.id; dirty = false; renderAll(); loading = false; updateSaveBadge(); }
   renderSessionCast();
   flash(okAny ? 'Saved The Cube cast to shared server' : 'Loaded The Cube cast locally');
 };
 
-// ---------------------------------------------------------------- form
+// ---------------------------------------------------------------- V3 procedural masks
 let maskPool = [];
 function seedMaskPool(n, clearFirst) {
   if (clearFirst) maskPool = [];
@@ -376,11 +518,7 @@ function renderMaskPicker() {
     const img = document.createElement('img');
     img.src = ODMaskV3.getDataURL(mid, 144, 180);
     btn.appendChild(img);
-    btn.onclick = () => {
-      S.mask = mid;
-      renderMaskPicker();
-      changed();
-    };
+    btn.onclick = () => { S.mask = mid; renderMaskPicker(); changed(); };
     grid.appendChild(btn);
   });
 }
@@ -394,6 +532,7 @@ document.getElementById('bMaskGen').onclick = () => {
 };
 document.getElementById('bMaskAdd7').onclick = () => seedMaskPool(7, false);
 
+// ---------------------------------------------------------------- form & status
 function bindScalars() {
   document.querySelectorAll('[data-k]').forEach(el => {
     el.value = S[el.dataset.k] ?? '';
@@ -406,15 +545,24 @@ function bindScalars() {
   renderMaskPicker();
   syncStatus();
 }
+
 function syncStatus() {
+  document.querySelectorAll('.seg[data-status]').forEach(g => {
+    g.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.value === S[g.dataset.status]));
+  });
   rStatus.value = S.status; nStatus.value = S.status;
   rStatus.style.setProperty('--p', ((S.status - 1) / 9 * 100) + '%');
 }
-rStatus.oninput = () => { S.status = +rStatus.value; syncStatus(); changed(); };
-rStatus.ondblclick = () => { S.status = 5; syncStatus(); changed(); };
-nStatus.onchange = () => { S.status = Math.min(10, Math.max(1, parseInt(nStatus.value) || 5)); syncStatus(); changed(); };
-nStatus.onkeydown = e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault();
-  S.status = Math.min(10, Math.max(1, S.status + (e.key === 'ArrowUp' ? 1 : -1))); syncStatus(); changed(); } };
+
+document.querySelectorAll('.seg[data-status] button').forEach(b => b.onclick = () => {
+  const k = b.parentElement.dataset.status;
+  S[k] = b.value;
+  if (k === 'status_plays') S.status = b.value === 'high' ? 8 : 3;
+  syncStatus(); changed();
+});
+rStatus.oninput = () => { S.status = +rStatus.value; S.status_plays = S.status >= 6 ? 'high' : 'low'; syncStatus(); changed(); };
+rStatus.ondblclick = () => { S.status = 5; S.status_plays = 'low'; syncStatus(); changed(); };
+nStatus.onchange = () => { S.status = Math.min(10, Math.max(1, parseInt(nStatus.value) || 5)); S.status_plays = S.status >= 6 ? 'high' : 'low'; syncStatus(); changed(); };
 
 function renderList(name) {
   const box = document.querySelector(`[data-list="${name}"]`), def = LISTS[name];
@@ -422,37 +570,132 @@ function renderList(name) {
   (S[name] || []).forEach((row, i) => {
     const item = document.createElement('div'); item.className = 'item';
     item.style.gridTemplateColumns = def.cols.map(c => c[2] || 'minmax(0, 1fr)').join(' ') + ' 22px';
-    for (const [k, ph, , dl] of def.cols) {
+    for (const [k, ph, , dl, choices] of def.cols) {
+      if (choices) {
+        const sel = document.createElement('select'); sel.className = 'ui-field';
+        for (const [v, label] of choices) sel.append(new Option(label, v));
+        if (!choices.some(([v]) => v === row[k])) row[k] = choices[0][0];
+        sel.value = row[k]; sel.onchange = () => { row[k] = sel.value; changed(); };
+        item.appendChild(sel); continue;
+      }
       const inp = document.createElement('input'); inp.className = 'ui-field'; inp.value = row[k] ?? ''; inp.placeholder = ph;
       if (dl) inp.setAttribute('list', dl);
       inp.oninput = () => { row[k] = inp.value; changed(); };
       item.appendChild(inp);
     }
-    const x = document.createElement('button'); x.className = 'x'; x.title = `Remove ${def.add.toLowerCase()}`;
+    const x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.title = `Remove ${def.add.toLowerCase()}`;
     x.innerHTML = '<svg class="i s"><use href="#i-x"/></svg>';
     x.onclick = () => { S[name].splice(i, 1); renderList(name); changed(); };
     item.appendChild(x); box.appendChild(item);
   });
-  const add = document.createElement('button'); add.className = 'ui-add';
+  const add = document.createElement('button'); add.className = 'ui-add'; add.type = 'button';
   add.innerHTML = `<svg class="i s"><use href="#i-plus"/></svg>${def.add}`;
   add.onclick = () => {
-    S[name].push(Object.fromEntries(def.cols.map(c => [c[0], ''])));
+    S[name].push(Object.fromEntries(def.cols.map(c => [c[0], c[4] ? c[4][0][0] : ''])));
     renderList(name); changed();
     box.querySelectorAll('.item')[S[name].length - 1]?.querySelector('input')?.focus();
   };
   box.appendChild(add);
 }
-const renderAll = () => { bindScalars(); Object.keys(LISTS).forEach(renderList); changed(); renderSessionCast(); };
 
+// ---------------------------------------------------------------- tools catalog (from Orchestrator)
+const FALLBACK_TOOLS = [
+  { name: 'move', default: true, text: 'Walk to a floor tile or climb stairs' },
+  { name: 'speak', default: true, text: 'Say something aloud to nearby entities' },
+  { name: 'inspect', default: true, text: 'Inspect an object, note, or graffiti' },
+  { name: 'pickup', default: true, text: 'Pick up a pickable object or note' },
+  { name: 'spray_graffiti', default: false, text: 'Spray graffiti (up to 40 chars) onto a nearby wall' },
+  { name: 'play_piano', default: false, text: 'Play a chord or phrase on a nearby piano' }
+];
+let catalog = FALLBACK_TOOLS;
+async function loadCatalog() {
+  const res = await ODSession.pullStageTools();
+  if (res.ok && res.tools && res.tools.length) catalog = res.tools;
+  renderTools();
+}
+function soulTools() {
+  const have = (catalog || []).filter(t => t.default && !S.tools_removed.includes(t.name)).map(t => t.name);
+  return [...have, ...S.tools_added.filter(n => !have.includes(n))];
+}
+function renderTools() {
+  const box = $('#tools'); box.replaceChildren();
+  const byName = Object.fromEntries((catalog || []).map(t => [t.name, t]));
+  const active = soulTools();
+  for (const name of active) {
+    const t = byName[name], row = document.createElement('div'); row.className = 'tl';
+    const info = document.createElement('div');
+    info.append(Object.assign(document.createElement('b'), { textContent: name }));
+    if (!t?.default) info.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: 'added' }));
+    row.title = t ? t.text : 'Custom tool';
+    const x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.title = `Remove ${name}`;
+    x.innerHTML = '<svg class="i s"><use href="#i-x"/></svg>';
+    x.onclick = () => {
+      if (S.tools_added.includes(name)) S.tools_added = S.tools_added.filter(n => n !== name);
+      else S.tools_removed = [...S.tools_removed, name];
+      renderTools(); changed();
+    };
+    row.append(info, x); box.append(row);
+  }
+  const missing = (catalog || []).filter(t => !active.includes(t.name));
+  if (missing.length) {
+    const add = document.createElement('div'); add.className = 'addrow';
+    const pick = document.createElement('select'); pick.className = 'ui-field';
+    pick.append(new Option('Add a tool…', ''), ...missing.map(t => Object.assign(new Option(t.name + (t.default ? ' (default)' : ''), t.name), { title: t.text })));
+    const b = document.createElement('button'); b.className = 'ui-btn'; b.type = 'button'; b.textContent = 'Add'; b.disabled = true;
+    pick.onchange = () => { b.disabled = !pick.value; };
+    b.onclick = () => {
+      const name = pick.value; if (!name) return;
+      if (S.tools_removed.includes(name)) S.tools_removed = S.tools_removed.filter(n => n !== name);
+      else S.tools_added = [...S.tools_added, name];
+      renderTools(); changed();
+    };
+    add.append(pick, b); box.append(add);
+  }
+  if (!active.length) box.prepend(Object.assign(document.createElement('div'), { className: 'none', textContent: 'No tools: this soul can only talk.' }));
+}
+
+// ---------------------------------------------------------------- inventory
+function renderInventory() {
+  const box = $('#inv'); box.replaceChildren();
+  (S.inventory || []).forEach((it, i) => {
+    const row = document.createElement('div'); row.className = 'it';
+    const type = document.createElement('select'); type.className = 'ui-field';
+    type.append(new Option('Note', 'note'), new Option('Item', 'item'));
+    type.value = it.kind === 'item' ? 'item' : 'note';
+    type.onchange = () => { it.kind = type.value; changed(); };
+    const cell = document.createElement('div');
+    const ta = document.createElement('textarea'); ta.className = 'ui-field';
+    ta.value = it.text || ''; ta.placeholder = it.kind === 'item' ? 'Item name or description' : 'What the note says';
+    ta.oninput = () => { it.text = ta.value.replace(/\s*\n\s*/g, ' '); changed(); };
+    cell.append(ta);
+    if (it.map) cell.append(Object.assign(document.createElement('span'), { className: 'from', textContent: `picked up on ${it.map}, ${it.x},${it.y}` }));
+    const x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.title = 'Remove object';
+    x.innerHTML = '<svg class="i s"><use href="#i-x"/></svg>';
+    x.onclick = () => { S.inventory.splice(i, 1); renderInventory(); changed(); };
+    row.append(type, cell, x);
+    box.append(row);
+  });
+  const add = document.createElement('button'); add.className = 'ui-add'; add.type = 'button';
+  add.innerHTML = '<svg class="i s"><use href="#i-plus"/></svg>Object';
+  add.onclick = () => {
+    S.inventory.push({ kind: 'note', text: '' }); renderInventory(); changed();
+    box.querySelectorAll('.it')[S.inventory.length - 1]?.querySelector('textarea')?.focus();
+  };
+  box.append(add);
+}
+
+const renderAll = () => { bindScalars(); Object.keys(LISTS).forEach(renderList); renderTools(); renderInventory(); changed(); renderSessionCast(); };
 document.querySelectorAll('.section.collapsible .sec-head').forEach(h => h.onclick = () => h.parentElement.classList.toggle('open'));
 
 // ---------------------------------------------------------------- preview, status
 const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 function changed() {
+  if (!loading) dirty = true;
+  updateSaveBadge();
   const md = toMarkdown();
   $('#md').innerHTML = md.split('\n').map(l => l.startsWith('#') ? `<span class="hd">${esc(l)}</span>` : esc(l)).join('\n');
   $('#sFile').textContent = fileName();
-  const slots = [S.id, S.role, S.objective, S.origin, S.worldview, S.tone, S.include || S.exclude, S.format]
+  const slots = [S.id, S.role, S.objective, S.tone]
     .map(v => !!String(v).trim())
     .concat(Object.keys(LISTS).map(k => rows(k).length > 0));
   const filled = slots.filter(Boolean).length + 1;
@@ -463,17 +706,16 @@ function changed() {
 const fileName = () => (S.id.trim().replace(/[^\w.-]+/g, '_') || 'soul') + '.md';
 
 // ---------------------------------------------------------------- toolbar
-const emptyBlank = () => ({
-  id: '', role: '', mask: ODMaskV3.randomMaskId(), objective: '', status: 5,
-  modifiers: [], relations: [],
-  origin: '', worldview: '', secrets: [],
-  tone: '', include: '', exclude: '', format: '',
-  memories: [], actions: [], negatives: [],
-});
 function startEmptySoul() {
-  S = emptyBlank();
+  loading = true;
+  S = blank();
+  savedId = null;
+  dirty = true;
   maskPool = [];
   renderAll();
+  loading = false;
+  updateSaveBadge();
+  heartbeat();
   const idInp = document.querySelector('[data-k="id"]');
   if (idInp) idInp.focus();
   flash('New empty soul ready');
@@ -484,7 +726,13 @@ bOpen.onclick = () => file.click();
 file.onchange = async () => {
   const f = file.files[0]; file.value = ''; if (!f) return;
   const fallback = f.name.replace(/^soul_/i, '').replace(/\.[^.]+$/, '');
-  S = fromMarkdown(await f.text(), fallback); renderAll();
+  loading = true;
+  S = fromMarkdown(await f.text(), fallback);
+  savedId = null;
+  dirty = true;
+  renderAll();
+  loading = false;
+  updateSaveBadge();
 };
 bExport.onclick = e => { e.stopPropagation(); mExport.classList.toggle('open'); };
 document.addEventListener('click', () => mExport.classList.remove('open'));
@@ -502,6 +750,7 @@ document.addEventListener('keydown', e => {
 });
 
 renderAll();
+loadCatalog();
 syncFromServer(true);
 setInterval(() => syncFromServer(false), 8000);
 </script>

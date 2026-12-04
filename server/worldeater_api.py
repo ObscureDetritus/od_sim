@@ -52,6 +52,31 @@ MAX_BODY, MAX_TEXT, MAX_FACTS = 256 * 1024, 4000, 2000
 MAX_SOULS, MAX_SOUL_MD = 200, 48 * 1024
 SOULS_DATA = os.path.join(os.path.dirname(DATA), 'souls.json')
 SOULS_MD_DIR = os.path.join(os.path.dirname(DATA), 'souls')
+MAPS_DATA = os.path.join(os.path.dirname(DATA), 'maps.json')
+STAGE_DATA = os.path.join(os.path.dirname(DATA), 'stage_directions.json')
+SOUL_PRESENCE = {}   # slug/id -> {session_id: timestamp}
+DEFAULT_STAGE_DIRECTIONS = {
+    'rev': 0,
+    'orchestrator': {
+        'name': 'The Orchestrator',
+        'lore': 'Omniscient architectural voice embedded in the chamber.',
+        'tone': 'Dry, ceremonial, stark, never in a hurry.',
+        'behaviour': [{'rule': 'Frames each tick and chronicles status friction without taking physical form.'}]
+    },
+    'rules': {
+        'format': 'Internal reasoning in <thought> tags; structured JSON action output.',
+        'rules': [{'rule': 'Stay in character and respect physical line of sight and map geometry.'}]
+    },
+    'tools': [
+        {'name': 'move', 'default': True, 'text': 'Move across walkable tiles, doors, corridors, and stairs.'},
+        {'name': 'speak', 'default': True, 'text': 'Speak aloud to nearby entities.'},
+        {'name': 'pick_object', 'default': True, 'text': 'Pick up a pickable object or note into your inventory.'},
+        {'name': 'drop_object', 'default': True, 'text': 'Drop an item from your inventory onto the floor.'},
+        {'name': 'spray_graffiti', 'default': False, 'text': 'Write up to 40 characters of persistent graffiti on an adjacent wall.'},
+        {'name': 'play_piano', 'default': False, 'text': 'Play a short musical phrase on a piano tile in the chamber.'}
+    ],
+    'structure': {'tick': 5, 'beats': []}
+}
 DEFAULT_INTRO = 'Facts every character knows about the world. A sort of collective knowledge. This is available to everyone equally when they spawn.'
 lock = threading.Lock()
 recent = defaultdict(deque)   # (visitor, kind) -> times of their edits in the last day
@@ -139,6 +164,29 @@ def save_souls(s):
 
 
 SOULS = load_souls()
+
+
+def load_json_store(path, default_factory):
+    try:
+        with open(path, encoding='utf-8') as f:
+            d = json.load(f)
+        if isinstance(d, dict):
+            return d
+    except (OSError, ValueError):
+        pass
+    return default_factory()
+
+
+def save_json_store(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix='.tmp')
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        json.dump(obj, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+MAPS = load_json_store(MAPS_DATA, lambda: {'rev': 0, 'maps': {}})
+STAGE = load_json_store(STAGE_DATA, lambda: json.loads(json.dumps(DEFAULT_STAGE_DIRECTIONS)))
 
 
 def clean_soul_id(raw):
@@ -296,9 +344,38 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if url.path == '/stage_directions':
+            with lock:
+                st = json.loads(json.dumps(STAGE))
+            return self.reply(200, st)
+        if url.path == '/stage_directions/tools':
+            with lock:
+                tools = json.loads(json.dumps(STAGE.get('tools', [])))
+            return self.reply(200, {'tools': tools})
+        if url.path == '/maps':
+            with lock:
+                ms = json.loads(json.dumps(MAPS))
+            return self.reply(200, ms)
+        if url.path.startswith('/maps/'):
+            slug = re.sub(r'[^a-zA-Z0-9_-]+', '_', url.path[len('/maps/'):].replace('.json', '')).strip('_').lower()
+            with lock:
+                m = MAPS['maps'].get(slug)
+            if not m:
+                return self.reply(404, {'error': 'map not found'})
+            return self.reply(200, m)
         if url.path == '/souls':
             with lock:
                 s = json.loads(json.dumps(SOULS))
+                now = time.time()
+                active_pres = {}
+                for sid, sess_map in list(SOUL_PRESENCE.items()):
+                    live = {k: v for k, v in sess_map.items() if v > now - 35}
+                    if live:
+                        SOUL_PRESENCE[sid] = live
+                        active_pres[sid] = list(live.keys())
+                    else:
+                        SOUL_PRESENCE.pop(sid, None)
+                s['presence'] = active_pres
             since = parse_qs(url.query).get('since', [''])[0]
             if since.isdigit() and int(since) == s['rev']:
                 return self.reply(204)
@@ -335,6 +412,72 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
+        if path == '/souls/presence':
+            try:
+                n = int(self.headers.get('Content-Length') or 0)
+                body = json.loads(self.rfile.read(max(0, min(n, 4096))) or b'{}')
+                sess_id = str(body.get('session') or '')[:32]
+                soul_id = str(body.get('id') or '').strip().upper()[:48]
+                now = time.time()
+                with lock:
+                    for sid in list(SOUL_PRESENCE.keys()):
+                        SOUL_PRESENCE[sid].pop(sess_id, None)
+                        if not SOUL_PRESENCE[sid]:
+                            del SOUL_PRESENCE[sid]
+                    if sess_id and soul_id:
+                        SOUL_PRESENCE.setdefault(soul_id, {})[sess_id] = now
+                return self.reply(200, {'ok': True})
+            except Exception:
+                return self.reply(400, {'error': 'bad presence'})
+        if path == '/stage_directions/ops':
+            try:
+                n = int(self.headers.get('Content-Length') or 0)
+                if n <= 0 or n > MAX_BODY:
+                    return self.reply(413, {'error': 'body too large or empty'})
+                op = json.loads(self.rfile.read(n))
+                with lock:
+                    trial = json.loads(json.dumps(STAGE))
+                    for k in ('orchestrator', 'rules', 'tools', 'structure'):
+                        if k in op:
+                            trial[k] = op[k]
+                    trial['rev'] = int(trial.get('rev', 0)) + 1
+                    save_json_store(STAGE_DATA, trial)
+                    STAGE.clear()
+                    STAGE.update(trial)
+                    out = json.loads(json.dumps(STAGE))
+                return self.reply(200, out)
+            except Exception as e:
+                return self.reply(400, {'error': str(e)})
+        if path == '/maps/ops':
+            try:
+                n = int(self.headers.get('Content-Length') or 0)
+                if n <= 0 or n > MAX_BODY:
+                    return self.reply(413, {'error': 'body too large or empty'})
+                op = json.loads(self.rfile.read(n))
+                kind = op.get('op')
+                with lock:
+                    trial = json.loads(json.dumps(MAPS))
+                    if kind == 'save':
+                        name = str(op.get('name') or 'Untitled Map').strip()[:80]
+                        slug = re.sub(r'[^a-zA-Z0-9_-]+', '_', str(op.get('slug') or name)).strip('_').lower()[:48] or 'map'
+                        mobj = op.get('map') if isinstance(op.get('map'), dict) else {}
+                        trial['maps'][slug] = {
+                            'slug': slug, 'name': name, 'map': mobj,
+                            'updatedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+                        }
+                    elif kind == 'remove':
+                        slug = re.sub(r'[^a-zA-Z0-9_-]+', '_', str(op.get('slug') or '')).strip('_').lower()[:48]
+                        trial['maps'].pop(slug, None)
+                    else:
+                        return self.reply(400, {'error': 'unknown map op'})
+                    trial['rev'] = int(trial.get('rev', 0)) + 1
+                    save_json_store(MAPS_DATA, trial)
+                    MAPS.clear()
+                    MAPS.update(trial)
+                    out = json.loads(json.dumps(MAPS))
+                return self.reply(200, out)
+            except Exception as e:
+                return self.reply(400, {'error': str(e)})
         if path == '/souls/ops':
             try:
                 n = int(self.headers.get('Content-Length') or 0)

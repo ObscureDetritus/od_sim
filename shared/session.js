@@ -204,7 +204,25 @@
       }
     }
     const activeFloor = Number(raw.activeFloor || 0) | 0;
-    return { w, h, cells: cells.slice(0, w * h), objects, floors, activeFloor };
+    const graffiti = {};
+    if (raw.graffiti && typeof raw.graffiti === 'object') {
+      for (const [k, v] of Object.entries(raw.graffiti)) {
+        const txt = String(v || '').trim().slice(0, 40);
+        if (txt) graffiti[k] = txt;
+      }
+    }
+    const notes = {};
+    if (raw.notes && typeof raw.notes === 'object') {
+      for (const [k, v] of Object.entries(raw.notes)) {
+        const txt = String(v || '').trim().slice(0, 2000);
+        if (txt) notes[k] = txt;
+      }
+    }
+    const pianos = Array.isArray(raw.pianos)
+      ? raw.pianos.map(p => ({ x: Number(p.x) | 0, y: Number(p.y) | 0, floor: Number(p.floor || 0) | 0 }))
+      : [];
+    const name = raw.name ? String(raw.name).trim() : '';
+    return { w, h, cells: cells.slice(0, w * h), objects, floors, activeFloor, graffiti, notes, pianos, name };
   }
 
   // Pull latest map from MapGen localStorage if session has none
@@ -277,15 +295,17 @@
     return DEFAULT_PALETTE[h % DEFAULT_PALETTE.length];
   }
 
-  // Robust Soul Markdown Parser: supports both Soul Moulder (4-space) and OD/souls/soul_*.md (2-space & inline)
+  // Robust Soul Markdown Parser: supports both Levi's Soul Moulder and Alex's simplified schema
   function parseSoulMarkdown(text, fallbackId = 'ENTITY') {
     const out = {
-      id: '', role: '', objective: '', mask: '', color: '', status: 5,
+      id: '', role: '', objective: '', mask: '', color: '',
+      status: 5, status_is: 'low', status_plays: 'low',
       modifiers: [], relations: [],
-      origin: '', worldview: '', secrets: [],
+      origin: '', worldview: '', behaviour: [], secrets: [],
       tone: '', include: '', exclude: '', lexicalRaw: '',
       format: 'Internal reasoning must be enclosed in <thought> tags. Speech must be plain text.',
-      memories: [], actions: [], negatives: []
+      memories: [], actions: [], negatives: [],
+      tools_added: [], tools_removed: [], inventory: []
     };
     const fields = [];
     let cur = null, lastSub = false;
@@ -306,20 +326,41 @@
       }
     }
 
+    const toolNames = v => [...new Set(String(v || '').split(',').map(x => x.trim()).filter(x => /^[a-z][a-z0-9_]{0,31}$/.test(x)))];
+    let hasNumericStatus = false;
+    let hasHighLowStatus = false;
+
     for (const { label, value, subs } of fields) {
       const v = value.trim();
       const low = label.toLowerCase();
       let m;
-      if (low === 'entity id') out.id = v;
-      else if (low === 'system role') out.role = v;
+      if (low === 'entity id' || low === 'character id') out.id = v;
+      else if (low === 'system role' || low === 'lore' || low === 'base lore') { if (v) out.role = v; }
       else if (low === 'commedia mask' || low === 'mask' || low === 'mask archetype') out.mask = normalizeMaskId(v);
       else if (low === 'marker color' || low === 'color') out.color = v;
-      else if (low.startsWith('primary objective')) out.objective = v;
-      else if (low.startsWith('base status level')) out.status = Math.min(10, Math.max(1, parseInt(v, 10) || 5));
-      else if (low === 'status modifiers') {
+      else if (low.startsWith('primary objective') || low === 'goals') out.objective = v;
+      else if (low.startsWith('base status level')) {
+        out.status = Math.min(10, Math.max(1, parseInt(v, 10) || 5));
+        hasNumericStatus = true;
+      } else if (low === 'status (is)') {
+        out.status_is = v.toLowerCase() === 'high' ? 'high' : 'low';
+        hasHighLowStatus = true;
+      } else if (low === 'status (plays)') {
+        out.status_plays = v.toLowerCase() === 'high' ? 'high' : 'low';
+        hasHighLowStatus = true;
+      } else if (low === 'status modifiers') {
         const items = subs.length ? subs : (v ? [v] : []);
-        out.modifiers = items.map(s => (m = s.match(/^([+\-−]?\d+)\s+(?:when\s+)?([\s\S]*)$/))
-          ? { amt: m[1], trigger: m[2] } : { amt: '', trigger: s });
+        out.modifiers = items.map(s => {
+          if ((m = s.match(/^(?:plays\s+)?(high|low)\s+(?:when\s+)?([\s\S]*)$/i))) {
+            const to = m[1].toLowerCase();
+            return { to, amt: to === 'high' ? '+2' : '-2', trigger: m[2].trim() };
+          }
+          if ((m = s.match(/^([+\-−]?\d+)\s+(?:when\s+)?([\s\S]*)$/))) {
+            const to = /^[-−]/.test(m[1]) ? 'low' : 'high';
+            return { to, amt: m[1], trigger: m[2].trim() };
+          }
+          return { to: 'high', amt: '', trigger: s };
+        });
       } else if (low === 'relational dynamics') {
         const items = subs.length ? subs : (v ? [v] : []);
         out.relations = items.map(s => {
@@ -328,14 +369,23 @@
         });
       } else if (low === 'origin/prior state') out.origin = v;
       else if (low === 'worldview/bias') out.worldview = v;
-      else if (low.startsWith('hidden state')) {
+      else if (low === 'behaviour') {
+        const items = subs.length ? subs : (v ? [v] : []);
+        out.behaviour.push(...items.map(s => ({ rule: s })));
+      } else if (low.startsWith('hidden state')) {
         const items = subs.length ? subs : (v ? [v] : []);
         out.secrets = items.map(s => {
           const [a, b] = s.split(/\s+—\s+\*reveal when:\*\s*/);
           return { secret: a.trim(), reveal: (b || '').trim() };
         });
       } else if (low === 'syntax/tone') out.tone = v;
-      else if (low === 'lexical constraints') {
+      else if (low === 'always use') {
+        const items = subs.length ? subs : (v ? v.split(',').map(x => x.trim()).filter(Boolean) : []);
+        out.include = items.join(', ');
+      } else if (low === 'never use') {
+        const items = subs.length ? subs : (v ? v.split(',').map(x => x.trim()).filter(Boolean) : []);
+        out.exclude = items.join(', ');
+      } else if (low === 'lexical constraints') {
         out.lexicalRaw = v;
         for (const s of subs) {
           if ((m = s.match(/^\*Always use:\*\s*(.*)$/i))) out.include = m[1].trim();
@@ -343,14 +393,30 @@
         }
         if (!out.include && !out.exclude && v) out.include = v;
       } else if (low === 'output formatting') out.format = v;
-      else if ((m = label.match(/^Memory_\d+\s*\((.*)\)$/i))) out.memories.push({ kind: m[1].trim(), text: v.replace(/^"|"$/g, '') });
-      else if (low === 'permitted interactions') {
+      else if (low === 'memories') {
+        const items = subs.length ? subs : (v ? [v] : []);
+        out.memories.push(...items.map(s => ({ kind: '', text: s.replace(/^"|"$/g, '') })));
+      } else if ((m = label.match(/^Memory_\d+\s*\((.*)\)$/i))) {
+        out.memories.push({ kind: m[1].trim(), text: v.replace(/^"|"$/g, '') });
+      } else if (low === 'permitted interactions') {
         const items = subs.length ? subs : (v ? v.split(',').map(x => x.trim()).filter(Boolean) : []);
         out.actions = items.map(s => ({ act: s }));
       } else if (low === 'negative constraints') {
         const items = subs.length ? subs : (v ? v.split(/\.\s+/).map(x => x.trim()).filter(Boolean) : []);
         out.negatives = items.map(s => ({ rule: s }));
+      } else if (low === 'added') {
+        out.tools_added = toolNames(v);
+      } else if (low === 'removed') {
+        out.tools_removed = toolNames(v);
+      } else if ((m = label.match(/^Note(?:\s*\(([a-z0-9_-]{1,60})\s+(\d{1,2}),(\d{1,2})\))?$/i))) {
+        out.inventory.push(m[1] ? { kind: 'note', text: v, map: m[1], x: +m[2], y: +m[3] } : { kind: 'note', text: v });
       }
+    }
+    if (hasNumericStatus && !hasHighLowStatus) {
+      out.status_is = out.status >= 6 ? 'high' : 'low';
+      out.status_plays = out.status >= 6 ? 'high' : 'low';
+    } else if (hasHighLowStatus && !hasNumericStatus) {
+      out.status = out.status_plays === 'high' ? 8 : 3;
     }
     if (!out.id) out.id = fallbackId.toUpperCase();
     if (!out.mask && out.id !== 'NARRATOR') out.mask = maskForId(out.id);
@@ -360,33 +426,73 @@
 
   function soulToMarkdown(S) {
     const ml = v => String(v || '').trim().replace(/\r/g, '').split('\n').join('\n    ');
-    const list = v => String(v || '').split(',').map(s => s.trim()).filter(Boolean);
+    const list = v => Array.isArray(v)
+      ? v.map(x => typeof x === 'string' ? x.trim() : String(x?.word || '').trim()).filter(Boolean)
+      : String(v || '').split(',').map(s => s.trim()).filter(Boolean);
     const rows = (k) => (S[k] || []).filter(r => Object.values(r).some(v => String(v).trim()));
     const L = [];
     const f = (label, v) => L.push(`*   **${label}:**${String(v ?? '').trim() ? ' ' + ml(v) : ''}`);
     const sub = (s) => L.push(`    *   ${ml(s)}`);
+    const statusNum = Number(S.status) || (S.status_plays === 'high' ? 8 : 3);
+    const statusIs = S.status_is || (statusNum >= 6 ? 'high' : 'low');
+    const statusPlays = S.status_plays || (statusNum >= 6 ? 'high' : 'low');
+
     L.push(`# SOUL TEMPLATE: ${(S.id || '').trim() || '[Character_Name]'}`, '');
-    L.push('## 1. Core Identity Definition');
+    L.push('## 1. Core Identity');
     const mInfo = (S.id || '').trim().toUpperCase() === 'NARRATOR' ? null : maskInfo(S.mask, S.id);
-    f('Entity ID', S.id); f('System Role', S.role); if (mInfo) f('Commedia Mask', mInfo.procedural ? mInfo.id : mInfo.label); f('Primary Objective Vector', S.objective);
-    L.push('', '## 2. Improvisational Matrix & Status');
-    f('Base Status Level (1-10)', S.status || 5);
-    f('Status Modifiers', ''); rows('modifiers').forEach(r => sub((r.amt || '').trim() ? `${r.amt.trim()} when ${(r.trigger || '').trim()}` : (r.trigger || '').trim()));
-    f('Relational Dynamics', ''); rows('relations').forEach(r => sub(`*Target ${(r.target || '').trim()}:* ${(r.attitude || '').trim()}`));
-    L.push('', '## 3. Epistemological State (Character Bible)');
-    f('Origin/Prior State', S.origin); f('Worldview/Bias', S.worldview);
-    f('Hidden State (Secrets)', ''); rows('secrets').forEach(r => sub(`${(r.secret || '').trim()}${(r.reveal || '').trim() ? ` — *reveal when:* ${r.reveal.trim()}` : ''}`));
-    L.push('', '## 4. Linguistic & Output Parameters');
+    f('Character ID', S.id);
+    f('Lore', S.role);
+    if (mInfo) f('Commedia Mask', mInfo.procedural ? mInfo.id : mInfo.label);
+    f('Goals', S.objective);
+
+    L.push('', '## 2. Status Transactions');
+    f('Status (is)', statusIs);
+    f('Status (plays)', statusPlays);
+    f('Base Status Level (1-10)', statusNum);
+    f('Status Modifiers', '');
+    rows('modifiers').forEach(r => {
+      const trig = String(r.trigger || r.when || '').trim();
+      if (r.to) sub(`plays ${r.to} when ${trig.replace(/^when\s+/i, '')}`);
+      else if ((r.amt || '').trim()) sub(`${r.amt.trim()} when ${trig}`);
+      else sub(trig);
+    });
+    f('Relational Dynamics', '');
+    rows('relations').forEach(r => sub(`*Target ${(r.target || '').trim()}:* ${(r.attitude || '').trim()}`));
+
+    L.push('', '## 3. Psychological Profile');
+    if (String(S.origin || '').trim()) f('Origin/Prior State', S.origin);
+    if (String(S.worldview || '').trim()) f('Worldview/Bias', S.worldview);
+    if (rows('behaviour').length) {
+      f('Behaviour', '');
+      rows('behaviour').forEach(r => sub((r.rule || '').trim()));
+    }
+    f('Hidden State (Secrets)', '');
+    rows('secrets').forEach(r => sub(`${(r.secret || '').trim()}${(r.reveal || '').trim() ? ` — *reveal when:* ${r.reveal.trim()}` : ''}`));
+    f('Memories', '');
+    rows('memories').forEach(r => {
+      const k = String(r.kind || '').trim();
+      const txt = String(r.text || '').trim();
+      sub(k && k !== 'Note' ? `${k}: ${txt}` : txt);
+    });
+
+    L.push('', '## 4. Language');
     f('Syntax/Tone', S.tone);
-    f('Lexical Constraints', '');
-    if (list(S.include).length) sub(`*Always use:* ${list(S.include).join(', ')}`);
-    if (list(S.exclude).length) sub(`*Never use:* ${list(S.exclude).join(', ')}`);
-    f('Output Formatting', S.format);
-    L.push('', '## 5. Pre-loaded Memory');
-    rows('memories').forEach((r, i) => f(`Memory_${String(i + 1).padStart(2, '0')} (${(r.kind || '').trim() || 'Note'})`, r.text));
-    L.push('', '## 6. Action Space & Hard Constraints');
-    f('Permitted Interactions', ''); rows('actions').forEach(r => sub((r.act || '').trim()));
-    f('Negative Constraints', ''); rows('negatives').forEach(r => sub((r.rule || '').trim()));
+    const inc = list(S.include), exc = list(S.exclude);
+    f('Always Use', ''); inc.forEach(w => sub(w));
+    f('Never Use', ''); exc.forEach(w => sub(w));
+    if (String(S.format || '').trim()) f('Output Formatting', S.format);
+
+    L.push('', '## 5. Tools & Constraints');
+    f('Added', (S.tools_added || []).join(', '));
+    f('Removed', (S.tools_removed || []).join(', '));
+    if (rows('actions').length) { f('Permitted Interactions', ''); rows('actions').forEach(r => sub((r.act || '').trim())); }
+    if (rows('negatives').length) { f('Negative Constraints', ''); rows('negatives').forEach(r => sub((r.rule || '').trim())); }
+
+    const inv = (S.inventory || []).filter(it => String(it?.text || '').trim());
+    if (inv.length) {
+      L.push('', '## 6. Inventory');
+      inv.forEach(it => f(it.map ? `Note (${it.map} ${it.x},${it.y})` : 'Note', it.text));
+    }
     return L.join('\n') + '\n';
   }
 
@@ -843,8 +949,12 @@
       map: s.map ? {
         w: s.map.w,
         h: s.map.h,
+        name: s.map.name || '',
         tiles: cellsToTiles(s.map.w, s.map.h, s.map.cells),
         objects: s.map.objects || [],
+        graffiti: s.map.graffiti || {},
+        notes: s.map.notes || {},
+        pianos: s.map.pianos || [],
         activeFloor: s.map.activeFloor || 0,
         floors: s.map.floors ? Object.fromEntries(
           Object.entries(s.map.floors).map(([fk, fc]) => [fk, { tiles: cellsToTiles(s.map.w, s.map.h, fc) }])
@@ -930,10 +1040,120 @@
       const body = await r.json();
       _lastSoulsRev = typeof body.rev === 'number' ? body.rev : 0;
       const remoteSouls = body.souls && typeof body.souls === 'object' ? body.souls : {};
+      const presence = body.presence && typeof body.presence === 'object' ? body.presence : {};
       update(s => {
         s.souls = remoteSouls;
       });
-      return { ok: true, changed: true, rev: _lastSoulsRev, souls: remoteSouls };
+      return { ok: true, changed: true, rev: _lastSoulsRev, souls: remoteSouls, presence };
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
+  function pingSoulPresence(sessionId, soulId) {
+    const base = apiBase();
+    if (!base || !sessionId) return;
+    fetch(`${base}/souls/presence`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session: sessionId, id: soulId || '' })
+    }).catch(() => {});
+  }
+
+  function beaconSoulPresence(sessionId, soulId) {
+    const base = apiBase();
+    if (!base || !sessionId || !navigator.sendBeacon) return;
+    try {
+      navigator.sendBeacon(
+        `${base}/souls/presence`,
+        new Blob([JSON.stringify({ session: sessionId, id: soulId || '' })], { type: 'text/plain' })
+      );
+    } catch {}
+  }
+
+  async function pullSharedMaps() {
+    const base = apiBase();
+    if (!base) return { ok: false, offline: true };
+    try {
+      const r = await fetch(`${base}/maps`, { cache: 'no-store' });
+      if (!r.ok) return { ok: false, status: r.status };
+      const body = await r.json();
+      return { ok: true, maps: body.maps || [] };
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
+  async function getSharedMap(slug) {
+    const base = apiBase();
+    if (!base) return { ok: false, offline: true };
+    try {
+      const r = await fetch(`${base}/maps/${encodeURIComponent(slug)}`, { cache: 'no-store' });
+      if (!r.ok) return { ok: false, status: r.status };
+      const body = await r.json();
+      return { ok: true, map: body.map ? normalizeMap(body.map) : null, name: body.name, slug: body.slug };
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
+  async function pushSharedMap(name, mapObj) {
+    const norm = normalizeMap(mapObj);
+    if (!norm) return { ok: false, error: 'Invalid map' };
+    norm.name = String(name || norm.name || 'Untitled Map').trim();
+    saveMapToSession(norm);
+    const base = apiBase();
+    if (!base) return { ok: false, offline: true };
+    try {
+      const r = await fetch(`${base}/maps/ops`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ op: 'save', name: norm.name, map: norm })
+      });
+      if (!r.ok) return { ok: false, status: r.status };
+      const body = await r.json();
+      return { ok: true, slug: body.slug, name: body.name };
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
+  async function deleteSharedMap(slug) {
+    const base = apiBase();
+    if (!base) return { ok: false, offline: true };
+    try {
+      const r = await fetch(`${base}/maps/ops`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ op: 'delete', slug })
+      });
+      if (!r.ok) return { ok: false, status: r.status };
+      return { ok: true };
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
+  async function pullStageDirections() {
+    const base = apiBase();
+    if (!base) return { ok: false, offline: true };
+    try {
+      const r = await fetch(`${base}/stage_directions`, { cache: 'no-store' });
+      if (!r.ok) return { ok: false, status: r.status };
+      return { ok: true, data: await r.json() };
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
+  async function pullStageTools() {
+    const base = apiBase();
+    if (!base) return { ok: false, offline: true };
+    try {
+      const r = await fetch(`${base}/stage_directions/tools`, { cache: 'no-store' });
+      if (!r.ok) return { ok: false, status: r.status };
+      const body = await r.json();
+      return { ok: true, tools: body.tools || [] };
     } catch {
       return { ok: false, offline: true };
     }
@@ -1070,6 +1290,14 @@
     pushSharedSoul,
     toggleSharedSoul,
     removeSharedSoul,
-    pullSharedWorld
+    pingSoulPresence,
+    beaconSoulPresence,
+    pullSharedWorld,
+    pullSharedMaps,
+    getSharedMap,
+    pushSharedMap,
+    deleteSharedMap,
+    pullStageDirections,
+    pullStageTools
   };
 })(window);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Play — Obscure Detritus Simulation</title>
-<link rel="stylesheet" href="../../shared/ui.css?v=2">
+<link rel="stylesheet" href="../../shared/ui.css?v=7">
 <style>
 #main { grid-template-columns: minmax(0, 1fr) 360px; }
 #work { display: grid; grid-template-rows: minmax(260px, 55%) 1fr; min-height: 0; overflow: hidden; }
@@ -161,6 +161,7 @@ dialog .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 1
       <a class="ui-btn" href="../mapgen/index.html" style="text-decoration:none">MapGen</a>
       <a class="ui-btn" href="../soulmoulder/index.html" style="text-decoration:none">Souls</a>
       <a class="ui-btn" href="../worldeater/index.html" style="text-decoration:none">World</a>
+      <a class="ui-btn" href="../orchestrator/index.html" style="text-decoration:none">Orchestrator</a>
       <a class="ui-btn" href="../tutorial/index.html" style="text-decoration:none">Tutorial</a>
     </div>
     <div style="color:var(--value);font-weight:600;" id="hdrSession">Play</div>
@@ -283,8 +284,8 @@ dialog .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 1
   </div>
 </div>
 
-<script src="../../shared/mask_v3.js?v=2"></script>
-<script src="../../shared/session.js?v=6"></script>
+<script src="../../shared/mask_v3.js?v=3"></script>
+<script src="../../shared/session.js?v=7"></script>
 <script>
 // ============================================================================
 // STATE, MODEL CATALOG & PRICING ($ per 1M input / output tokens)
@@ -652,6 +653,22 @@ function buildAgentSpatialPerception(ag) {
   }
   const unvisitedZones = Object.values(sim.topology.zones).filter(z => !ag.visitedZones.has(z.id)).map(z => z.name);
 
+  // Wall graffiti & pianos on this floor
+  const visibleGraffiti = [];
+  for (const [gk, gTxt] of Object.entries(sim.graffiti || {})) {
+    const parts = gk.split(',').map(Number);
+    const gx = parts[0], gy = parts[1], gf = parts.length >= 3 ? (parts[2] | 0) : 0;
+    if (gf !== f || !gTxt) continue;
+    const dist = Math.hypot(gx - ag.x, gy - ag.y);
+    if (dist <= 7) visibleGraffiti.push(`Wall (${gx},${gy}): "${gTxt}"`);
+  }
+  const nearbyPianos = (sim.pianos || [])
+    .filter(p => (p.floor | 0) === f && Math.hypot(p.x - ag.x, p.y - ag.y) <= 8)
+    .map(p => {
+      const dist = Math.hypot(p.x - ag.x, p.y - ag.y);
+      return `Upright Piano at (${p.x},${p.y}) [${dist <= 1.85 ? 'WITHIN REACH — playable' : Math.round(dist) + ' tiles away'}]`;
+    });
+
   return {
     zoneName: zone ? zone.name : `Floor F${f}`,
     expPct,
@@ -660,6 +677,8 @@ function buildAgentSpatialPerception(ag) {
     unseenEnts,
     visibleObjs,
     remoteObjs,
+    visibleGraffiti,
+    nearbyPianos,
     exits,
     unvisitedZones
   };
@@ -777,6 +796,23 @@ function initSim() {
   worldData = ODSession.getEffectiveWorld(sess);
   const d = sess.director || ODSession.defaultDirector();
   const objects = (mapData.objects || []).map(o => ({ ...o, floor: o.floor | 0, carriedBy: null }));
+  // Turn MapGen floor notes into pickable note objects so agents can read & pick them up
+  for (const [nk, nTxt] of Object.entries(mapData.notes || {})) {
+    if (!String(nTxt || '').trim()) continue;
+    const parts = nk.split(',').map(Number);
+    const nx = parts[0] | 0, ny = parts[1] | 0, nf = parts.length >= 3 ? (parts[2] | 0) : 0;
+    objects.push({
+      id: 'note_' + nk.replace(/,/g, '_'),
+      x: nx, y: ny, floor: nf,
+      name: `note (${nx},${ny})`,
+      glyph: '⌖',
+      walkable: true, pickable: true, interactive: true,
+      description: String(nTxt).trim(),
+      carriedBy: null
+    });
+  }
+  const graffiti = { ...(mapData.graffiti || {}) };
+  const pianos = (mapData.pianos || []).map(p => ({ x: p.x | 0, y: p.y | 0, floor: p.floor | 0 }));
   const floors = getSortedFloors();
   const baseFloor = floors.some(e => e.f === 0) ? 0 : (floors[0]?.f || 0);
   const baseWalkables = getWalkableCells(objects, baseFloor);
@@ -839,6 +875,8 @@ function initSim() {
     act: (d.acts && d.acts[0]) || 'Act I: The Calibration',
     narratorSoul,
     objects,
+    graffiti,
+    pianos,
     agents,
     manifested: Object.keys(agents),
     topology: buildSpatialTopology(objects),
@@ -1749,12 +1787,13 @@ Always use: ${p.include || 'any'} | Never use: ${p.exclude || 'none'}
 Hard Constraints: ${negStr}
 
 SHARED WORLD KNOWLEDGE:
-${worldFactsStr}
+${worldFactsStr}${stageRulesStr ? '\n\nORCHESTRATOR STAGE RULES:\n' + stageRulesStr : ''}
 
 STRICT REALISM RULES:
 - Respect physical state: DEAD or UNCONSCIOUS characters CANNOT reply to you; you may mourn, inspect, loot, or react to their body.
 - You only directly see entities/objects in your VISIBLE line-of-sight; to reach objects on another floor or unexplored rooms, set "move_to" to "explore", "stairs", "upstairs", an object name, or an entity name.
 - You can only pick up a pickable object when it is WITHIN REACH (otherwise move toward it first).
+- If a piano is WITHIN REACH, you may set "play_piano" to a short musical phrase (e.g. "minor chord"). If standing next to a wall, you may set "spray_graffiti" to a short message (max 40 chars).
 - Do NOT include <thought> tags outside the JSON.
 
 Respond ONLY with a valid JSON object:
@@ -1768,6 +1807,8 @@ Respond ONLY with a valid JSON object:
   "target": "entity name, object name, or Room",
   "pickup_object": "exact name of a pickable object WITHIN REACH, or null",
   "drop_object": "exact name of a held object to drop, or null",
+  "spray_graffiti": "optional <=40 char text to spray on an adjacent wall, or null",
+  "play_piano": "optional short musical phrase if a piano is WITHIN REACH, or null",
   "relation_note": "optional brief update on how you now feel about target, or null"
 }`;
 
@@ -1776,7 +1817,7 @@ ${ag.justEntered ? 'STAGE CUE: You have JUST burst back ON-STAGE from the wings!
 ACTIVE CHAMBER REALITIES:\n- ${activeEffectsStr}
 VISIBLE IN LINE OF SIGHT:\n${perc.visibleEnts.length ? perc.visibleEnts.map(s => '- ' + s).join('\n') : '- (No entities in direct line of sight)'}
 ${perc.nearbyEnts.length ? 'NEARBY / BEHIND WALLS: ' + perc.nearbyEnts.join('; ') + '\n' : ''}${perc.unseenEnts.length ? 'OUT OF SIGHT / OTHER FLOORS: ' + perc.unseenEnts.join('; ') + '\n' : ''}VISIBLE OBJECTS:\n${perc.visibleObjs.length ? perc.visibleObjs.map(s => '- ' + s).join('\n') : '- (None in sight)'}
-${perc.remoteObjs.length ? 'KNOWN OBJECTS ELSEWHERE: ' + perc.remoteObjs.join('; ') + '\n' : ''}EXITS & STAIRS: ${perc.exits.join(', ') || 'None'}
+${perc.visibleGraffiti.length ? 'WALL GRAFFITI NEARBY:\n' + perc.visibleGraffiti.map(s => '- ' + s).join('\n') + '\n' : ''}${perc.nearbyPianos.length ? 'PIANOS NEARBY:\n' + perc.nearbyPianos.map(s => '- ' + s).join('\n') + '\n' : ''}${perc.remoteObjs.length ? 'KNOWN OBJECTS ELSEWHERE: ' + perc.remoteObjs.join('; ') + '\n' : ''}EXITS & STAIRS: ${perc.exits.join(', ') || 'None'}
 UNEXPLORED ZONES: ${perc.unvisitedZones.join(', ') || 'All zones visited'}
 CURRENT STAGE EVENT: ${narratorCue?.event_text || 'None'}
 SHORT-TERM MEMORY (recent direct perceptions):\n${stmStr}
@@ -1874,6 +1915,27 @@ Output JSON:`;
 
       if (parsed.relation_note && parsed.target && sim.agents[String(parsed.target).toUpperCase()]) {
         ag.dynamicRelations[String(parsed.target).toUpperCase()] = String(parsed.relation_note).slice(0, 120);
+      }
+
+      // Optional MapGen interactions: Spray Graffiti on adjacent wall & Play Piano
+      if (parsed.spray_graffiti && String(parsed.spray_graffiti).trim()) {
+        const gTxt = String(parsed.spray_graffiti).trim().slice(0, 40);
+        const fCur = ag.floor | 0;
+        const adjWalls = [[0,-1],[1,0],[0,1],[-1,0]].map(([dx,dy]) => [ag.x + dx, ag.y + dy]).filter(([wx,wy]) => tileAt(wx, wy, fCur) === 1);
+        if (adjWalls.length) {
+          const [wx, wy] = adjWalls[0];
+          sim.graffiti[`${wx},${wy},${fCur}`] = gTxt;
+          combinedNote = (combinedNote ? combinedNote + '; ' : '') + `sprayed "${gTxt}" on wall (${wx},${wy})`;
+        }
+      }
+      if (parsed.play_piano && String(parsed.play_piano).trim()) {
+        const nearPiano = (sim.pianos || []).find(p => (p.floor | 0) === (ag.floor | 0) && Math.hypot(p.x - ag.x, p.y - ag.y) <= 2.2);
+        if (nearPiano) {
+          playPianoChord();
+          const phrase = String(parsed.play_piano).trim().slice(0, 60);
+          combinedNote = (combinedNote ? combinedNote + '; ' : '') + `played piano (${phrase})`;
+          broadcastPerception(`${id} plays the upright piano: ${phrase}`, { x: nearPiano.x, y: nearPiano.y, floor: nearPiano.floor }, { importance: 6, kind: 'heard', excludeId: id });
+        }
       }
 
       // Encode turn into agent's own STM/LTM AND broadcast spatially to nearby witnesses!
@@ -2678,6 +2740,70 @@ function drawObject3D(o, fy, isSel) {
   ctx.fillText(`[${o.glyph}] ${o.name.toUpperCase()}`, top.sx, top.sy);
 }
 
+// Sober 3D upright piano + WebAudio chord synth + 3D Wall Graffiti renderer
+let stageRulesStr = '';
+ODSession.pullStageDirections().then(res => {
+  if (res.ok && res.data && res.data.files) {
+    const parts = [];
+    if (res.data.files['rules.md']) parts.push(res.data.files['rules.md'].slice(0, 900));
+    if (res.data.files['orchestrator.md']) parts.push(res.data.files['orchestrator.md'].slice(0, 600));
+    stageRulesStr = parts.join('\n').trim();
+  }
+}).catch(() => {});
+
+let _pianoCtx = null;
+function playPianoChord() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!_pianoCtx) _pianoCtx = new AC();
+    if (_pianoCtx.state === 'suspended') _pianoCtx.resume();
+    const now = _pianoCtx.currentTime;
+    const chords = [[220, 261.63, 329.63], [196, 246.94, 293.66], [174.61, 220, 261.63], [246.94, 293.66, 369.99]];
+    const freqs = chords[Math.floor(Math.random() * chords.length)];
+    freqs.forEach((f, idx) => {
+      const osc = _pianoCtx.createOscillator();
+      const gain = _pianoCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now + idx * 0.05);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.07, now + idx * 0.05 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + idx * 0.05 + 1.4);
+      osc.connect(gain); gain.connect(_pianoCtx.destination);
+      osc.start(now + idx * 0.05); osc.stop(now + idx * 0.05 + 1.45);
+    });
+  } catch {}
+}
+
+function drawPiano3D(p, fy) {
+  const dpr = devicePixelRatio || 1;
+  const cab = { top: '#2b2b2b', ns: '#1d1d1d', ew: '#141414' };
+  const keys = { top: '#e4e4e4', ns: '#b4b4b4', ew: '#888888' };
+  drawSolidBox(p.x - 0.36, fy, p.y - 0.24, p.x + 0.36, fy + 0.72, p.y + 0.08, cab, '#666', 0.9);
+  drawSolidBox(p.x - 0.34, fy + 0.36, p.y + 0.08, p.x + 0.34, fy + 0.44, p.y + 0.26, keys, '#999', 0.8);
+  const top = project(p.x, fy + 0.84, p.y);
+  ctx.fillStyle = '#e0e0e0';
+  ctx.textAlign = 'center';
+  ctx.font = `bold ${8.2 * dpr}px Menlo, monospace`;
+  ctx.fillText('♪ PIANO', top.sx, top.sy);
+}
+
+function drawGraffiti3D(x, y, fy, text) {
+  const dpr = devicePixelRatio || 1;
+  const pt = project(x, fy + 1.08, y);
+  ctx.save();
+  ctx.font = `bold ${8.2 * dpr}px Menlo, monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  const label = `ﾒ "${String(text).slice(0, 26)}"`;
+  const tw = ctx.measureText(label).width + 8 * dpr;
+  ctx.fillStyle = 'rgba(0,0,0,0.75)';
+  ctx.fillRect(pt.sx - tw / 2, pt.sy - 12 * dpr, tw, 12 * dpr);
+  ctx.fillStyle = '#e0c050';
+  ctx.fillText(label, pt.sx, pt.sy - 2 * dpr);
+  ctx.restore();
+}
+
 function getTowerGridPos(maxFloor) {
   if (!sim || !mapData) return { x: 8, y: 6, floor: maxFloor || 0 };
   const onTop = sim.objects.find(o => !o.carriedBy && (o.floor | 0) === maxFloor && /chronometer|clock|tower|bell/i.test(o.name));
@@ -2829,6 +2955,20 @@ function drawScene() {
       }
     });
 
+    (sim.pianos || []).forEach(p => {
+      if ((p.floor | 0) === f) {
+        items.push({ kind: 'piano', p, fy, depth: project(p.x, fy + 0.35, p.y).depth });
+      }
+    });
+
+    for (const [gk, gTxt] of Object.entries(sim.graffiti || {})) {
+      const parts = gk.split(',').map(Number);
+      const gx = parts[0], gy = parts[1], gf = parts.length >= 3 ? (parts[2] | 0) : 0;
+      if (gf === f && gTxt) {
+        items.push({ kind: 'graffiti', x: gx, y: gy, fy, text: gTxt, depth: project(gx, fy + 0.9, gy).depth - 0.05 });
+      }
+    }
+
     Object.values(sim.agents).forEach(ag => {
       const agFloor = floorEntries.length === 1 ? f : ag.renderFloor;
       if (agFloor === f) {
@@ -2855,6 +2995,10 @@ function drawScene() {
       } else if (it.kind === 'obj') {
         const isSel = selected && selected.type === 'object' && selected.id === it.o.id;
         drawObject3D(it.o, it.fy, isSel);
+      } else if (it.kind === 'piano') {
+        drawPiano3D(it.p, it.fy);
+      } else if (it.kind === 'graffiti') {
+        drawGraffiti3D(it.x, it.y, it.fy, it.text);
       } else if (it.kind === 'agent') {
         // Pass 1 (Depth-sorted inside scene): full-opacity mask & shadow on the floor slab.
         const ag = it.ag;

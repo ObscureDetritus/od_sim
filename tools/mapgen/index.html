@@ -4,16 +4,63 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MapGen</title>
-<link rel="stylesheet" href="../../shared/ui.css?v=2">
+<link rel="stylesheet" href="../../shared/ui.css?v=7">
 <style>
-#brush button { justify-content: center; padding: 0 10px; }
-@media (max-width: 1000px) { #brush .lbl { display: none; } #brush button { padding: 0 9px; } }
-.chipglyph { width: 12px; height: 12px; display: block; }
+#main { grid-template-columns: 40px 1fr 310px; }
+#main.anim { transition: grid-template-columns .2s ease; }
+#main.nopanel { grid-template-columns: 40px 1fr 0px; }
+#side { min-width: 0; overflow-x: hidden; }
+#side > * { min-width: 310px; }
+#main.nopanel #side { border-left-color: transparent; }
+#strip { border-right: 1px solid var(--edge); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; overflow-y: auto; }
+#strip .grp { display: flex; flex-direction: column; gap: 2px; }
+#strip button { width: 30px; height: 30px; padding: 0; display: flex; align-items: center; justify-content: center;
+  background: transparent; border: 1px solid transparent; border-radius: 2px; color: var(--text); }
+#strip button:hover { background: var(--button-hover); }
+#strip button.on { background: var(--accent); color: var(--on-accent); }
+#strip #brush button.on { background: transparent; border-color: var(--value); }
+#strip #specials button.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+#strip hr { width: 22px; border: 0; border-top: 1px solid var(--edge); margin: 4px 0; }
+#strip #bPanel { margin-top: auto; }
+.chipglyph { width: 18px; height: 18px; display: block; }
 #work { background: transparent; position: relative; overflow: hidden; min-width: 0; }
 #work canvas { display: block; }
+#toolbar { grid-template-columns: auto 0 minmax(0, 1fr); }
+#toolbar .slash { color: var(--text-dim); padding: 0 2px; }
+#fName { min-width: 90px; max-width: 200px; width: 140px; background: transparent; border: 1px solid transparent; border-radius: 2px;
+  color: var(--text); font: inherit; padding: 3px 5px; text-overflow: ellipsis; }
+#fName:hover { border-color: var(--edge); }
+#fName:focus { border-color: var(--value); outline: none; background: #0a0a0a; }
+#fName::placeholder { color: var(--text-dim); font-style: italic; }
+/* popovers for wall graffiti and floor notes */
+.pop { position: absolute; z-index: 5; display: none; background: #0a0a0a; border: 1px solid var(--edge); border-radius: 2px;
+  padding: 8px; box-shadow: 0 6px 22px rgba(0,0,0,.7); width: 270px; }
+.pop.open { display: block; }
+.pop .hd { display: flex; justify-content: space-between; gap: 8px; color: var(--text-dim); font-size: 11px; margin-bottom: 5px; }
+.pop input, .pop textarea { width: 100%; box-sizing: border-box; }
+.pop textarea { min-height: 60px; resize: vertical; font: inherit; }
+.pop .ft { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 6px; color: var(--text-dim); font-size: 11px; }
+/* gallery dialog */
+dialog.dlg { background: #0a0a0a; color: var(--text); border: 1px solid var(--edge); border-radius: 2px; padding: 14px 16px 12px;
+  width: min(440px, calc(100vw - 32px)); box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+dialog.dlg::backdrop { background: rgba(0,0,0,.6); }
+dialog.dlg h2 { margin: 0 0 8px; font-size: inherit; color: var(--value); font-weight: 600; }
+dialog.dlg p { margin: 0 0 12px; color: var(--text-dim); line-height: 1.35; }
+dialog.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; }
+#mapList { max-height: min(50vh, 360px); overflow-y: auto; display: flex; flex-direction: column; border: 1px solid var(--edge); }
+#mapList .map { display: grid; grid-template-columns: minmax(0, 1fr) 22px; align-items: center; border-bottom: 1px solid #161616; }
+#mapList .map:last-child { border-bottom: 0; }
+#mapList .pick { all: unset; display: flex; gap: 8px; min-width: 0; padding: 6px 8px; cursor: pointer; }
+#mapList .pick:hover { background: var(--well-hover); }
+#mapList .name { color: var(--value); white-space: nowrap; }
+#mapList .meta { color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mapList .x { width: 22px; height: 22px; padding: 0; background: transparent; border: 0; color: var(--text-dim); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+#mapList .x:hover { background: var(--button-hover); color: var(--text); }
+#mapList .empty { padding: 10px 8px; color: var(--text-dim); }
+/* side panel controls */
 #text { margin: 0; padding: 6px 8px; background: var(--well); border: 1px solid var(--well-border); border-radius: 2px;
   font: 11px/1 var(--mono); color: var(--ink); white-space: pre; overflow-x: auto; user-select: text; }
-.obj-list { display: flex; flex-direction: column; gap: 3px; max-height: 180px; overflow-y: auto; }
+.obj-list { display: flex; flex-direction: column; gap: 3px; max-height: 160px; overflow-y: auto; }
 .obj-item { display: grid; grid-template-columns: 20px 1fr auto 20px; gap: 6px; align-items: center;
   padding: 3px 5px; background: var(--well); border: 1px solid var(--edge); border-radius: 2px; cursor: pointer; }
 .obj-item:hover { background: var(--well-hover); }
@@ -29,75 +76,112 @@
 .hint { font-size: 10.5px; color: var(--text-dim); line-height: 1.35; }
 .preset-bar { display: flex; flex-wrap: wrap; gap: 4px; }
 .preset-bar button { font-size: 10.5px; height: 20px; padding: 0 6px; }
+#sWall { color: var(--draft); max-width: 28%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute">
   <symbol id="i-home" viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/></symbol>
-  <symbol id="i-new" viewBox="0 0 16 16"><path d="M4 1.5h5.5L12.5 4.5V14.5H4z M9.5 1.5v3h3"/></symbol>
-  <symbol id="i-open" viewBox="0 0 16 16"><path d="M1.5 4.5v8.5h13V6H7.5L6 4.5z M1.5 4.5V3h4l1 1.5"/></symbol>
-  <symbol id="i-undo" viewBox="0 0 16 16"><path d="M5 3.5L2 6.5l3 3 M2 6.5h7.5a4 4 0 0 1 0 8H7"/></symbol>
-  <symbol id="i-redo" viewBox="0 0 16 16"><path d="M11 3.5l3 3-3 3 M14 6.5H6.5a4 4 0 0 0 0 8H9"/></symbol>
-  <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 2v8 M4.5 7L8 10.5 11.5 7 M2.5 13.5h11"/></symbol>
   <symbol id="i-chev" viewBox="0 0 12 12"><path d="M4.5 3L7.5 6 4.5 9"/></symbol>
   <symbol id="i-minus" viewBox="0 0 12 12"><path d="M3 6h6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 12 12"><path d="M3 6h6 M6 3v6"/></symbol>
-  <symbol id="i-pencil" viewBox="0 0 16 16"><path d="M10.5 2.5l3 3-8 8H2.5v3h0v-3z M9 4l3 3"/></symbol>
+  <symbol id="i-select" viewBox="0 0 16 16"><path d="M3.5 2l9 6.2-4 .8 2.3 4.6-1.6.8L6.9 9.8 3.5 12.6z"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 16 16"><path d="M10.5 2.5l3 3-8 8H2.5v-3z M9 4l3 3"/></symbol>
   <symbol id="i-rect" viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="9"/></symbol>
   <symbol id="i-room" viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="9"/><rect x="5" y="6" width="6" height="4"/></symbol>
   <symbol id="i-fill" viewBox="0 0 16 16"><path d="M3 8.5L8 3.5l5 5-5 5z M12.5 11.5c0 1 .7 1.6 1 2"/></symbol>
   <symbol id="i-obj" viewBox="0 0 16 16"><path d="M8 2L13.5 5v6L8 14 2.5 11V5z M8 8v6 M8 8L13.5 5 M8 8L2.5 5"/></symbol>
-  <symbol id="i-save" viewBox="0 0 16 16"><path d="M3 2h8l2 2v10H3z M5.5 2v4h5V2 M5 14v-4h6v4"/></symbol>
+  <symbol id="i-spray" viewBox="0 0 16 16"><rect x="3.5" y="6.5" width="6" height="8" rx="1"/><path d="M5 6.5V4.5h3v2 M8 4.5h1.5"/><g stroke-width="1.6"><path d="M11.5 3.2h0 M13.6 2.2h0 M13.2 4.6h0 M14.8 5.8h0 M12.2 6.6h0"/></g></symbol>
+  <symbol id="i-note" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4"/><path d="M8 1.5v13 M1.5 8h13"/></symbol>
+  <symbol id="i-piano" viewBox="0 0 16 16"><rect x="1.5" y="4.5" width="13" height="7"/><path d="M4.5 4.5v7 M7.5 4.5v7 M10.5 4.5v7"/><path d="M3.6 4.5h1.8v3.6H3.6z M6.6 4.5h1.8v3.6H6.6z M9.6 4.5h1.8v3.6H9.6z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2 M8 12.5v2 M1.5 8h2 M12.5 8h2 M3.4 3.4l1.4 1.4 M11.2 11.2l1.4 1.4 M3.4 12.6l1.4-1.4 M11.2 4.8l1.4-1.4"/><circle cx="8" cy="8" r="4.6"/></symbol>
   <symbol id="i-x" viewBox="0 0 12 12"><path d="M3.5 3.5l5 5 M8.5 3.5l-5 5"/></symbol>
 </svg>
+
+<dialog class="dlg" id="dOpen">
+  <h2>Shared Maps Gallery</h2>
+  <p>Maps saved on the server. Click one to open it.</p>
+  <div id="mapList"></div>
+  <div class="btns"><button class="ui-btn" id="bCloseOpen">Close</button></div>
+</dialog>
 
 <div id="app">
   <div id="toolbar">
     <div class="l">
-      <a class="tool" href="../../index.html" title="All tools"><svg class="i"><use href="#i-home"/></svg></a>
+      <a class="tool home" href="../../index.html" title="All tools"><svg class="i"><use href="#i-home"/></svg></a>
       <div class="vsep"></div>
-      <button class="tool" id="bNew" title="New map"><svg class="i"><use href="#i-new"/></svg></button>
-      <button class="tool" id="bOpen" title="Open .json or .txt"><svg class="i"><use href="#i-open"/></svg></button>
-      <div class="vsep"></div>
-      <button class="tool" id="bUndo" title="Undo (⌘Z)"><svg class="i"><use href="#i-undo"/></svg></button>
-      <button class="tool" id="bRedo" title="Redo (⇧⌘Z)"><svg class="i"><use href="#i-redo"/></svg></button>
-      <input type="file" id="file" accept=".json,.txt" hidden>
+      <div class="title" id="title">MapGen</div>
+      <span class="slash">/</span>
+      <input id="fName" maxlength="60" placeholder="untitled" spellcheck="false" autocomplete="off" title="Map name (saved in Gallery & Session)">
     </div>
-    <div class="seg" id="brush"></div>
+    <div></div>
     <div class="r">
-      <button class="ui-btn" id="bLoadSess" title="Load map from active Session">Load Session</button>
-      <button class="ui-btn" id="bSaveSess" title="Save this map + objects to active Session for Play"><svg class="i s"><use href="#i-save"/></svg>Save Session</button>
+      <button class="ui-btn" id="bNew" title="New blank map">New</button>
+      <button class="ui-btn" id="bOpen" title="Import .json or .txt">Import</button>
+      <input type="file" id="file" accept=".json,.txt" hidden>
+      <button class="ui-btn" id="bGallery" title="Browse shared maps on the server">Gallery</button>
+      <button class="ui-btn" id="bLoadSess" title="Load active Play Session map">Session</button>
+      <button class="ui-btn primary" id="bSaveSess" title="Save to Session & Shared Server (Ctrl+S)">Save</button>
+      <button class="ui-btn" id="bUndo" title="Undo (Ctrl+Z)">Undo</button>
+      <button class="ui-btn" id="bRedo" title="Redo (Shift+Ctrl+Z)">Redo</button>
       <a class="ui-btn" href="../play/index.html" title="Open 3D Simulation" style="text-decoration:none">Play →</a>
-      <div class="vsep"></div>
-      <button class="ui-btn primary" id="bExport"><svg class="i"><use href="#i-down"/></svg>Export</button>
+      <button class="ui-btn" id="bExport">Export</button>
       <div class="menu" id="mExport">
         <button data-x="copy">Copy text</button>
         <button data-x="txt">Download .txt</button>
-        <button data-x="json">Download .json (with objects)</button>
+        <button data-x="json">Download .json</button>
       </div>
     </div>
   </div>
 
   <div id="main">
-    <div id="work"><canvas id="cv"></canvas></div>
-    <div id="side">
-      <div class="section">
-        <div class="sec-head">Tool</div>
-        <div class="sec-body">
-          <div class="seg wide" id="tools">
-            <button data-t="pencil" title="Pencil (B) · right-drag erases"><svg class="i"><use href="#i-pencil"/></svg></button>
-            <button data-t="rect" title="Rectangle (R) · fills with the brush"><svg class="i"><use href="#i-rect"/></svg></button>
-            <button data-t="room" title="Room (M) · wall outline with floor inside"><svg class="i"><use href="#i-room"/></svg></button>
-            <button data-t="fill" title="Fill (F)"><svg class="i"><use href="#i-fill"/></svg></button>
-            <button data-t="object" title="Abstract Object (O) · click cell to place/select, right-click removes"><svg class="i"><use href="#i-obj"/></svg></button>
+    <div id="strip">
+      <div class="grp" id="tools">
+        <button data-t="select" title="Select (V) · click a cell to inspect/edit object, graffiti, note, or piano"><svg class="i"><use href="#i-select"/></svg></button>
+        <button data-t="pencil" title="Pencil (B) · right-drag erases"><svg class="i"><use href="#i-pencil"/></svg></button>
+        <button data-t="rect" title="Rectangle (R) · fills with tile brush"><svg class="i"><use href="#i-rect"/></svg></button>
+        <button data-t="room" title="Room (M) · wall outline with floor inside"><svg class="i"><use href="#i-room"/></svg></button>
+        <button data-t="fill" title="Fill (F)"><svg class="i"><use href="#i-fill"/></svg></button>
+      </div>
+      <hr>
+      <div class="grp" id="brush"></div>
+      <hr>
+      <div class="grp" id="specials">
+        <button data-t="object" title="Abstract Object (O) · place custom named object (walkable/pickable/interactive)"><svg class="i"><use href="#i-obj"/></svg></button>
+        <button data-t="graffiti" title="Wall Graffiti (W) · spray up to 40 chars on an exposed wall (ﾒ)"><svg class="i"><use href="#i-spray"/></svg></button>
+        <button data-t="note" title="Note (N) · place a pickable paper note on floor/corridor (⌖)"><svg class="i"><use href="#i-note"/></svg></button>
+        <button data-t="piano" title="Playable Piano (P) · place/remove an upright piano on floor/corridor"><svg class="i"><use href="#i-piano"/></svg></button>
+      </div>
+      <button id="bPanel" title="Show or hide side settings panel"><svg class="i"><use href="#i-cog"/></svg></button>
+    </div>
+
+    <div id="work">
+      <canvas id="cv"></canvas>
+      <!-- Wall Graffiti Popover -->
+      <div class="pop" id="wEdit">
+        <div class="hd"><span id="wWhere">Wall graffiti</span><span>Enter writes · Esc</span></div>
+        <input class="ui-field" id="wText" maxlength="40" placeholder="spray on wall (empty wipes)" autocomplete="off">
+        <div class="ft"><span id="wCount">0 / 40</span><button class="ui-btn" id="wSaveBtn">Write</button></div>
+      </div>
+      <!-- Note Popover -->
+      <div class="pop" id="nEdit">
+        <div class="hd"><span id="nWhere">Floor note</span><span>Esc cancels</span></div>
+        <textarea class="ui-field" id="nText" maxlength="2000" placeholder="Write a note left on the floor (empty removes)…"></textarea>
+        <div class="ft">
+          <button class="ui-btn" id="nArenaBtn" title="Fetch a random quote from Are.na npc-dialogues">Random Are.na</button>
+          <div style="display:flex;gap:4px;">
+            <button class="ui-btn" id="nDelBtn">Remove</button>
+            <button class="ui-btn primary" id="nSaveBtn">Save</button>
           </div>
         </div>
       </div>
+    </div>
 
+    <div id="side">
       <div class="section collapsible open" id="secObj">
         <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Abstract Object <span id="objModeTag" style="margin-left:auto;color:var(--text-dim);font-weight:400;font-size:10.5px;">brush</span></div>
         <div class="sec-body">
-          <div class="hint">Select the cube tool (O) and click any cell to place a custom named object. Right-click a cell to remove its object.</div>
+          <div class="hint">Cube tool (O): click cell to place custom object. Right-click removes.</div>
           <div class="preset-bar">
             <button class="ui-btn" data-op="table|T|0|0|1">table</button>
             <button class="ui-btn" data-op="book|B|1|1|1">book</button>
@@ -106,9 +190,9 @@
             <button class="ui-btn" data-op="tape|S|1|1|1">tape</button>
             <button class="ui-btn" data-op="blank|?|1|0|1">blank</button>
           </div>
-          <div class="row"><label title="Custom object name (e.g. table, book, lamp)">Name</label><input class="ui-field" id="oName" placeholder="table, book, bell..."></div>
-          <div class="row"><label title="1-2 char symbol shown on grid & 3D">Glyph</label><input class="ui-field" id="oGlyph" maxlength="2" placeholder="auto"></div>
-          <div class="row"><label title="Short note agents see when inspecting">Info</label><input class="ui-field" id="oDesc" placeholder="optional description..."></div>
+          <div class="row"><label>Name</label><input class="ui-field" id="oName" placeholder="table, book, bell..."></div>
+          <div class="row"><label>Glyph</label><input class="ui-field" id="oGlyph" maxlength="2" placeholder="auto"></div>
+          <div class="row"><label>Info</label><input class="ui-field" id="oDesc" placeholder="optional description..."></div>
           <div class="flags-row">
             <span class="flag-item"><button class="switch" id="swWalk"></button> Walkable</span>
             <span class="flag-item"><button class="switch" id="swPick"></button> Pickable</span>
@@ -125,25 +209,25 @@
       <div class="section">
         <div class="sec-head">Grid &amp; Floor</div>
         <div class="sec-body">
-          <div class="row slider"><label title="Columns (wheel over input or Alt+Wheel on canvas)">Width</label><input type="range" id="rW" min="4" max="64"><input class="ui-field num" id="nW"></div>
-          <div class="row slider"><label title="Rows (wheel over input or Alt+Wheel on canvas)">Height</label><input type="range" id="rH" min="4" max="64"><input class="ui-field num" id="nH"></div>
-          <div class="row"><label title="Shift+Mouse Wheel on canvas to switch floor">Floor</label>
+          <div class="row slider"><label>Width</label><input type="range" id="rW" min="4" max="64"><input class="ui-field num" id="nW"></div>
+          <div class="row slider"><label>Height</label><input type="range" id="rH" min="4" max="64"><input class="ui-field num" id="nH"></div>
+          <div class="row"><label>Floor</label>
             <div style="display:flex;align-items:center;gap:4px;">
               <button class="ui-btn" id="bFloorDn" title="Floor down (Shift+Wheel)">−</button>
-              <span id="lblFloor" style="min-width:44px;text-align:center;color:var(--value);font-weight:600;">F0</span>
+              <span id="lblFloor" style="min-width:38px;text-align:center;color:var(--value);font-weight:600;">F0</span>
               <button class="ui-btn" id="bFloorUp" title="Floor up (Shift+Wheel)">+</button>
               <span style="font-size:10px;color:var(--text-dim);margin-left:4px;">Shift+Wheel</span>
             </div>
           </div>
-          <div class="row"><label title="Show cell lines (G)">Lines</label><div><button class="switch" id="swGrid"></button></div></div>
-          <div class="hint">Wheel: zoom grid · Shift+Wheel: change floor · Alt+Wheel: resize grid · Space+drag: pan</div>
+          <div class="row"><label>Lines</label><div><button class="switch" id="swGrid"></button></div></div>
+          <div class="hint">Wheel: zoom · Shift+Wheel: floor · Alt+Wheel: resize · Space+drag: pan</div>
         </div>
       </div>
 
       <div class="section collapsible" id="secText">
         <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Text</div>
         <div class="sec-body">
-          <div class="row"><label title="Print every glyph twice so cells read square">Double</label><div><button class="switch" id="swDouble"></button></div></div>
+          <div class="row"><label>Double</label><div><button class="switch" id="swDouble"></button></div></div>
           <pre id="text"></pre>
         </div>
       </div>
@@ -154,16 +238,17 @@
     <div class="cell"><i class="led" id="led"></i><span id="sPos">–</span></div>
     <div class="cell" id="sCounts"></div>
     <div class="cell grow" id="sMsg" style="color:var(--value)"></div>
+    <div class="cell" id="sWall"></div>
     <div class="cell" id="sSize"></div>
     <div class="cell zoom">
       <button id="zOut" title="Zoom out"><svg class="i s"><use href="#i-minus"/></svg></button>
-      <span id="sZoom" title="Reset view (0) · scroll to pan · pinch or ⌘-scroll to zoom · space-drag to pan">100%</span>
+      <span id="sZoom" title="Reset view (0)">100%</span>
       <button id="zIn" title="Zoom in"><svg class="i s"><use href="#i-plus"/></svg></button>
     </div>
   </div>
 </div>
 
-<script src="../../shared/session.js?v=6"></script>
+<script src="../../shared/session.js?v=7"></script>
 <script>
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 // ---------------------------------------------------------------- model
@@ -177,18 +262,30 @@ const LOOK = { paper: '#000000', ink: '#aaaaaa', void: '#3a3a3a',
 const KEY = 'od.mapeditor.v3';
 
 let S = {
+  name: '',
   w: 16, h: 16, cells: new Array(256).fill(0),
   floors: null, activeFloor: 0,
   objects: [],
-  brush: 1, tool: 'pencil', grid: true, double: true, zoom: 1,
+  graffiti: {},   // { "x,y,f": "text" }
+  notes: {},      // { "x,y,f": "text" }
+  pianos: [],     // [{ x, y, floor }]
+  brush: 1, tool: 'pencil', grid: true, double: true, zoom: 1, panel: true,
 };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY)) || JSON.parse(localStorage.getItem('od.mapeditor.v2'));
-  if (saved && saved.cells) S = { ...S, w: saved.w, h: saved.h, cells: saved.cells,
+  if (saved && saved.cells) S = {
+    ...S,
+    name: saved.name || '',
+    w: saved.w, h: saved.h, cells: saved.cells,
     floors: saved.floors && typeof saved.floors === 'object' ? saved.floors : null,
     activeFloor: Number(saved.activeFloor || 0) | 0,
     objects: Array.isArray(saved.objects) ? saved.objects : [],
-    brush: saved.brush ?? 1, tool: saved.tool ?? 'pencil', grid: saved.grid ?? true, double: saved.double ?? true, zoom: saved.zoom ?? 1 };
+    graffiti: saved.graffiti && typeof saved.graffiti === 'object' ? saved.graffiti : {},
+    notes: saved.notes && typeof saved.notes === 'object' ? saved.notes : {},
+    pianos: Array.isArray(saved.pianos) ? saved.pianos : [],
+    brush: saved.brush ?? 1, tool: saved.tool ?? 'pencil',
+    grid: saved.grid ?? true, double: saved.double ?? true, zoom: saved.zoom ?? 1, panel: saved.panel ?? true
+  };
 } catch {}
 if (!S.floors) S.floors = { [String(S.activeFloor)]: S.cells };
 if (!S.floors[String(S.activeFloor)]) S.floors[String(S.activeFloor)] = S.cells;
@@ -197,30 +294,28 @@ const persist = () => { S.floors[String(S.activeFloor)] = S.cells; try { localSt
 
 let objBrush = { name: 'table', glyph: 'T', description: '', walkable: false, pickable: false, interactive: true };
 let selectedObjId = null;
-
+const fKey = (x, y, f = S.activeFloor) => `${x},${y},${f | 0}`;
 const at = (x, y) => (x < 0 || y < 0 || x >= S.w || y >= S.h) ? 0 : S.cells[y * S.w + x];
 const objAt = (x, y) => S.objects.find(o => (o.floor | 0) === (S.activeFloor | 0) && o.x === x && o.y === y) || null;
+const pianoAt = (x, y) => S.pianos.find(p => (p.floor | 0) === (S.activeFloor | 0) && p.x === x && p.y === y) || null;
+const graffitiAt = (x, y) => S.graffiti[fKey(x, y)] || (S.activeFloor === 0 ? S.graffiti[`${x},${y}`] : '') || '';
+const noteAt = (x, y) => S.notes[fKey(x, y)] || (S.activeFloor === 0 ? S.notes[`${x},${y}`] : '') || '';
 
 function setFloor(f) {
   f = Math.max(-3, Math.min(5, f | 0));
   if (f === S.activeFloor) return;
+  closePopovers();
   S.floors[String(S.activeFloor)] = S.cells;
   S.activeFloor = f;
-  if (!S.floors[String(f)] || S.floors[String(f)].length !== S.w * S.h) {
-    S.floors[String(f)] = new Array(S.w * S.h).fill(0);
-  }
+  if (!S.floors[String(f)] || S.floors[String(f)].length !== S.w * S.h) S.floors[String(f)] = new Array(S.w * S.h).fill(0);
   S.cells = S.floors[String(f)];
   selectedObjId = null;
-  syncFloorUI();
-  syncObjPanel();
-  changed();
+  syncFloorUI(); syncObjPanel(); changed();
   flash(`Switched to Floor F${f}`);
 }
-function syncFloorUI() {
-  if (typeof lblFloor !== 'undefined') lblFloor.textContent = `F${S.activeFloor}`;
-}
+function syncFloorUI() { if (typeof lblFloor !== 'undefined') lblFloor.textContent = `F${S.activeFloor}`; }
 
-// Walls: CP437 double lines that join to neighbouring walls and doors.
+// Walls: CP437 double lines
 const BOX = { 0: '■', 1: '║', 4: '║', 5: '║', 2: '═', 8: '═', 10: '═', 6: '╔', 12: '╗', 3: '╚', 9: '╝',
               7: '╠', 13: '╣', 14: '╦', 11: '╩', 15: '╬' };
 function exposed(x, y) {
@@ -232,6 +327,7 @@ function wallMask(x, y) {
   return (joins(x, y - 1) ? 1 : 0) | (joins(x + 1, y) ? 2 : 0) | (joins(x, y + 1) ? 4 : 0) | (joins(x - 1, y) ? 8 : 0);
 }
 function cellLook(x, y) {
+  if (pianoAt(x, y)) return ['♪', 'object', false];
   const o = objAt(x, y);
   if (o) return [(o.glyph || o.name[0] || '?')[0], 'object', false];
   const t = TYPES[at(x, y)];
@@ -247,13 +343,20 @@ function cellLook(x, y) {
 
 // ---------------------------------------------------------------- undo
 const undo = [], redo = [];
-const snap = () => ({ cells: S.cells.slice(), objects: JSON.parse(JSON.stringify(S.objects)) });
+const snap = () => ({
+  cells: S.cells.slice(),
+  objects: JSON.parse(JSON.stringify(S.objects)),
+  graffiti: { ...S.graffiti },
+  notes: { ...S.notes },
+  pianos: JSON.parse(JSON.stringify(S.pianos))
+});
 function checkpoint() { undo.push(snap()); if (undo.length > 200) undo.shift(); redo.length = 0; syncUndo(); }
 function restore(from, to) {
   if (!from.length) return;
   to.push(snap());
   const st = from.pop();
   S.cells = st.cells; S.objects = st.objects;
+  S.graffiti = st.graffiti || {}; S.notes = st.notes || {}; S.pianos = st.pianos || [];
   if (selectedObjId && !S.objects.some(o => o.id === selectedObjId)) selectedObjId = null;
   syncObjPanel(); changed(); syncUndo();
 }
@@ -300,6 +403,23 @@ function drawTile(c, t, mask, x, y, w, h) {
   path(); c.strokeStyle = col; c.lineWidth = gap + lw; c.stroke();
   path(); c.strokeStyle = LOOK.paper; c.lineWidth = Math.max(.5, gap - lw); c.stroke();
   c.restore();
+}
+
+function drawPianoIcon(c, x, y, w, h) {
+  const pad = Math.max(2, Math.round(Math.min(w, h) * 0.14));
+  const px = x + pad, py = y + pad, pw = Math.max(4, w - pad * 2), ph = Math.max(4, h - pad * 2);
+  c.fillStyle = '#e5e5e5';
+  c.fillRect(px, py, pw, ph);
+  c.strokeStyle = '#000';
+  c.lineWidth = 1;
+  c.strokeRect(px + .5, py + .5, pw - 1, ph - 1);
+  // Black keys
+  c.fillStyle = '#111';
+  const keys = 3;
+  for (let i = 0; i < keys; i++) {
+    const kx = px + Math.round((i + 0.65) * pw / (keys + 1));
+    c.fillRect(kx, py + 1, Math.max(2, Math.round(pw * 0.16)), Math.round(ph * 0.56));
+  }
 }
 
 // ---------------------------------------------------------------- main canvas
@@ -351,7 +471,7 @@ function draw() {
     drawTile(ctx, t, t === 'wall' ? wallMask(x, y) : 15, gx(x), gy(y), gx(x + 1) - gx(x), gy(y + 1) - gy(y));
   }
 
-  // Subtle ghost of floor below for vertical alignment
+  // Ghost of floor below
   const below = S.floors[String(S.activeFloor - 1)];
   if (below && below.length === S.w * S.h) {
     ctx.fillStyle = 'rgba(255,255,255,.04)';
@@ -360,7 +480,14 @@ function draw() {
     }
   }
 
-  // Draw Abstract Objects on active floor
+  // Draw Pianos on active floor
+  S.pianos.forEach(p => {
+    if ((p.floor | 0) !== (S.activeFloor | 0)) return;
+    if (p.x < 0 || p.y < 0 || p.x >= S.w || p.y >= S.h) return;
+    drawPianoIcon(ctx, gx(p.x), gy(p.y), gx(p.x + 1) - gx(p.x), gy(p.y + 1) - gy(p.y));
+  });
+
+  // Draw Levi's Abstract Objects on active floor
   S.objects.forEach(o => {
     if ((o.floor | 0) !== (S.activeFloor | 0)) return;
     if (o.x < 0 || o.y < 0 || o.x >= S.w || o.y >= S.h) return;
@@ -385,10 +512,34 @@ function draw() {
     }
   });
 
+  // Draw Graffiti (ﾒ yellow on walls) & Notes (⌖ blue on floor/corridor/wall)
+  if (cell >= 6) {
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = LOOK.paper;
+    for (let y = 0; y < S.h; y++) for (let x = 0; x < S.w; x++) {
+      const gTxt = graffitiAt(x, y);
+      const nTxt = noteAt(x, y);
+      if (gTxt && at(x, y) === 1 && exposed(x, y)) {
+        ctx.font = `bold ${Math.round(cell * (nTxt ? .65 : .9))}px ${FONT}`;
+        ctx.fillStyle = css('--draft') || '#e0c050';
+        const cx = ox + (x + .5 + (nTxt ? .2 : 0)) * cell, cy = oy + (y + .53) * cell;
+        ctx.strokeText('ﾒ', cx, cy); ctx.fillText('ﾒ', cx, cy);
+      }
+      if (nTxt) {
+        ctx.font = `bold ${Math.round(cell * (gTxt ? .55 : .8))}px ${FONT}`;
+        ctx.fillStyle = '#5c8cff';
+        const cx = ox + (x + .5 - (gTxt ? .2 : 0)) * cell, cy = oy + (y + .53) * cell;
+        ctx.strokeText('⌖', cx, cy); ctx.fillText('⌖', cx, cy);
+      }
+    }
+    ctx.restore();
+  }
+
   if (S.grid && cell >= 5) {
     ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 1; ctx.beginPath();
-    for (let x = x0; x <= x1; x++) { const px = gx(x) + .5; ctx.moveTo(px, 0); ctx.lineTo(px, CH); }
-    for (let y = y0; y <= y1; y++) { const py = gy(y) + .5; ctx.moveTo(0, py); ctx.lineTo(CW, py); }
+    for (let x = 1; x < S.w; x++) { const px = gx(x) + .5; ctx.moveTo(px, gy(0)); ctx.lineTo(px, gy(S.h)); }
+    for (let y = 1; y < S.h; y++) { const py = gy(y) + .5; ctx.moveTo(gx(0), py); ctx.lineTo(gx(S.w), py); }
     ctx.stroke();
   }
   ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
@@ -403,6 +554,77 @@ function draw() {
   }
 }
 
+// ---------------------------------------------------------------- popovers (graffiti & notes)
+let editCell = null;
+function positionPop(el, x, y) {
+  const px = Math.min(Math.max(8, ox + (x + 1) * cell + 6), Math.max(8, CW - 282));
+  const py = Math.min(Math.max(8, oy + y * cell), Math.max(8, CH - 150));
+  el.style.left = px + 'px'; el.style.top = py + 'px';
+}
+function closePopovers() {
+  wEdit.classList.remove('open');
+  nEdit.classList.remove('open');
+  editCell = null;
+}
+function openGraffitiEdit(x, y) {
+  closePopovers();
+  editCell = [x, y];
+  wWhere.textContent = `Wall (${x},${y}) F${S.activeFloor}`;
+  wText.value = graffitiAt(x, y);
+  wCount.textContent = `${wText.value.length} / 40`;
+  positionPop(wEdit, x, y);
+  wEdit.classList.add('open');
+  wText.focus(); wText.select();
+}
+function saveGraffitiEdit() {
+  if (!editCell) return;
+  const [x, y] = editCell;
+  const val = wText.value.trim().slice(0, 40);
+  checkpoint();
+  const k = fKey(x, y);
+  delete S.graffiti[`${x},${y}`];
+  if (val) S.graffiti[k] = val; else delete S.graffiti[k];
+  closePopovers(); changed();
+}
+wText.oninput = () => { wCount.textContent = `${wText.value.length} / 40`; };
+wText.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveGraffitiEdit(); } if (e.key === 'Escape') closePopovers(); };
+wSaveBtn.onclick = saveGraffitiEdit;
+
+function openNoteEdit(x, y) {
+  closePopovers();
+  editCell = [x, y];
+  nWhere.textContent = `Note (${x},${y}) F${S.activeFloor}`;
+  nText.value = noteAt(x, y);
+  positionPop(nEdit, x, y);
+  nEdit.classList.add('open');
+  nText.focus();
+}
+function saveNoteEdit() {
+  if (!editCell) return;
+  const [x, y] = editCell;
+  const val = nText.value.trim().slice(0, 2000);
+  checkpoint();
+  const k = fKey(x, y);
+  delete S.notes[`${x},${y}`];
+  if (val) S.notes[k] = val; else delete S.notes[k];
+  closePopovers(); changed();
+}
+nSaveBtn.onclick = saveNoteEdit;
+nDelBtn.onclick = () => { nText.value = ''; saveNoteEdit(); };
+nText.onkeydown = e => { if (e.key === 'Escape') closePopovers(); if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') saveNoteEdit(); };
+nArenaBtn.onclick = async () => {
+  nArenaBtn.disabled = true; nArenaBtn.textContent = 'Loading…';
+  try {
+    const r = await fetch('https://api.are.na/v2/channels/npc-dialogues/contents?per=40&page=1', { cache: 'no-store' });
+    const j = await r.json();
+    const texts = (j.contents || []).filter(b => b.class === 'Text' && (b.content || '').trim()).map(b => b.content.trim());
+    if (texts.length) nText.value = texts[Math.floor(Math.random() * texts.length)].replace(/\s+/g, ' ').slice(0, 500);
+    else flash('No text blocks found in Are.na channel');
+  } catch { flash("Can't reach Are.na right now"); }
+  nArenaBtn.disabled = false; nArenaBtn.textContent = 'Random Are.na';
+};
+
+// ---------------------------------------------------------------- interaction
 const box = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
 function cellAt(e) {
   const r = cv.getBoundingClientRect();
@@ -427,24 +649,65 @@ function flood(x, y, v) {
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('wheel', e => {
   e.preventDefault();
-  if (e.shiftKey) {
-    setFloor(S.activeFloor + (e.deltaY < 0 ? 1 : -1));
-  } else if (e.altKey) {
-    const step = e.deltaY < 0 ? 1 : -1;
-    resize(S.w + step, S.h + step);
-  } else {
-    const r = cv.getBoundingClientRect();
-    zoomTo(S.zoom * Math.exp(-e.deltaY * .0025), e.clientX - r.left, e.clientY - r.top);
-  }
+  if (e.shiftKey) setFloor(S.activeFloor + (e.deltaY < 0 ? 1 : -1));
+  else if (e.altKey) { const step = e.deltaY < 0 ? 1 : -1; resize(S.w + step, S.h + step); }
+  else { const r = cv.getBoundingClientRect(); zoomTo(S.zoom * Math.exp(-e.deltaY * .0025), e.clientX - r.left, e.clientY - r.top); }
 }, { passive: false });
+
 cv.addEventListener('pointerdown', e => {
   if (spaceDown || e.button === 1) {
     cv.setPointerCapture(e.pointerId); e.preventDefault();
     drag = { pan: true, sx: e.clientX, sy: e.clientY, px: panX, py: panY }; cv.style.cursor = 'grabbing'; return;
   }
-  const c = cellAt(e); if (!c) return;
+  const c = cellAt(e); if (!c) { closePopovers(); return; }
+  const [cx, cy] = c;
+
+  if (S.tool === 'select') {
+    const o = objAt(cx, cy);
+    if (o) { selectedObjId = o.id; syncObjPanel(); draw(); flash(`Selected object: ${o.name}`); return; }
+    if (graffitiAt(cx, cy) || (at(cx, cy) === 1 && exposed(cx, cy))) { openGraffitiEdit(cx, cy); return; }
+    if (noteAt(cx, cy)) { openNoteEdit(cx, cy); return; }
+    if (pianoAt(cx, cy)) { flash(`Playable Piano at (${cx},${cy}) F${S.activeFloor}`); return; }
+    closePopovers();
+    flash(`Cell (${cx},${cy}) F${S.activeFloor}: ${LABEL[TYPES[at(cx, cy)]]}`);
+    return;
+  }
+
+  if (S.tool === 'graffiti') {
+    if (e.button === 2) {
+      if (graffitiAt(cx, cy)) { checkpoint(); delete S.graffiti[fKey(cx, cy)]; delete S.graffiti[`${cx},${cy}`]; changed(); }
+      return;
+    }
+    if (at(cx, cy) !== 1 || !exposed(cx, cy)) { flash('Click an exposed wall tile to spray graffiti'); return; }
+    openGraffitiEdit(cx, cy);
+    return;
+  }
+
+  if (S.tool === 'note') {
+    if (e.button === 2) {
+      if (noteAt(cx, cy)) { checkpoint(); delete S.notes[fKey(cx, cy)]; delete S.notes[`${cx},${cy}`]; changed(); }
+      return;
+    }
+    if (at(cx, cy) === 0) { checkpoint(); set(cx, cy, 2); }
+    openNoteEdit(cx, cy);
+    return;
+  }
+
+  if (S.tool === 'piano') {
+    const existing = pianoAt(cx, cy);
+    if (e.button === 2 || existing) {
+      if (existing) { checkpoint(); S.pianos = S.pianos.filter(p => p !== existing); changed(); flash('Removed piano'); }
+      return;
+    }
+    checkpoint();
+    if (at(cx, cy) === 0) set(cx, cy, 2);
+    S.pianos.push({ x: cx, y: cy, floor: S.activeFloor });
+    changed(); flash(`Placed Playable Piano at (${cx},${cy}) F${S.activeFloor}`);
+    return;
+  }
+
   if (S.tool === 'object') {
-    const existing = objAt(c[0], c[1]);
+    const existing = objAt(cx, cy);
     if (e.button === 2) {
       if (existing) {
         checkpoint();
@@ -454,21 +717,15 @@ cv.addEventListener('pointerdown', e => {
       }
       return;
     }
-    if (existing) {
-      selectedObjId = existing.id;
-      syncObjPanel(); draw();
-      return;
-    }
+    if (existing) { selectedObjId = existing.id; syncObjPanel(); draw(); return; }
     checkpoint();
-    if (at(c[0], c[1]) === 0) set(c[0], c[1], 2); // place floor under object if cell was empty
+    if (at(cx, cy) === 0) set(cx, cy, 2);
     const name = (objBrush.name || 'object').trim() || 'object';
     const glyph = (objBrush.glyph || name[0] || '?').trim().slice(0, 2).toUpperCase();
     const created = {
       id: ODSession.rid('obj'),
-      x: c[0], y: c[1], floor: S.activeFloor, name, glyph,
-      walkable: !!objBrush.walkable,
-      pickable: !!objBrush.pickable,
-      interactive: !!objBrush.interactive,
+      x: cx, y: cy, floor: S.activeFloor, name, glyph,
+      walkable: !!objBrush.walkable, pickable: !!objBrush.pickable, interactive: !!objBrush.interactive,
       description: (objBrush.description || '').trim()
     };
     S.objects.push(created);
@@ -477,21 +734,28 @@ cv.addEventListener('pointerdown', e => {
     return;
   }
 
+  closePopovers();
   cv.setPointerCapture(e.pointerId);
   const v = e.button === 2 ? 0 : S.brush;
   checkpoint();
-  if (S.tool === 'fill') { flood(c[0], c[1], v); changed(); return; }
+  if (S.tool === 'fill') { flood(cx, cy, v); changed(); return; }
   drag = { start: c, cur: c, last: c, v };
-  if (S.tool === 'pencil') { set(c[0], c[1], v); changed(); } else draw();
+  if (S.tool === 'pencil') { set(cx, cy, v); changed(); } else draw();
 });
+
 cv.addEventListener('pointermove', e => {
   if (drag && drag.pan) { panX = drag.px + e.clientX - drag.sx; panY = drag.py + e.clientY - drag.sy; place(); return; }
   const c = cellAt(e);
   hover = c;
   if (c) {
-    const o = objAt(c[0], c[1]);
-    sPos.textContent = o ? `${c[0]}, ${c[1]} · ${o.name}` : `${c[0]}, ${c[1]}`;
-  } else sPos.textContent = '–';
+    const [cx, cy] = c;
+    const o = objAt(cx, cy);
+    const p = pianoAt(cx, cy);
+    const gTxt = graffitiAt(cx, cy);
+    const nTxt = noteAt(cx, cy);
+    sPos.textContent = p ? `${cx}, ${cy} · Piano` : (o ? `${cx}, ${cy} · ${o.name}` : `${cx}, ${cy}`);
+    sWall.textContent = gTxt ? `ﾒ "${gTxt}"` : (nTxt ? `⌖ "${nTxt.slice(0, 48)}"` : '');
+  } else { sPos.textContent = '–'; sWall.textContent = ''; }
   if (drag && c) {
     drag.cur = c;
     if (S.tool === 'pencil') { line(drag.last, c, drag.v); drag.last = c; changed(); return; }
@@ -510,7 +774,7 @@ cv.addEventListener('pointerup', () => {
   }
   drag = null; changed();
 });
-cv.addEventListener('pointerleave', () => { hover = null; sPos.textContent = '–'; draw(); });
+cv.addEventListener('pointerleave', () => { hover = null; sPos.textContent = '–'; sWall.textContent = ''; draw(); });
 
 // ---------------------------------------------------------------- text & json export
 function asText(double = S.double) {
@@ -528,6 +792,15 @@ function asText(double = S.double) {
   }
   return rows.join('\n');
 }
+function mapPayload() {
+  S.floors[String(S.activeFloor)] = S.cells;
+  return {
+    name: S.name || 'Untitled Map',
+    w: S.w, h: S.h, cells: S.cells.slice(),
+    floors: S.floors, activeFloor: S.activeFloor,
+    objects: S.objects, graffiti: S.graffiti, notes: S.notes, pianos: S.pianos
+  };
+}
 function asJSON() {
   S.floors[String(S.activeFloor)] = S.cells;
   const toRows = (arr) => {
@@ -541,33 +814,42 @@ function asJSON() {
   }
   if (!Object.keys(floorsOut).length) floorsOut[String(S.activeFloor)] = { tiles: toRows(S.cells) };
   return JSON.stringify({
+    name: S.name || 'Untitled Map',
     width: S.w, height: S.h, legend: CANON,
     activeFloor: S.activeFloor,
     tiles: toRows(S.cells),
     floors: floorsOut,
-    objects: S.objects
+    objects: S.objects,
+    graffiti: S.graffiti,
+    notes: S.notes,
+    pianos: S.pianos
   }, null, 1);
 }
 function download(name, text) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+function loadNormalizedMap(norm, label) {
+  checkpoint();
+  S.name = norm.name || label || S.name || '';
+  fName.value = S.name;
+  S.w = norm.w; S.h = norm.h;
+  S.activeFloor = norm.activeFloor || 0;
+  S.floors = norm.floors ? JSON.parse(JSON.stringify(norm.floors)) : { [String(S.activeFloor)]: norm.cells.slice() };
+  S.cells = S.floors[String(S.activeFloor)] || norm.cells.slice();
+  S.objects = JSON.parse(JSON.stringify(norm.objects || []));
+  S.graffiti = { ...(norm.graffiti || {}) };
+  S.notes = { ...(norm.notes || {}) };
+  S.pianos = JSON.parse(JSON.stringify(norm.pianos || []));
+  selectedObjId = null;
+  syncControls(); syncFloorUI(); syncObjPanel(); layout(); changed();
+}
 function importText(txt) {
   let rows, lookup = {}, json = false, parsed = null;
   try { parsed = JSON.parse(txt); rows = parsed.tiles; json = true; } catch { rows = txt.replace(/\r/g, '').split('\n').filter(r => r.length); }
   if (json && parsed) {
     const norm = ODSession.normalizeMap(parsed);
-    if (norm) {
-      checkpoint();
-      S.w = norm.w; S.h = norm.h;
-      S.activeFloor = norm.activeFloor || 0;
-      S.floors = norm.floors ? JSON.parse(JSON.stringify(norm.floors)) : { [String(S.activeFloor)]: norm.cells.slice() };
-      S.cells = S.floors[String(S.activeFloor)] || norm.cells.slice();
-      S.objects = norm.objects || [];
-      selectedObjId = null;
-      syncControls(); syncFloorUI(); syncObjPanel(); layout(); changed();
-      return;
-    }
+    if (norm) { loadNormalizedMap(norm, parsed.name); return; }
   }
   if (!json) {
     for (const ch of Object.values(BOX)) lookup[ch] = 1;
@@ -581,27 +863,20 @@ function importText(txt) {
   const grid = dbl ? chars.map(r => r.filter((_, i) => i % 2 === 0)) : chars;
   checkpoint();
   S.h = Math.min(64, grid.length); S.w = Math.min(64, Math.max(...grid.map(r => r.length)));
-  S.activeFloor = 0;
-  S.cells = new Array(S.w * S.h).fill(0);
+  S.activeFloor = 0; S.cells = new Array(S.w * S.h).fill(0);
   grid.slice(0, S.h).forEach((r, y) => r.slice(0, S.w).forEach((c, x) => set(x, y, lookup[c] ?? 0)));
-  S.floors = { '0': S.cells };
-  S.objects = [];
+  S.floors = { '0': S.cells }; S.objects = []; S.graffiti = {}; S.notes = {}; S.pianos = [];
   selectedObjId = null;
   syncControls(); syncFloorUI(); syncObjPanel(); layout(); changed();
 }
 
 // ---------------------------------------------------------------- abstract object panel
-function activeObjTarget() {
-  return selectedObjId ? S.objects.find(o => o.id === selectedObjId) || null : null;
-}
+function activeObjTarget() { return selectedObjId ? S.objects.find(o => o.id === selectedObjId) || null : null; }
 function syncObjPanel() {
-  const target = activeObjTarget();
-  const src = target || objBrush;
+  const target = activeObjTarget(), src = target || objBrush;
   objModeTag.textContent = target ? `editing (${target.x},${target.y})` : 'brush';
   bObjClearSel.style.display = target ? '' : 'none';
-  oName.value = src.name || '';
-  oGlyph.value = src.glyph || '';
-  oDesc.value = src.description || '';
+  oName.value = src.name || ''; oGlyph.value = src.glyph || ''; oDesc.value = src.description || '';
   swWalk.classList.toggle('on', !!src.walkable);
   swPick.classList.toggle('on', !!src.pickable);
   swInter.classList.toggle('on', !!src.interactive);
@@ -609,20 +884,16 @@ function syncObjPanel() {
 }
 function mutateObj(fn) {
   const target = activeObjTarget();
-  if (target) { fn(target); changed(); }
-  else { fn(objBrush); }
+  if (target) { fn(target); changed(); } else { fn(objBrush); }
   syncObjPanel();
 }
-oName.oninput = () => mutateObj(o => {
-  o.name = oName.value;
-  if (!oGlyph.value.trim() && o.name.trim()) o.glyph = o.name.trim()[0].toUpperCase();
-});
+oName.oninput = () => mutateObj(o => { o.name = oName.value; if (!oGlyph.value.trim() && o.name.trim()) o.glyph = o.name.trim()[0].toUpperCase(); });
 oGlyph.oninput = () => mutateObj(o => { o.glyph = oGlyph.value.toUpperCase(); });
 oDesc.oninput = () => mutateObj(o => { o.description = oDesc.value; });
 swWalk.onclick = () => mutateObj(o => { o.walkable = !o.walkable; });
 swPick.onclick = () => mutateObj(o => { o.pickable = !o.pickable; });
 swInter.onclick = () => mutateObj(o => { o.interactive = !o.interactive; });
-bObjUse.onclick = () => { S.tool = 'object'; buildTools(); persist(); };
+bObjUse.onclick = () => { S.tool = 'object'; buildTools(); buildBrush(); persist(); };
 bObjClearSel.onclick = () => { selectedObjId = null; syncObjPanel(); draw(); };
 
 document.querySelectorAll('.preset-bar button').forEach(b => {
@@ -630,33 +901,29 @@ document.querySelectorAll('.preset-bar button').forEach(b => {
     const [name, glyph, w, p, i] = b.dataset.op.split('|');
     selectedObjId = null;
     objBrush = { name: name === 'blank' ? '' : name, glyph, description: '', walkable: w === '1', pickable: p === '1', interactive: i === '1' };
-    S.tool = 'object';
-    buildTools(); syncObjPanel(); draw();
+    S.tool = 'object'; buildTools(); buildBrush(); syncObjPanel(); draw();
     if (name === 'blank') oName.focus();
   };
 });
 
 function renderObjList() {
   objList.innerHTML = '';
-  if (!S.objects.length) {
-    objList.innerHTML = '<div class="hint" style="padding:4px 0;">No objects placed yet.</div>';
-    return;
-  }
+  if (!S.objects.length) { objList.innerHTML = '<div class="hint" style="padding:4px 0;">No objects placed yet.</div>'; return; }
   S.objects.forEach(o => {
     const el = document.createElement('div');
     el.className = 'obj-item' + (o.id === selectedObjId ? ' sel' : '');
     const flags = [o.walkable ? 'W' : 'S', o.pickable ? 'P' : '', o.interactive ? 'I' : ''].filter(Boolean).join('');
     el.innerHTML = `<span class="obj-glyph ${o.pickable ? 'pick' : ''}">${o.glyph || '?'}</span>
       <span class="obj-name">${o.name}</span>
-      <span class="obj-meta">(${o.x},${o.y}) ${flags}</span>
+      <span class="obj-meta">F${o.floor | 0} (${o.x},${o.y}) ${flags}</span>
       <button class="obj-del" title="Remove"><svg class="i s"><use href="#i-x"/></svg></button>`;
     el.onclick = (e) => {
       if (e.target.closest('.obj-del')) return;
-      selectedObjId = o.id; S.tool = 'object'; buildTools(); syncObjPanel(); draw();
+      if ((o.floor | 0) !== (S.activeFloor | 0)) setFloor(o.floor | 0);
+      selectedObjId = o.id; S.tool = 'object'; buildTools(); buildBrush(); syncObjPanel(); draw();
     };
     el.querySelector('.obj-del').onclick = () => {
-      checkpoint();
-      S.objects = S.objects.filter(x => x.id !== o.id);
+      checkpoint(); S.objects = S.objects.filter(x => x.id !== o.id);
       if (selectedObjId === o.id) selectedObjId = null;
       syncObjPanel(); changed();
     };
@@ -664,34 +931,44 @@ function renderObjList() {
   });
 }
 
-// ---------------------------------------------------------------- side panel
+// ---------------------------------------------------------------- left strip & side panel
 function glyphCanvas(types, s) {
   const c = document.createElement('canvas'), dpr = devicePixelRatio || 1;
-  c.width = types.length * (s + 3) * dpr; c.height = s * dpr;
-  c.style.width = types.length * (s + 3) - 3 + 'px'; c.style.height = s + 'px';
+  c.width = s * dpr; c.height = s * dpr; c.style.width = s + 'px'; c.style.height = s + 'px';
   const x = c.getContext('2d'); x.scale(dpr, dpr);
-  types.forEach((t, i) => { x.fillStyle = LOOK.paper; x.fillRect(i * (s + 3), 0, s, s);
-    drawTile(x, t, t === 'wall' ? 6 : 15, i * (s + 3), 0, s, s);
-    x.strokeStyle = 'rgba(255,255,255,.12)'; x.strokeRect(i * (s + 3) + .5, .5, s - 1, s - 1); });
+  x.fillStyle = LOOK.paper; x.fillRect(0, 0, s, s);
+  drawTile(x, types[0], types[0] === 'wall' ? 6 : 15, 0, 0, s, s);
+  x.strokeStyle = 'rgba(255,255,255,.15)'; x.strokeRect(.5, .5, s - 1, s - 1);
   return c;
 }
+const SPECIAL_TOOLS = new Set(['object', 'graffiti', 'note', 'piano', 'select']);
 function buildBrush() {
   const box = document.getElementById('brush'); box.innerHTML = '';
   TYPES.forEach((t, i) => {
-    const b = document.createElement('button'); b.className = (i === S.brush && S.tool !== 'object') ? 'on' : ''; b.title = `${LABEL[t]} (${i + 1})`;
-    const c = glyphCanvas([t], 12); c.className = 'chipglyph';
-    const l = document.createElement('span'); l.className = 'lbl'; l.textContent = LABEL[t];
-    b.append(c, l);
-    b.onclick = () => { S.brush = i; if (S.tool === 'object') S.tool = 'pencil'; buildBrush(); buildTools(); persist(); };
+    const b = document.createElement('button');
+    b.className = (i === S.brush && !SPECIAL_TOOLS.has(S.tool)) ? 'on' : '';
+    b.title = `${LABEL[t]} (${i + 1})`;
+    const c = glyphCanvas([t], 18); c.className = 'chipglyph';
+    b.append(c);
+    b.onclick = () => { S.brush = i; if (SPECIAL_TOOLS.has(S.tool)) S.tool = 'pencil'; buildBrush(); buildTools(); persist(); };
     box.appendChild(b);
   });
 }
 function buildTools() {
-  document.querySelectorAll('#tools button').forEach(b => {
+  document.querySelectorAll('#tools button, #specials button').forEach(b => {
     b.classList.toggle('on', b.dataset.t === S.tool);
-    b.onclick = () => { S.tool = b.dataset.t; buildTools(); buildBrush(); persist(); };
+    b.onclick = () => { S.tool = b.dataset.t; closePopovers(); buildTools(); buildBrush(); persist(); };
   });
 }
+function syncPanel(animate) {
+  const m = document.getElementById('main');
+  if (animate) m.classList.add('anim');
+  m.classList.toggle('nopanel', !S.panel);
+  bPanel.classList.toggle('on', S.panel);
+  setTimeout(layout, animate ? 230 : 0);
+}
+bPanel.onclick = () => { S.panel = !S.panel; syncPanel(true); persist(); };
+
 function bindSwitch(id, key, after) {
   const el = document.getElementById(id);
   const sync = () => el.classList.toggle('on', !!S[key]);
@@ -704,13 +981,13 @@ function resize(w, h) {
   checkpoint();
   S.floors[String(S.activeFloor)] = S.cells;
   for (const fk of Object.keys(S.floors)) {
-    const old = S.floors[fk];
-    const next = new Array(w * h).fill(0);
+    const old = S.floors[fk], next = new Array(w * h).fill(0);
     for (let y = 0; y < Math.min(h, S.h); y++) for (let x = 0; x < Math.min(w, S.w); x++) next[y * w + x] = old[y * S.w + x] || 0;
     S.floors[fk] = next;
   }
   S.w = w; S.h = h; S.cells = S.floors[String(S.activeFloor)];
   S.objects = S.objects.filter(o => o.x < w && o.y < h);
+  S.pianos = S.pianos.filter(p => p.x < w && p.y < h);
   syncControls(); syncObjPanel(); layout(); changed();
 }
 function syncControls() {
@@ -723,40 +1000,69 @@ for (const [r, n, k] of [[rW, nW, 'w'], [rH, nH, 'h']]) {
   r.ondblclick = () => resize(k === 'w' ? 16 : S.w, k === 'h' ? 16 : S.h);
   n.onchange = () => resize(k === 'w' ? +n.value : S.w, k === 'h' ? +n.value : S.h);
   n.onwheel = e => { e.preventDefault(); const d = e.deltaY < 0 ? 1 : -1; resize(k === 'w' ? S.w + d : S.w, k === 'h' ? S.h + d : S.h); };
-  n.onkeydown = e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault();
-    const d = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1);
-    resize(k === 'w' ? S.w + d : S.w, k === 'h' ? S.h + d : S.h); } };
 }
 bFloorDn.onclick = () => setFloor(S.activeFloor - 1);
 bFloorUp.onclick = () => setFloor(S.activeFloor + 1);
 document.querySelectorAll('.section.collapsible .sec-head').forEach(h => h.onclick = () => h.parentElement.classList.toggle('open'));
 
-// ---------------------------------------------------------------- toolbar, session, status, keys
+// ---------------------------------------------------------------- shared gallery & session
 let flashTimer = 0;
-function flash(msg) { sMsg.textContent = msg; clearTimeout(flashTimer); flashTimer = setTimeout(() => sMsg.textContent = '', 3500); }
+function flash(msg) { sMsg.textContent = msg; clearTimeout(flashTimer); flashTimer = setTimeout(() => sMsg.textContent = '', 4000); }
+fName.value = S.name || '';
+fName.oninput = () => { S.name = fName.value; persist(); };
 
-bSaveSess.onclick = () => {
-  S.floors[String(S.activeFloor)] = S.cells;
-  ODSession.saveMapToSession({ w: S.w, h: S.h, cells: S.cells, floors: S.floors, activeFloor: S.activeFloor, objects: S.objects });
-  flash(`Saved ${S.w}×${S.h} map (${Object.keys(S.floors).length} floor(s), ${S.objects.length} objects) to Session`);
+bSaveSess.onclick = async () => {
+  const payload = mapPayload();
+  const mapName = (S.name || '').trim() || 'Untitled Map';
+  S.name = mapName; fName.value = mapName;
+  const res = await ODSession.pushSharedMap(mapName, payload);
+  flash(res.ok
+    ? `Saved "${mapName}" to Session & Shared Gallery (${S.objects.length} obj, ${Object.keys(S.graffiti).length} graffiti, ${Object.keys(S.notes).length} notes, ${S.pianos.length} pianos)`
+    : `Saved "${mapName}" to local Session (server offline)`);
 };
 bLoadSess.onclick = () => {
   const m = ODSession.getEffectiveMap();
   if (!m) { flash('No map in session yet'); return; }
-  checkpoint();
-  S.w = m.w; S.h = m.h;
-  S.activeFloor = m.activeFloor || 0;
-  S.floors = m.floors ? JSON.parse(JSON.stringify(m.floors)) : { [String(S.activeFloor)]: m.cells.slice() };
-  S.cells = S.floors[String(S.activeFloor)] || m.cells.slice();
-  S.objects = JSON.parse(JSON.stringify(m.objects || []));
-  selectedObjId = null;
-  syncControls(); syncFloorUI(); syncObjPanel(); layout(); changed();
-  flash(`Loaded ${S.w}×${S.h} map (${S.objects.length} objects) from Session`);
+  loadNormalizedMap(m, m.name || 'Session Map');
+  flash(`Loaded ${S.w}×${S.h} map from Session`);
 };
+bGallery.onclick = async () => {
+  mapList.innerHTML = '<div class="empty">Loading shared maps…</div>';
+  dOpen.showModal();
+  const res = await ODSession.pullSharedMaps();
+  mapList.innerHTML = '';
+  if (!res.ok) { mapList.innerHTML = '<div class="empty">Could not reach shared maps server.</div>'; return; }
+  if (!res.maps.length) { mapList.innerHTML = '<div class="empty">No maps saved on the server yet. Click Save to publish this map!</div>'; return; }
+  res.maps.forEach(item => {
+    const row = document.createElement('div'); row.className = 'map';
+    const pick = document.createElement('button'); pick.className = 'pick';
+    pick.innerHTML = `<span class="name">${item.name}</span><span class="meta">${item.w}×${item.h} · ${item.floors || 1}F · ${item.objects || 0} obj</span>`;
+    pick.onclick = async () => {
+      const got = await ODSession.getSharedMap(item.slug);
+      if (got.ok && got.map) { loadNormalizedMap(got.map, got.name || item.name); dOpen.close(); flash(`Opened "${item.name}"`); }
+      else flash('Could not open map');
+    };
+    const del = document.createElement('button'); del.className = 'x'; del.title = 'Delete from server';
+    del.innerHTML = '<svg class="i s"><use href="#i-x"/></svg>';
+    del.onclick = async () => {
+      if (!confirm(`Delete "${item.name}" from the shared gallery?`)) return;
+      await ODSession.deleteSharedMap(item.slug);
+      row.remove();
+    };
+    row.append(pick, del); mapList.append(row);
+  });
+};
+bCloseOpen.onclick = () => dOpen.close();
 
 bUndo.onclick = () => restore(undo, redo);
 bRedo.onclick = () => restore(redo, undo);
-bNew.onclick = () => { checkpoint(); S.activeFloor = 0; S.cells = new Array(S.w * S.h).fill(0); S.floors = { '0': S.cells }; S.objects = []; selectedObjId = null; syncFloorUI(); syncObjPanel(); changed(); };
+bNew.onclick = () => {
+  checkpoint();
+  S.name = ''; fName.value = '';
+  S.activeFloor = 0; S.cells = new Array(S.w * S.h).fill(0); S.floors = { '0': S.cells };
+  S.objects = []; S.graffiti = {}; S.notes = {}; S.pianos = [];
+  selectedObjId = null; closePopovers(); syncFloorUI(); syncObjPanel(); changed();
+};
 bOpen.onclick = () => file.click();
 file.onchange = async () => { if (file.files[0]) importText(await file.files[0].text()); file.value = ''; };
 bExport.onclick = e => { e.stopPropagation(); mExport.classList.toggle('open'); };
@@ -764,8 +1070,8 @@ document.addEventListener('click', () => mExport.classList.remove('open'));
 mExport.onclick = async e => {
   const x = e.target.dataset.x; if (!x) return;
   if (x === 'copy') { try { await navigator.clipboard.writeText(asText()); flash('Copied text'); } catch {} }
-  if (x === 'txt') download('map.txt', asText() + '\n');
-  if (x === 'json') download('map.json', asJSON());
+  if (x === 'txt') download((S.name || 'map') + '.txt', asText() + '\n');
+  if (x === 'json') download((S.name || 'map') + '.json', asJSON());
 };
 zIn.onclick = () => zoomTo(S.zoom * 1.25);
 zOut.onclick = () => zoomTo(S.zoom / 1.25);
@@ -782,9 +1088,9 @@ document.addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? restore(redo, undo) : restore(undo, redo); return; }
   if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); bSaveSess.click(); return; }
   if (mod) return;
-  if ('123456'.includes(e.key)) { S.brush = +e.key - 1; if (S.tool === 'object') S.tool = 'pencil'; buildBrush(); buildTools(); persist(); }
-  const tk = { b: 'pencil', r: 'rect', m: 'room', f: 'fill', o: 'object' }[e.key.toLowerCase()];
-  if (tk) { S.tool = tk; buildTools(); buildBrush(); persist(); }
+  if ('123456'.includes(e.key)) { S.brush = +e.key - 1; if (SPECIAL_TOOLS.has(S.tool)) S.tool = 'pencil'; buildBrush(); buildTools(); persist(); }
+  const tk = { v: 'select', b: 'pencil', r: 'rect', m: 'room', f: 'fill', o: 'object', w: 'graffiti', n: 'note', p: 'piano' }[e.key.toLowerCase()];
+  if (tk) { S.tool = tk; closePopovers(); buildTools(); buildBrush(); persist(); }
   if (e.key.toLowerCase() === 'g') { S.grid = !S.grid; syncGrid(); changed(); }
 });
 
@@ -792,22 +1098,20 @@ function changed() {
   draw();
   document.getElementById('text').textContent = asText();
   const n = [0, 0, 0, 0, 0, 0]; S.cells.forEach(v => n[v]++);
-  sCounts.innerHTML = `<b>F${S.activeFloor}</b> · <b>${n[1]}</b>&nbsp;wall <b>${n[2]}</b>&nbsp;floor <b>${n[3]}</b>&nbsp;door <b>${n[4]}</b>&nbsp;corridor <b>${n[5]}</b>&nbsp;stairs <b>${S.objects.length}</b>&nbsp;obj`;
+  const gCnt = Object.keys(S.graffiti).length, nCnt = Object.keys(S.notes).length, pCnt = S.pianos.length;
+  sCounts.innerHTML = `<b>F${S.activeFloor}</b> · <b>${n[1]}</b>&nbsp;wall <b>${n[2]}</b>&nbsp;floor <b>${S.objects.length}</b>&nbsp;obj`
+    + (gCnt ? ` <b>${gCnt}</b>&nbsp;ﾒ` : '') + (nCnt ? ` <b>${nCnt}</b>&nbsp;⌖` : '') + (pCnt ? ` <b>${pCnt}</b>&nbsp;♪` : '');
   sSize.textContent = `${S.w} × ${S.h}`;
   syncFloorUI();
   persist();
 }
 
-// ---------------------------------------------------------------- boot
-let syncGrid;
-document.fonts.ready.then(() => {
-  syncGrid = bindSwitch('swGrid', 'grid');
-  bindSwitch('swDouble', 'double');
-  buildBrush(); buildTools(); syncControls(); syncObjPanel(); syncUndo();
-  sZoom.textContent = Math.round(S.zoom * 100) + '%';
-  new ResizeObserver(layout).observe(work);
-  layout(); changed();
-});
+buildBrush(); buildTools(); syncControls(); syncFloorUI(); syncObjPanel(); syncUndo(); syncPanel(false);
+const syncGrid = bindSwitch('swGrid', 'grid');
+bindSwitch('swDouble', 'double');
+sZoom.textContent = Math.round(S.zoom * 100) + '%';
+new ResizeObserver(layout).observe(work);
+layout(); changed();
 </script>
 </body>
 </html>
