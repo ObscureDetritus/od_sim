@@ -477,14 +477,14 @@
           occ += Math.max(0, heightField[clamp(Math.round(py + oy * aoR1), 0, H - 1) * W + clamp(Math.round(px + ox * aoR1), 0, W - 1)] - hC) * 1.4;
           occ += Math.max(0, heightField[clamp(Math.round(py + oy * aoR2), 0, H - 1) * W + clamp(Math.round(px + ox * aoR2), 0, W - 1)] - hC) * 0.7;
         }
-        const ao = clamp(1.0 - occ * 0.28 - creaseField[idx] * 0.36, 0.22, 1.0);
+        const ao = clamp(1.0 - occ * 0.26 - creaseField[idx] * 0.34, 0.28, 1.0);
         const diff = Math.max(0, Nx * Lx + Ny * Ly + Nz * Lz) * shadow;
         const hLen = Math.hypot(Lx, Ly, Lz + 1.0);
         const spec = Math.pow(Math.max(0, (Nx * Lx + Ny * Ly + Nz * (Lz + 1.0)) / hLen), p.finish.shin) * p.finish.spec * shadow;
-        const rimFill = Math.max(0, Nx * rLx + Ny * rLy + Nz * rLz) * 0.22;
-        const fresnel = Math.pow(1.0 - clamp(Nz, 0, 1), 2.5) * 0.18;
+        const rimFill = Math.max(0, Nx * rLx + Ny * rLy + Nz * rLz) * 0.28;
+        const fresnel = Math.pow(1.0 - clamp(Nz, 0, 1), 2.3) * 0.24;
 
-        let lum = (0.06 + diff * 0.98 + spec + rimFill + fresnel) * ao;
+        let lum = (0.14 + diff * 1.06 + spec + rimFill + fresnel) * ao;
 
         if (p.finish.contour > 0.05) lum *= lerp(1.0 - p.finish.contour, 1.0, smoothstep(0.0, 0.13, Math.abs(Math.sin(hC * p.contourFreq * Math.PI))));
         if (p.finish.hatch > 0.08) {

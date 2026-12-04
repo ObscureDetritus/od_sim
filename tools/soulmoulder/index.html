@@ -38,15 +38,15 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
 .cast-role { color: var(--text-dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cast-stat { color: var(--text-dim); font-size: 11px; font-variant-numeric: tabular-nums; }
 .cast-bar { display: flex; gap: 6px; flex-wrap: wrap; }
-.cast-mask { width: 18px; height: 22px; object-fit: contain; flex: none; filter: drop-shadow(0 0 1px rgba(255,255,255,.45)); }
-.mask-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 5px; }
-.mask-card { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px;
+.cast-mask { width: 32px; height: 40px; object-fit: contain; flex: none; filter: drop-shadow(0 0 2px rgba(255,255,255,.45)); }
+.mask-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 6px; }
+.mask-card { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px;
   background: #000; border: 1px solid var(--edge); border-radius: 2px; cursor: pointer; color: var(--text-dim); font-size: 10px; }
 .mask-card:hover { border-color: #666; }
 .mask-card.sel { border-color: var(--accent); background: #0a0a0a; color: var(--value); }
-.mask-card img, .mask-card canvas { width: 62px; height: 78px; object-fit: contain; display: block; background: #000; }
-.mask-toolbar { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
-.mask-cur { width: 46px; height: 58px; background: #000; border: 1px solid var(--well-border); object-fit: contain; display: block; }
+.mask-card img, .mask-card canvas { width: 96px; height: 120px; object-fit: contain; display: block; background: #000; }
+.mask-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.mask-cur { width: 88px; height: 110px; background: #000; border: 1px solid var(--well-border); object-fit: contain; display: block; }
 @media (max-width: 760px) { #main { grid-template-columns: 1fr; grid-template-rows: 1fr 40%; } #form { border-right: 0; border-bottom: 1px solid var(--edge); } }
 </style>
 </head>
@@ -178,7 +178,7 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
   </div>
 </div>
 
-<script src="../../shared/mask_v3.js?v=1"></script>
+<script src="../../shared/mask_v3.js?v=2"></script>
 <script src="../../shared/session.js?v=6"></script>
 <script>
 // ---------------------------------------------------------------- model
@@ -233,7 +233,7 @@ function renderSessionCast() {
     const mInfo = ODSession.maskInfo(entry.data?.mask, entry.id);
     const badgeHtml = isNarr
       ? '<span style="font-size:9.5px;border:1px solid var(--well-border);padding:0 3px;color:var(--value);">VOICE</span>'
-      : `<img class="cast-mask" src="${ODMaskV3.getDataURL(mInfo.id, 48, 60)}" alt="${mInfo.label}" title="${mInfo.label}">`;
+      : `<img class="cast-mask" src="${ODMaskV3.getDataURL(mInfo.id, 72, 90)}" alt="${mInfo.label}" title="${mInfo.label}">`;
     row.innerHTML = `
       <div style="min-width:0;display:flex;align-items:center;gap:6px;">
         ${badgeHtml}
@@ -356,7 +356,7 @@ function renderMaskPicker() {
   if (!grid) return;
   const activeMask = ODSession.normalizeMaskId(S.mask) || ODSession.maskForId(S.id || 'capitano');
   S.mask = activeMask;
-  if (curImg) curImg.src = ODMaskV3.getDataURL(activeMask, 96, 120);
+  if (curImg) curImg.src = ODMaskV3.getDataURL(activeMask, 144, 180);
   if (!maskPool.length) {
     maskPool = [activeMask];
     for (let i = 0; i < 6; i++) maskPool.push(ODMaskV3.randomMaskId());
@@ -369,7 +369,7 @@ function renderMaskPicker() {
     btn.type = 'button';
     btn.className = 'mask-card' + (mid === activeMask ? ' sel' : '');
     const img = document.createElement('img');
-    img.src = ODMaskV3.getDataURL(mid, 96, 120);
+    img.src = ODMaskV3.getDataURL(mid, 144, 180);
     btn.appendChild(img);
     btn.onclick = () => {
       S.mask = mid;

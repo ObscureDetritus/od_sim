@@ -41,7 +41,7 @@
 .tick-hdr { background: #141414; border: 1px solid var(--edge); border-left: 2px solid var(--accent); padding: 3px 8px; color: var(--value); font-weight: 600; font-size: 11px; }
 .narr-box { background: #111012; border: 1px solid var(--well-border); border-left: 3px solid #cfcfcf; padding: 7px 9px; color: #eaeaea; font-size: 11.5px; line-height: 1.45; }
 .narr-epi { background: #141214; border: 1px solid #3a3538; border-left: 3px solid #ffffff; padding: 8px 10px; color: #ffffff; font-size: 12px; line-height: 1.48; }
-.mask-ico { width: 16px; height: 20px; object-fit: contain; vertical-align: middle; filter: drop-shadow(0 0 1.5px rgba(255,255,255,.55)); }
+.mask-ico { width: 28px; height: 35px; object-fit: contain; vertical-align: middle; filter: drop-shadow(0 0 2px rgba(255,255,255,.55)); }
 .turn { border-bottom: 1px solid #161616; padding-bottom: 6px; }
 .turn-hdr { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 2px; font-size: 11.5px; }
 .turn-id { color: var(--value); font-weight: 700; }
@@ -283,7 +283,7 @@ dialog .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 1
   </div>
 </div>
 
-<script src="../../shared/mask_v3.js?v=1"></script>
+<script src="../../shared/mask_v3.js?v=2"></script>
 <script src="../../shared/session.js?v=6"></script>
 <script>
 // ============================================================================
@@ -340,10 +340,10 @@ MODEL_CATALOG.forEach(m => { PRICING[m.id] = [m.inP, m.outP]; });
 
 // Procedural Mask V3 sprites & thumbnails (cached on-demand, transparent alpha)
 function getMaskSprite(maskId) {
-  return ODMaskV3.getCanvas(maskId, 112, 140);
+  return ODMaskV3.getCanvas(maskId, 160, 200);
 }
 function getMaskIconUrl(maskId) {
-  return ODMaskV3.getDataURL(maskId, 56, 70);
+  return ODMaskV3.getDataURL(maskId, 96, 120);
 }
 async function rerollAgentMask(agentId) {
   const ag = sim && sim.agents[agentId];
@@ -2864,11 +2864,11 @@ function drawScene() {
         const isSel = selected && selected.type === 'agent' && selected.id === ag.id;
         const mInfo = ODSession.maskInfo(ag.mask, ag.id);
         const maskImg = getMaskSprite(mInfo.id);
-        const yOff = isDead ? 0.12 : (isKO ? 0.16 : 0.42);
+        const yOff = isDead ? 0.14 : (isKO ? 0.20 : 0.54);
         const x = ag.renderPos.x, y = ag.renderPos.y + yOff, z = ag.renderPos.z;
         const pt = project(x, y, z);
-        const maskH = Math.max(22, Math.min(54, (cam.zoom / 34) * 32)) * dpr;
-        const maskW = maskH * 0.78;
+        const maskH = Math.max(40, Math.min(96, (cam.zoom / 34) * 58)) * dpr;
+        const maskW = maskH * 0.80;
 
         const shPt = project(x, ag.renderPos.y + 0.015, z);
         ctx.fillStyle = isDead ? 'rgba(90,12,16,0.55)' : 'rgba(0,0,0,0.62)';
@@ -2903,11 +2903,11 @@ function drawScene() {
     const isSel = selected && selected.type === 'agent' && selected.id === ag.id;
     const mInfo = ODSession.maskInfo(ag.mask, ag.id);
     const maskImg = getMaskSprite(mInfo.id);
-    const yOff = isDead ? 0.12 : (isKO ? 0.16 : 0.42);
+    const yOff = isDead ? 0.14 : (isKO ? 0.20 : 0.54);
     const x = ag.renderPos.x, y = ag.renderPos.y + yOff, z = ag.renderPos.z;
     const pt = project(x, y, z);
-    const maskH = Math.max(22, Math.min(54, (cam.zoom / 34) * 32)) * dpr;
-    const maskW = maskH * 0.78;
+    const maskH = Math.max(40, Math.min(96, (cam.zoom / 34) * 58)) * dpr;
+    const maskW = maskH * 0.80;
 
     if (!present) {
       ctx.save();
@@ -3154,7 +3154,7 @@ function renderInspector() {
     const stmHtml = ag.stm.slice(-4).reverse().map(m => `<div class="mem-item"><b>T${m.tick} ${esc(m.kind)}</b> ${esc(m.text)}</div>`).join('') || '<div class="mem-item" style="color:var(--text-dim)">Empty</div>';
     const ltmHtml = ag.ltm.slice(-4).reverse().map(m => `<div class="mem-item"><b>T${m.tick} ${esc(m.kind)}</b> ${esc(m.text)}</div>`).join('') || '<div class="mem-item" style="color:var(--text-dim)">None</div>';
     el.innerHTML = `
-      <div style="color:var(--value);font-weight:700;margin-bottom:4px;display:flex;align-items:center;gap:7px;"><img class="mask-ico" style="width:28px;height:36px;" src="${getMaskIconUrl(mInfo.id)}" alt="${esc(mInfo.label)}"><div>${esc(ag.id)} — ${esc(ag.data.role || 'Entity')}<div style="font-size:10px;color:var(--text-dim);font-weight:400;">Mask: ${esc(mInfo.label)}</div></div></div>
+      <div style="color:var(--value);font-weight:700;margin-bottom:4px;display:flex;align-items:center;gap:8px;"><img class="mask-ico" style="width:52px;height:65px;" src="${getMaskIconUrl(mInfo.id)}" alt="${esc(mInfo.label)}"><div>${esc(ag.id)} — ${esc(ag.data.role || 'Entity')}<div style="font-size:10px;color:var(--text-dim);font-weight:400;">Mask: ${esc(mInfo.label)}</div></div></div>
       <div class="dossier-row"><span class="dossier-lbl">Vital / Stage:</span> <b style="color:${vitalColor}">${ag.vital.toUpperCase()}</b> · ${pres ? 'ON-STAGE' : '<span style="color:#b8aed6">OFF-STAGE (WINGS)</span>'}${ag.conditions.length ? ' · ' + esc(ag.conditions.join(', ')) : ''}</div>
       ${(!pres && ag.vital === 'alive' && ag.offStageNote) ? `<div class="dossier-row"><span class="dossier-lbl">Backstage Activity:</span> <i style="color:#c4bae0">${esc(ag.offStageNote)}</i></div>` : ''}
       ${ag.causeOfDeath ? `<div class="dossier-row"><span class="dossier-lbl">Cause:</span> ${esc(ag.causeOfDeath)}</div>` : ''}
