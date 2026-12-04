@@ -133,8 +133,9 @@ LIMITS = {'add': tuple(int(x) for x in ENV('ADD_LIMIT', '6,60').split(',')),
 PRESENCE_TTL, MAX_SESSIONS = 40, 5000
 MAX_SOULS, MAX_MAPS = 500, 200
 MAX_PUBLIC_TEXT = 1000
+MAX_SOUL_TEXT = 10000   # each field or list item of a soul (Soul Moulder)
 
-MAX_BODY, MAX_TEXT, MAX_FACTS = 64 * 1024, 4000, 2000
+MAX_BODY, MAX_TEXT, MAX_FACTS = 256 * 1024, 4000, 2000
 DEFAULT_INTRO = 'Facts every character knows about the world. A sort of collective knowledge. This is available to everyone equally when they spawn.'
 lock = threading.Lock()
 recent = defaultdict(deque)   # (visitor, kind) -> times of their edits in the last day
@@ -466,7 +467,7 @@ def clean_soul(d):
         raise Bad('data must be an object')
     out = {}
     for k in SOUL_TEXT:
-        out[k] = text_of(d.get(k, '') if d.get(k) is not None else '', 120 if k == 'id' else MAX_PUBLIC_TEXT)
+        out[k] = text_of(d.get(k, '') if d.get(k) is not None else '', 120 if k == 'id' else MAX_SOUL_TEXT)
     out['mask'] = clean_mask(d.get('mask'))
     for k in ('status_is', 'status_plays'):
         out[k] = 'high' if d.get(k) == 'high' else 'low'
@@ -478,7 +479,7 @@ def clean_soul(d):
         for it in items:
             if not isinstance(it, dict):
                 raise Bad(f'{k} items must be objects')
-            rows.append({c: text_of(it.get(c, '') if it.get(c) is not None else '', MAX_PUBLIC_TEXT) for c in cols})
+            rows.append({c: text_of(it.get(c, '') if it.get(c) is not None else '', MAX_SOUL_TEXT) for c in cols})
             if k == 'modifiers':
                 rows[-1]['to'] = 'low' if rows[-1]['to'] == 'low' else 'high'
         out[k] = rows
