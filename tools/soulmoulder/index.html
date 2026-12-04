@@ -95,6 +95,7 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
         <div class="sec-head fold"><svg class="i s chev"><use href="#i-chev"/></svg>Session Cast <span id="castCount" style="margin-left:auto;color:var(--text-dim);font-weight:400;font-size:11px;">0 saved</span></div>
         <div class="sec-body">
           <div class="cast-bar">
+            <button class="ui-btn primary" id="bNewEmpty" title="Start a completely blank soul to fill from scratch">+ New Empty Soul</button>
             <button class="ui-btn" id="bImportBatch" title="Import one or more soul .md files directly into the Session">+ Load .md files into Session</button>
             <button class="ui-btn" id="bLoadStarter" title="Populate session with starter Decameron cast">Load Starter Cast</button>
             <button class="ui-btn" id="bLoadCube" title="Populate session with The Cube (3x3x3 labyrinth) cast">Load Cube Cast</button>
@@ -457,7 +458,23 @@ function changed() {
 const fileName = () => (S.id.trim().replace(/[^\w.-]+/g, '_') || 'soul') + '.md';
 
 // ---------------------------------------------------------------- toolbar
-bNew.onclick = () => { if (confirm('Discard unsaved edits in the form and start a new soul?')) { S = blank(); renderAll(); } };
+const emptyBlank = () => ({
+  id: '', role: '', mask: ODMaskV3.randomMaskId(), objective: '', status: 5,
+  modifiers: [], relations: [],
+  origin: '', worldview: '', secrets: [],
+  tone: '', include: '', exclude: '', format: '',
+  memories: [], actions: [], negatives: [],
+});
+function startEmptySoul() {
+  S = emptyBlank();
+  maskPool = [];
+  renderAll();
+  const idInp = document.querySelector('[data-k="id"]');
+  if (idInp) idInp.focus();
+  flash('New empty soul ready');
+}
+bNew.onclick = startEmptySoul;
+bNewEmpty.onclick = startEmptySoul;
 bOpen.onclick = () => file.click();
 file.onchange = async () => {
   const f = file.files[0]; file.value = ''; if (!f) return;
