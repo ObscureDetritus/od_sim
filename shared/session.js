@@ -247,7 +247,10 @@
 
   function normalizeMaskId(raw) {
     if (!raw) return '';
-    const s = String(raw).trim().toLowerCase().replace(/[\s-]+/g, '_');
+    const trimmed = String(raw).trim();
+    const pm = trimmed.match(/^proc:([0-9a-f]{4,16})$/i);
+    if (pm) return 'proc:' + pm[1].toLowerCase();
+    const s = trimmed.toLowerCase().replace(/[\s-]+/g, '_');
     const found = COMMEDIA_MASKS.find(m => m.id === s || m.label.toLowerCase().replace(/[\s-]+/g, '_') === s);
     return found ? found.id : '';
   }
@@ -261,6 +264,9 @@
 
   function maskInfo(maskOrEntityId, fallbackEntityId = '') {
     const mid = normalizeMaskId(maskOrEntityId) || maskForId(fallbackEntityId || maskOrEntityId || 'E');
+    if (mid.startsWith('proc:')) {
+      return { id: mid, label: 'Mask ' + mid.slice(5, 9).toUpperCase(), procedural: true };
+    }
     return COMMEDIA_MASKS.find(m => m.id === mid) || COMMEDIA_MASKS[0];
   }
 
@@ -362,7 +368,7 @@
     L.push(`# SOUL TEMPLATE: ${(S.id || '').trim() || '[Character_Name]'}`, '');
     L.push('## 1. Core Identity Definition');
     const mInfo = (S.id || '').trim().toUpperCase() === 'NARRATOR' ? null : maskInfo(S.mask, S.id);
-    f('Entity ID', S.id); f('System Role', S.role); if (mInfo) f('Commedia Mask', mInfo.label); f('Primary Objective Vector', S.objective);
+    f('Entity ID', S.id); f('System Role', S.role); if (mInfo) f('Commedia Mask', mInfo.procedural ? mInfo.id : mInfo.label); f('Primary Objective Vector', S.objective);
     L.push('', '## 2. Improvisational Matrix & Status');
     f('Base Status Level (1-10)', S.status || 5);
     f('Status Modifiers', ''); rows('modifiers').forEach(r => sub((r.amt || '').trim() ? `${r.amt.trim()} when ${(r.trigger || '').trim()}` : (r.trigger || '').trim()));
@@ -898,6 +904,130 @@
     } catch {}
   }
 
+  // Shared server API helpers (talks to /souls & /world on the hosted server, graceful offline fallback)
+  let _lastSoulsRev = -1;
+
+  function apiBase() {
+    try {
+      const override = new URLSearchParams(location.search).get('api');
+      if (override) return override.replace(/\/$/, '');
+      const localHosts = ['localhost', '127.0.0.1', ''];
+      if (localHosts.includes(location.hostname)) return 'http://127.0.0.1:8787';
+      return location.origin.replace(/\/$/, '');
+    } catch {
+      return '';
+    }
+  }
+
+  async function pullSharedSouls(force = false) {
+    const base = apiBase();
+    if (!base) return { ok: false, offline: true };
+    try {
+      const q = (!force && _lastSoulsRev >= 0) ? `?since=${_lastSoulsRev}` : '';
+      const r = await fetch(`${base}/souls${q}`, { cache: 'no-store' });
+      if (r.status === 204) return { ok: true, changed: false, rev: _lastSoulsRev };
+      if (!r.ok) return { ok: false, status: r.status };
+      const body = await r.json();
+      _lastSoulsRev = typeof body.rev === 'number' ? body.rev : 0;
+      const remoteSouls = body.souls && typeof body.souls === 'object' ? body.souls : {};
+      update(s => {
+        s.souls = remoteSouls;
+      });
+      return { ok: true, changed: true, rev: _lastSoulsRev, souls: remoteSouls };
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
+  async function pushSharedSoul(soulData, markdown) {
+    const id = String(soulData?.id || '').trim().toUpperCase();
+    if (!id) return { ok: false, error: 'Missing Entity ID' };
+    const md = markdown || soulToMarkdown(soulData);
+    saveSoulToSession(soulData, md);
+    const base = apiBase();
+    if (!base) return { ok: false, offline: true };
+    try {
+      const s = load();
+      const entry = s.souls[id] || {};
+      const r = await fetch(`${base}/souls/ops`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          op: 'save',
+          id,
+          markdown: md,
+          data: { ...soulData, id },
+          enabled: entry.enabled !== false,
+          spawn: entry.spawn || null
+        })
+      });
+      if (!r.ok) return { ok: false, status: r.status };
+      const body = await r.json();
+      _lastSoulsRev = typeof body.rev === 'number' ? body.rev : _lastSoulsRev;
+      if (body.souls) update(st => { st.souls = body.souls; });
+      return { ok: true, rev: _lastSoulsRev };
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
+  async function toggleSharedSoul(id, enabled) {
+    update(s => { if (s.souls[id]) s.souls[id].enabled = !!enabled; });
+    const base = apiBase();
+    if (!base) return { ok: false, offline: true };
+    try {
+      const r = await fetch(`${base}/souls/ops`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ op: 'toggle', id, enabled: !!enabled })
+      });
+      if (!r.ok) return { ok: false, status: r.status };
+      const body = await r.json();
+      _lastSoulsRev = typeof body.rev === 'number' ? body.rev : _lastSoulsRev;
+      if (body.souls) update(st => { st.souls = body.souls; });
+      return { ok: true };
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
+  async function removeSharedSoul(id) {
+    removeSoulFromSession(id);
+    const base = apiBase();
+    if (!base) return { ok: false, offline: true };
+    try {
+      const r = await fetch(`${base}/souls/ops`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ op: 'remove', id })
+      });
+      if (!r.ok) return { ok: false, status: r.status };
+      const body = await r.json();
+      _lastSoulsRev = typeof body.rev === 'number' ? body.rev : _lastSoulsRev;
+      if (body.souls) update(st => { st.souls = body.souls; });
+      return { ok: true };
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
+  async function pullSharedWorld() {
+    const base = apiBase();
+    if (!base) return { ok: false, offline: true };
+    try {
+      const r = await fetch(`${base}/world`, { cache: 'no-store' });
+      if (!r.ok) return { ok: false, status: r.status };
+      const w = await r.json();
+      if (w && Array.isArray(w.facts)) {
+        saveWorldToSession(w);
+        return { ok: true, world: w };
+      }
+      return { ok: false };
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
   global.ODSession = {
     SESSION_KEY,
     MAP_TYPES,
@@ -934,6 +1064,12 @@
     importSessionJSON,
     downloadFile,
     loadApiConfig,
-    saveApiConfig
+    saveApiConfig,
+    apiBase,
+    pullSharedSouls,
+    pushSharedSoul,
+    toggleSharedSoul,
+    removeSharedSoul,
+    pullSharedWorld
   };
 })(window);

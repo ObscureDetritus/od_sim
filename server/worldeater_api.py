@@ -39,14 +39,19 @@ from urllib.parse import urlsplit, parse_qs
 KEY = os.environ.get('WORLD_KEY', '')
 DATA = os.environ.get('WORLD_DATA', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'world.json'))
 ORIGINS = {o.strip() for o in os.environ.get(
-    'WORLD_ORIGINS', 'https://od.declino.systems,http://od.declino.systems,http://localhost:8000,http://127.0.0.1:8000').split(',') if o.strip()}
+    'WORLD_ORIGINS', 'https://obscuredetritus.internetcore.online,https://od.declino.systems,http://od.declino.systems,http://localhost:8000,http://127.0.0.1:8000,http://localhost:8080,http://127.0.0.1:8080').split(',') if o.strip()}
+ORIGINS.update({'http://localhost:8080', 'http://127.0.0.1:8080', 'http://localhost:8000', 'http://127.0.0.1:8000'})
 HOST, PORT = os.environ.get('WORLD_HOST', '127.0.0.1'), int(os.environ.get('WORLD_PORT', '8787'))
 PUBLIC_ADD = os.environ.get('WORLD_PUBLIC_ADD', '1') != '0'
 LIMITS = {'add': tuple(int(x) for x in os.environ.get('WORLD_ADD_LIMIT', '6,60').split(',')),
-          'edit': tuple(int(x) for x in os.environ.get('WORLD_EDIT_LIMIT', '90,1500').split(','))}
+          'edit': tuple(int(x) for x in os.environ.get('WORLD_EDIT_LIMIT', '90,1500').split(',')),
+          'soul': (30, 500)}
 MAX_PUBLIC_TEXT = 1000
 
-MAX_BODY, MAX_TEXT, MAX_FACTS = 64 * 1024, 4000, 2000
+MAX_BODY, MAX_TEXT, MAX_FACTS = 256 * 1024, 4000, 2000
+MAX_SOULS, MAX_SOUL_MD = 200, 48 * 1024
+SOULS_DATA = os.path.join(os.path.dirname(DATA), 'souls.json')
+SOULS_MD_DIR = os.path.join(os.path.dirname(DATA), 'souls')
 DEFAULT_INTRO = 'Facts every character knows about the world. A sort of collective knowledge. This is available to everyone equally when they spawn.'
 lock = threading.Lock()
 recent = defaultdict(deque)   # (visitor, kind) -> times of their edits in the last day
@@ -95,6 +100,93 @@ def save(w):
 
 
 WORLD = load()
+
+
+def load_souls():
+    try:
+        with open(SOULS_DATA, encoding='utf-8') as f:
+            s = json.load(f)
+        if isinstance(s.get('souls'), dict):
+            return s
+    except (OSError, ValueError):
+        pass
+    return {'rev': 0, 'souls': {}}
+
+
+def save_souls(s):
+    os.makedirs(os.path.dirname(SOULS_DATA), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(SOULS_DATA), suffix='.tmp')
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        json.dump(s, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, SOULS_DATA)
+    try:
+        os.makedirs(SOULS_MD_DIR, exist_ok=True)
+        active_files = set()
+        for sid, entry in s['souls'].items():
+            fn = f'{sid}.md'
+            active_files.add(fn)
+            p = os.path.join(SOULS_MD_DIR, fn)
+            with open(p, 'w', encoding='utf-8') as mf:
+                mf.write(entry.get('markdown', ''))
+        for existing in os.listdir(SOULS_MD_DIR):
+            if existing.endswith('.md') and existing not in active_files:
+                try:
+                    os.remove(os.path.join(SOULS_MD_DIR, existing))
+                except OSError:
+                    pass
+    except OSError:
+        pass
+
+
+SOULS = load_souls()
+
+
+def clean_soul_id(raw):
+    if not isinstance(raw, str):
+        raise Bad('soul id must be a string')
+    sid = re.sub(r'[^A-Za-z0-9_-]+', '_', raw.strip()).strip('_').upper()[:48]
+    if not sid:
+        raise Bad('invalid soul id')
+    return sid
+
+
+def apply_soul_op(store, op):
+    kind = op.get('op')
+    souls = store['souls']
+    if kind == 'save':
+        sid = clean_soul_id(op.get('id'))
+        if sid not in souls and len(souls) >= MAX_SOULS:
+            raise Bad('too many souls')
+        md = op.get('markdown', '')
+        if not isinstance(md, str) or len(md) > MAX_SOUL_MD:
+            raise Bad('invalid or oversized soul markdown')
+        data = op.get('data') if isinstance(op.get('data'), dict) else {}
+        data['id'] = sid
+        prev = souls.get(sid, {})
+        spawn = op.get('spawn', prev.get('spawn'))
+        if spawn is not None and not (isinstance(spawn, dict) and isinstance(spawn.get('x'), (int, float)) and isinstance(spawn.get('y'), (int, float))):
+            spawn = None
+        souls[sid] = {
+            'id': sid,
+            'markdown': md.replace('\r', ''),
+            'data': data,
+            'enabled': op.get('enabled', prev.get('enabled', True)) is not False,
+            'spawn': spawn,
+            'updatedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+        }
+    elif kind == 'toggle':
+        sid = clean_soul_id(op.get('id'))
+        if sid not in souls:
+            raise Bad('no such soul')
+        souls[sid]['enabled'] = bool(op.get('enabled', True))
+    elif kind == 'remove':
+        sid = clean_soul_id(op.get('id'))
+        if sid not in souls:
+            raise Bad('no such soul')
+        del souls[sid]
+    else:
+        raise Bad('unknown soul op')
+    store['rev'] += 1
 
 
 def to_markdown(w):
@@ -204,6 +296,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if url.path == '/souls':
+            with lock:
+                s = json.loads(json.dumps(SOULS))
+            since = parse_qs(url.query).get('since', [''])[0]
+            if since.isdigit() and int(since) == s['rev']:
+                return self.reply(204)
+            return self.reply(200, s)
+        if url.path.startswith('/souls/') and url.path.endswith('.md'):
+            raw_id = url.path[len('/souls/'):-3]
+            try:
+                sid = clean_soul_id(raw_id)
+            except Bad:
+                return self.reply(404, {'error': 'not found'})
+            with lock:
+                entry = SOULS['souls'].get(sid)
+            if not entry:
+                return self.reply(404, {'error': 'not found'})
+            return self.reply(200, entry.get('markdown', ''), 'text/markdown; charset=utf-8')
         with lock:
             w = json.loads(json.dumps(WORLD))
         if url.path == '/world':
@@ -214,14 +324,45 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == '/world.md':
             return self.reply(200, to_markdown(w), 'text/markdown; charset=utf-8')
         if url.path == '/health':
-            return self.reply(200, {'ok': True, 'rev': w['rev'], 'locked': bool(KEY), 'public_add': PUBLIC_ADD})
+            with lock:
+                srev = SOULS['rev']
+                scount = len(SOULS['souls'])
+            return self.reply(200, {'ok': True, 'rev': w['rev'], 'souls_rev': srev, 'souls_count': scount, 'locked': bool(KEY), 'public_add': PUBLIC_ADD})
         if url.path == '/auth':   # lets the page check a key before showing edit controls
             ok = not KEY or hmac.compare_digest(self.headers.get('X-World-Key', '').encode(), KEY.encode())
             return self.reply(200 if ok else 401, {'ok': ok})
         self.reply(404, {'error': 'not found'})
 
     def do_POST(self):
-        if urlsplit(self.path).path != '/world/ops':
+        path = urlsplit(self.path).path
+        if path == '/souls/ops':
+            try:
+                n = int(self.headers.get('Content-Length') or 0)
+            except ValueError:
+                n = -1
+            if n <= 0 or n > MAX_BODY:
+                return self.reply(413, {'error': 'body too large or empty'})
+            if not allow(self.visitor(), 'soul'):
+                return self.reply(429, {'error': 'Too many soul changes at once. Try again in a minute.'})
+            try:
+                op = json.loads(self.rfile.read(n))
+                if not isinstance(op, dict):
+                    raise Bad('body must be an object')
+                with lock:
+                    trial = json.loads(json.dumps(SOULS))
+                    apply_soul_op(trial, op)
+                    save_souls(trial)
+                    SOULS.clear()
+                    SOULS.update(trial)
+                    s = json.loads(json.dumps(SOULS))
+            except ValueError:
+                return self.reply(400, {'error': 'invalid JSON'})
+            except Bad as e:
+                with lock:
+                    s = json.loads(json.dumps(SOULS))
+                return self.reply(409, {'error': str(e), 'souls': s})
+            return self.reply(200, s)
+        if path != '/world/ops':
             return self.reply(404, {'error': 'not found'})
         try:
             n = int(self.headers.get('Content-Length') or 0)

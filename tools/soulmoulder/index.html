@@ -40,11 +40,13 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
 .cast-bar { display: flex; gap: 6px; flex-wrap: wrap; }
 .cast-mask { width: 18px; height: 22px; object-fit: contain; flex: none; filter: drop-shadow(0 0 1px rgba(255,255,255,.45)); }
 .mask-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 5px; }
-.mask-card { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 4px;
-  background: var(--well); border: 1px solid var(--edge); border-radius: 2px; cursor: pointer; color: var(--text-dim); font-size: 10px; }
-.mask-card:hover { background: var(--well-hover); color: var(--text); }
-.mask-card.sel { border-color: var(--accent); background: #191919; color: var(--value); font-weight: 600; }
-.mask-card img { width: 36px; height: 46px; object-fit: contain; filter: drop-shadow(0 0 2px rgba(255,255,255,.38)); }
+.mask-card { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px;
+  background: #000; border: 1px solid var(--edge); border-radius: 2px; cursor: pointer; color: var(--text-dim); font-size: 10px; }
+.mask-card:hover { border-color: #666; }
+.mask-card.sel { border-color: var(--accent); background: #0a0a0a; color: var(--value); }
+.mask-card img, .mask-card canvas { width: 62px; height: 78px; object-fit: contain; display: block; background: #000; }
+.mask-toolbar { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+.mask-cur { width: 46px; height: 58px; background: #000; border: 1px solid var(--well-border); object-fit: contain; display: block; }
 @media (max-width: 760px) { #main { grid-template-columns: 1fr; grid-template-rows: 1fr 40%; } #form { border-right: 0; border-bottom: 1px solid var(--edge); } }
 </style>
 </head>
@@ -106,8 +108,15 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
         <div class="sec-body">
           <div class="row"><label title="Unique identifier or name">Entity ID</label><input class="ui-field" data-k="id" placeholder="Vessel_03"></div>
           <div class="row"><label title="Protagonist, Observer, Antagonist, Catalyst, or your own">System role</label><input class="ui-field" data-k="role" list="dl-role" placeholder="Catalyst"></div>
-          <div class="row"><label title="Commedia dell'Arte mask worn by this soul on the 3D Play stage">Commedia mask</label>
-            <div class="mask-grid" id="maskGrid"></div>
+          <div class="row"><label title="Procedural V3 chimera mask worn by this soul on the 3D Play stage">Mask (V3)</label>
+            <div>
+              <div class="mask-toolbar">
+                <img class="mask-cur" id="maskCurImg" alt="Current mask">
+                <button type="button" class="ui-btn" id="bMaskGen">Generate</button>
+                <button type="button" class="ui-btn" id="bMaskAdd7">+7 Masks</button>
+              </div>
+              <div class="mask-grid" id="maskGrid"></div>
+            </div>
           </div>
           <div class="row"><label title="The core drive or narrative goal of the agent">Objective</label><textarea class="ui-field" data-k="objective" rows="2" placeholder="Extract information from Entity_B."></textarea></div>
         </div>
@@ -164,11 +173,13 @@ textarea.ui-field { height: auto; min-height: 44px; padding: 4px 6px; resize: ve
     <div class="cell"><i class="led" id="led"></i><span id="sFill"></span></div>
     <div class="cell" id="sFile"></div>
     <div class="cell grow" id="sMsg" style="color:var(--value)"></div>
+    <div class="cell"><i class="led" id="sSrvLed"></i><span id="sSrvMode">connecting…</span></div>
     <div class="cell" id="sWords"></div>
   </div>
 </div>
 
-<script src="../../shared/session.js"></script>
+<script src="../../shared/mask_v3.js?v=1"></script>
+<script src="../../shared/session.js?v=6"></script>
 <script>
 // ---------------------------------------------------------------- model
 const KEY = 'od.soulmoulder.v1';
@@ -222,7 +233,7 @@ function renderSessionCast() {
     const mInfo = ODSession.maskInfo(entry.data?.mask, entry.id);
     const badgeHtml = isNarr
       ? '<span style="font-size:9.5px;border:1px solid var(--well-border);padding:0 3px;color:var(--value);">VOICE</span>'
-      : `<img class="cast-mask" src="../../shared/masks/${mInfo.id}.png" alt="${mInfo.label}" title="${mInfo.label}">`;
+      : `<img class="cast-mask" src="${ODMaskV3.getDataURL(mInfo.id, 48, 60)}" alt="${mInfo.label}" title="${mInfo.label}">`;
     row.innerHTML = `
       <div style="min-width:0;display:flex;align-items:center;gap:6px;">
         ${badgeHtml}
@@ -239,87 +250,144 @@ function renderSessionCast() {
       renderAll();
       flash(`Loaded ${entry.id} from session`);
     };
-    row.querySelector('.switch').onclick = (e) => {
+    row.querySelector('.switch').onclick = async (e) => {
       e.stopPropagation();
-      ODSession.update(s => { if (s.souls[entry.id]) s.souls[entry.id].enabled = entry.enabled === false; });
+      const nextEn = entry.enabled === false;
+      const res = await ODSession.toggleSharedSoul(entry.id, nextEn);
+      setSrvStatus(res.ok);
       renderSessionCast();
     };
-    row.querySelector('.x').onclick = (e) => {
+    row.querySelector('.x').onclick = async (e) => {
       e.stopPropagation();
-      ODSession.removeSoulFromSession(entry.id);
+      if (!confirm(`Delete soul ${entry.id} for everyone?`)) return;
+      const res = await ODSession.removeSharedSoul(entry.id);
+      setSrvStatus(res.ok);
       renderSessionCast();
-      flash(`Removed ${entry.id} from session`);
+      flash(res.ok ? `Removed ${entry.id} from shared server` : `Removed ${entry.id} locally`);
     };
     box.appendChild(row);
   });
 }
 
-bSaveSess.onclick = () => {
-  if (!S.id.trim()) { flash('Enter an Entity ID before saving to session'); document.querySelector('[data-k="id"]').focus(); return; }
-  ODSession.saveSoulToSession(S, toMarkdown());
+function setSrvStatus(online) {
+  const ledEl = document.getElementById('sSrvLed');
+  const modeEl = document.getElementById('sSrvMode');
+  if (ledEl) ledEl.classList.toggle('on', !!online);
+  if (modeEl) modeEl.textContent = online ? 'shared · server' : 'offline · browser only';
+}
+
+async function syncFromServer(force = false) {
+  const res = await ODSession.pullSharedSouls(force);
+  setSrvStatus(res.ok);
+  if (res.ok && res.changed) renderSessionCast();
+}
+
+bSaveSess.onclick = async () => {
+  if (!S.id.trim()) { flash('Enter an Entity ID before saving'); document.querySelector('[data-k="id"]').focus(); return; }
+  const res = await ODSession.pushSharedSoul(S, toMarkdown());
+  setSrvStatus(res.ok);
   renderSessionCast();
-  flash(`Saved ${S.id.trim().toUpperCase()} to Session`);
+  flash(res.ok ? `Saved ${S.id.trim().toUpperCase()} to shared server` : `Saved ${S.id.trim().toUpperCase()} locally (server offline)`);
 };
 bImportBatch.onclick = () => fileBatch.click();
 fileBatch.onchange = async () => {
   const files = [...fileBatch.files]; fileBatch.value = '';
   if (!files.length) return;
-  let last = null;
+  let last = null, okCount = 0;
   for (const f of files) {
     const txt = await f.text();
     const fallback = f.name.replace(/^soul_/i, '').replace(/\.[^.]+$/, '');
     const parsed = fromMarkdown(txt, fallback);
-    ODSession.saveSoulToSession(parsed, txt);
+    const res = await ODSession.pushSharedSoul(parsed, txt);
+    if (res.ok) okCount++;
     last = parsed;
   }
+  setSrvStatus(okCount > 0);
   if (last) { S = last; renderAll(); }
   renderSessionCast();
-  flash(`Imported ${files.length} soul(s) into Session`);
+  flash(`Imported ${files.length} soul(s)` + (okCount ? ' to shared server' : ' locally'));
 };
-bLoadStarter.onclick = () => {
+bLoadStarter.onclick = async () => {
   const s = ODSession.load();
   const hasAny = Object.keys(s.souls || {}).length > 0;
-  if (hasAny && !confirm('Load Decameron Starter Chamber (CORVO, ORLA, VANE, KIP) into the active session?')) return;
+  if (hasAny && !confirm('Load Decameron Starter Chamber (CORVO, ORLA, VANE, KIP) into the shared cast?')) return;
   const starter = ODSession.loadStarterSession();
+  let okAny = false;
+  for (const entry of Object.values(starter.souls || {})) {
+    const r = await ODSession.pushSharedSoul(entry.data, entry.markdown);
+    if (r.ok) okAny = true;
+  }
+  setSrvStatus(okAny);
   const first = Object.values(starter.souls)[0];
   if (first) S = { ...blank(), ...first.data };
   renderAll();
   renderSessionCast();
-  flash('Loaded starter cast into Session');
+  flash(okAny ? 'Saved starter cast to shared server' : 'Loaded starter cast locally');
 };
-bLoadCube.onclick = () => {
+bLoadCube.onclick = async () => {
   const s = ODSession.load();
   const hasAny = Object.keys(s.souls || {}).length > 0;
-  if (hasAny && !confirm('Load The Cube (3x3x3 Labyrinth + 6 trapped souls) into the active session?')) return;
+  if (hasAny && !confirm('Load The Cube (3x3x3 Labyrinth + 6 trapped souls) into the shared cast?')) return;
   const cube = ODSession.loadCubeSession();
+  let okAny = false;
+  for (const entry of Object.values(cube.souls || {})) {
+    const r = await ODSession.pushSharedSoul(entry.data, entry.markdown);
+    if (r.ok) okAny = true;
+  }
+  setSrvStatus(okAny);
   const first = Object.values(cube.souls)[1] || Object.values(cube.souls)[0];
   if (first) S = { ...blank(), ...first.data };
   renderAll();
   renderSessionCast();
-  flash('Loaded The Cube cast into Session');
+  flash(okAny ? 'Saved The Cube cast to shared server' : 'Loaded The Cube cast locally');
 };
 
 // ---------------------------------------------------------------- form
+let maskPool = [];
+function seedMaskPool(n, clearFirst) {
+  if (clearFirst) maskPool = [];
+  for (let i = 0; i < n; i++) maskPool.push(ODMaskV3.randomMaskId());
+  renderMaskPicker();
+}
+
 function renderMaskPicker() {
   const grid = document.getElementById('maskGrid');
+  const curImg = document.getElementById('maskCurImg');
   if (!grid) return;
-  grid.innerHTML = '';
   const activeMask = ODSession.normalizeMaskId(S.mask) || ODSession.maskForId(S.id || 'capitano');
   S.mask = activeMask;
-  (ODSession.COMMEDIA_MASKS || []).forEach(m => {
+  if (curImg) curImg.src = ODMaskV3.getDataURL(activeMask, 96, 120);
+  if (!maskPool.length) {
+    maskPool = [activeMask];
+    for (let i = 0; i < 6; i++) maskPool.push(ODMaskV3.randomMaskId());
+  } else if (!maskPool.includes(activeMask)) {
+    maskPool.unshift(activeMask);
+  }
+  grid.innerHTML = '';
+  maskPool.forEach(mid => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'mask-card' + (m.id === activeMask ? ' sel' : '');
-    btn.title = m.label;
-    btn.innerHTML = `<img src="../../shared/masks/${m.id}.png" alt="${m.label}"><span>${m.label}</span>`;
+    btn.className = 'mask-card' + (mid === activeMask ? ' sel' : '');
+    const img = document.createElement('img');
+    img.src = ODMaskV3.getDataURL(mid, 96, 120);
+    btn.appendChild(img);
     btn.onclick = () => {
-      S.mask = m.id;
+      S.mask = mid;
       renderMaskPicker();
       changed();
     };
     grid.appendChild(btn);
   });
 }
+document.getElementById('bMaskGen').onclick = () => {
+  const fresh = ODMaskV3.randomMaskId();
+  S.mask = fresh;
+  maskPool = [fresh];
+  for (let i = 0; i < 6; i++) maskPool.push(ODMaskV3.randomMaskId());
+  renderMaskPicker();
+  changed();
+};
+document.getElementById('bMaskAdd7').onclick = () => seedMaskPool(7, false);
 
 function bindScalars() {
   document.querySelectorAll('[data-k]').forEach(el => {
@@ -412,6 +480,8 @@ document.addEventListener('keydown', e => {
 });
 
 renderAll();
+syncFromServer(true);
+setInterval(() => syncFromServer(false), 8000);
 </script>
 </body>
 </html>

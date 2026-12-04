@@ -283,7 +283,8 @@ dialog .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 1
   </div>
 </div>
 
-<script src="../../shared/session.js"></script>
+<script src="../../shared/mask_v3.js?v=1"></script>
+<script src="../../shared/session.js?v=6"></script>
 <script>
 // ============================================================================
 // STATE, MODEL CATALOG & PRICING ($ per 1M input / output tokens)
@@ -337,13 +338,26 @@ const MODEL_CATALOG = [
 const PRICING = {};
 MODEL_CATALOG.forEach(m => { PRICING[m.id] = [m.inP, m.outP]; });
 
-// Preload all 11 Commedia dell'Arte mask sprites
-const MASK_IMAGES = {};
-(ODSession.COMMEDIA_MASKS || []).forEach(m => {
-  const img = new Image();
-  img.src = `../../shared/masks/${m.id}.png`;
-  MASK_IMAGES[m.id] = img;
-});
+// Procedural Mask V3 sprites & thumbnails (cached on-demand, transparent alpha)
+function getMaskSprite(maskId) {
+  return ODMaskV3.getCanvas(maskId, 112, 140);
+}
+function getMaskIconUrl(maskId) {
+  return ODMaskV3.getDataURL(maskId, 56, 70);
+}
+async function rerollAgentMask(agentId) {
+  const ag = sim && sim.agents[agentId];
+  if (!ag) return;
+  const fresh = ODMaskV3.randomMaskId();
+  const info = ODSession.maskInfo(fresh, agentId);
+  ag.mask = info.id;
+  ag.maskLabel = info.label;
+  if (ag.data) ag.data.mask = info.id;
+  const res = await ODSession.pushSharedSoul(ag.data || { id: agentId, mask: info.id });
+  sess = ODSession.load();
+  renderAllUI();
+  flash(res.ok ? `Saved new V3 mask for ${agentId} to server` : `Generated new V3 mask for ${agentId}`);
+}
 
 function playStageCurtains() {
   const el = document.getElementById('curtain-stage');
@@ -1966,7 +1980,7 @@ function appendTickToFeed(log) {
     const mInfo = ODSession.maskInfo(ag?.mask, t.entity_id);
     html += `<div class="turn">
       <div class="turn-hdr">
-        <img class="mask-ico" src="../../shared/masks/${mInfo.id}.png" alt="${esc(mInfo.label)}" title="${esc(mInfo.label)}">
+        <img class="mask-ico" src="${getMaskIconUrl(mInfo.id)}" alt="${esc(mInfo.label)}" title="${esc(mInfo.label)}">
         <span class="turn-id">${esc(t.entity_id)}</span>
         <span style="color:var(--text-dim);font-size:10px;">(${esc(mInfo.label)})</span>
         <span>→</span>
@@ -2849,12 +2863,12 @@ function drawScene() {
         if (ag.vital === 'alive' && !sim.manifested.includes(ag.id)) continue;
         const isSel = selected && selected.type === 'agent' && selected.id === ag.id;
         const mInfo = ODSession.maskInfo(ag.mask, ag.id);
-        const maskImg = MASK_IMAGES[mInfo.id];
+        const maskImg = getMaskSprite(mInfo.id);
         const yOff = isDead ? 0.12 : (isKO ? 0.16 : 0.42);
         const x = ag.renderPos.x, y = ag.renderPos.y + yOff, z = ag.renderPos.z;
         const pt = project(x, y, z);
         const maskH = Math.max(22, Math.min(54, (cam.zoom / 34) * 32)) * dpr;
-        const maskW = maskH * 0.75;
+        const maskW = maskH * 0.78;
 
         const shPt = project(x, ag.renderPos.y + 0.015, z);
         ctx.fillStyle = isDead ? 'rgba(90,12,16,0.55)' : 'rgba(0,0,0,0.62)';
@@ -2866,7 +2880,7 @@ function drawScene() {
         else if (isKO) { ctx.rotate(0.75); ctx.globalAlpha = 0.76; }
         ctx.shadowColor = isSel ? 'rgba(255,255,255,0.95)' : (isDead ? 'rgba(200,50,50,0.55)' : 'rgba(225,232,240,0.58)');
         ctx.shadowBlur = (isSel ? 8 : 3.5) * dpr;
-        if (maskImg && maskImg.complete && maskImg.naturalWidth) {
+        if (maskImg) {
           ctx.drawImage(maskImg, -maskW / 2, -maskH / 2, maskW, maskH);
           ctx.shadowBlur = 0;
           ctx.drawImage(maskImg, -maskW / 2, -maskH / 2, maskW, maskH);
@@ -2888,17 +2902,17 @@ function drawScene() {
     const present = isDead || isKO || sim.manifested.includes(ag.id);
     const isSel = selected && selected.type === 'agent' && selected.id === ag.id;
     const mInfo = ODSession.maskInfo(ag.mask, ag.id);
-    const maskImg = MASK_IMAGES[mInfo.id];
+    const maskImg = getMaskSprite(mInfo.id);
     const yOff = isDead ? 0.12 : (isKO ? 0.16 : 0.42);
     const x = ag.renderPos.x, y = ag.renderPos.y + yOff, z = ag.renderPos.z;
     const pt = project(x, y, z);
     const maskH = Math.max(22, Math.min(54, (cam.zoom / 34) * 32)) * dpr;
-    const maskW = maskH * 0.75;
+    const maskW = maskH * 0.78;
 
     if (!present) {
       ctx.save();
       ctx.globalAlpha = 0.28;
-      if (maskImg && maskImg.complete && maskImg.naturalWidth) {
+      if (maskImg) {
         ctx.drawImage(maskImg, pt.sx - maskW / 2, pt.sy - maskH / 2, maskW, maskH);
       }
       ctx.restore();
@@ -2914,7 +2928,7 @@ function drawScene() {
     ctx.globalAlpha = isDead ? 0.36 : 0.44;
     ctx.shadowColor = isSel ? 'rgba(255,255,255,0.9)' : (isDead ? 'rgba(220,70,70,0.6)' : 'rgba(210,225,245,0.55)');
     ctx.shadowBlur = 3 * dpr;
-    if (maskImg && maskImg.complete && maskImg.naturalWidth) {
+    if (maskImg) {
       ctx.drawImage(maskImg, -maskW / 2, -maskH / 2, maskW, maskH);
     }
     ctx.restore();
@@ -3140,7 +3154,7 @@ function renderInspector() {
     const stmHtml = ag.stm.slice(-4).reverse().map(m => `<div class="mem-item"><b>T${m.tick} ${esc(m.kind)}</b> ${esc(m.text)}</div>`).join('') || '<div class="mem-item" style="color:var(--text-dim)">Empty</div>';
     const ltmHtml = ag.ltm.slice(-4).reverse().map(m => `<div class="mem-item"><b>T${m.tick} ${esc(m.kind)}</b> ${esc(m.text)}</div>`).join('') || '<div class="mem-item" style="color:var(--text-dim)">None</div>';
     el.innerHTML = `
-      <div style="color:var(--value);font-weight:700;margin-bottom:4px;display:flex;align-items:center;gap:7px;"><img class="mask-ico" style="width:22px;height:28px;" src="../../shared/masks/${mInfo.id}.png" alt="${esc(mInfo.label)}"><div>${esc(ag.id)} — ${esc(ag.data.role || 'Entity')}<div style="font-size:10px;color:var(--text-dim);font-weight:400;">Mask: ${esc(mInfo.label)}</div></div></div>
+      <div style="color:var(--value);font-weight:700;margin-bottom:4px;display:flex;align-items:center;gap:7px;"><img class="mask-ico" style="width:28px;height:36px;" src="${getMaskIconUrl(mInfo.id)}" alt="${esc(mInfo.label)}"><div>${esc(ag.id)} — ${esc(ag.data.role || 'Entity')}<div style="font-size:10px;color:var(--text-dim);font-weight:400;">Mask: ${esc(mInfo.label)}</div></div></div>
       <div class="dossier-row"><span class="dossier-lbl">Vital / Stage:</span> <b style="color:${vitalColor}">${ag.vital.toUpperCase()}</b> · ${pres ? 'ON-STAGE' : '<span style="color:#b8aed6">OFF-STAGE (WINGS)</span>'}${ag.conditions.length ? ' · ' + esc(ag.conditions.join(', ')) : ''}</div>
       ${(!pres && ag.vital === 'alive' && ag.offStageNote) ? `<div class="dossier-row"><span class="dossier-lbl">Backstage Activity:</span> <i style="color:#c4bae0">${esc(ag.offStageNote)}</i></div>` : ''}
       ${ag.causeOfDeath ? `<div class="dossier-row"><span class="dossier-lbl">Cause:</span> ${esc(ag.causeOfDeath)}</div>` : ''}
@@ -3154,6 +3168,7 @@ function renderInspector() {
         ${ag.vital === 'alive'
           ? `<button class="ui-btn primary" onclick="stepTick(null, '${ag.id}')">Force Turn</button>${pres ? `<button class="ui-btn" onclick="sendOffStageNow('${ag.id}')">Send Off-Stage</button>` : `<button class="ui-btn" onclick="cueEntranceNow('${ag.id}')">Cue Entrance</button>`}`
           : `<button class="ui-btn primary" onclick="reviveAgentNow('${ag.id}')">Revive ${esc(ag.id)}</button>`}
+        <button class="ui-btn" onclick="rerollAgentMask('${ag.id}')">New V3 Mask</button>
         <button class="ui-btn" onclick="selected=null;renderInspector()">Close</button>
       </div>`;
   } else if (selected.type === 'object') {
@@ -3204,7 +3219,7 @@ function renderAllUI() {
       : ag.vital === 'unconscious'
         ? '<span style="color:#ffff66;font-weight:700;">KO</span>'
         : (pres ? 'ON-STAGE' : '<span style="color:#b8aed6;">OFF-STAGE</span>');
-    tr.innerHTML = `<td><img class="mask-ico" src="../../shared/masks/${mInfo.id}.png" alt="${esc(mInfo.label)}" title="${esc(mInfo.label)}" style="margin-right:5px;"><b>${esc(ag.id)}</b></td><td>${ag.status}/10</td><td>(${ag.x},${ag.y})${flCount > 1 ? ' F' + (ag.floor | 0) : ''}</td><td>${stateBadge}</td>`;
+    tr.innerHTML = `<td><img class="mask-ico" src="${getMaskIconUrl(mInfo.id)}" alt="${esc(mInfo.label)}" title="${esc(mInfo.label)}" style="margin-right:5px;"><b>${esc(ag.id)}</b></td><td>${ag.status}/10</td><td>(${ag.x},${ag.y})${flCount > 1 ? ' F' + (ag.floor | 0) : ''}</td><td>${stateBadge}</td>`;
     tb.appendChild(tr);
   });
 
@@ -3394,7 +3409,7 @@ mLoad.onclick = e => {
   if (act === 'map') fMap.click();
   if (act === 'souls') fSouls.click();
   if (act === 'world') fWorld.click();
-  if (act === 'reload') { stopAuto(); initSim(); flash('Reloaded from active browser session'); }
+  if (act === 'reload') { stopAuto(); syncPlayFromServer(true); }
   if (act === 'starter') { stopAuto(); loadStarterNow(); }
   if (act === 'cube') { stopAuto(); loadCubeNow(); }
 };
@@ -3441,9 +3456,9 @@ fSouls.onchange = async () => {
   for (const f of files) {
     const txt = await f.text();
     const fb = f.name.replace(/^soul_/i, '').replace(/\.[^.]+$/, '');
-    ODSession.saveSoulToSession(ODSession.parseSoulMarkdown(txt, fb), txt);
+    await ODSession.pushSharedSoul(ODSession.parseSoulMarkdown(txt, fb), txt);
   }
-  stopAuto(); initSim(); flash(`Added ${files.length} soul(s) to session`);
+  stopAuto(); initSim(); flash(`Saved ${files.length} soul(s) to shared server`);
 };
 fWorld.onchange = async () => {
   const f = fWorld.files[0]; fWorld.value = ''; if (!f) return;
@@ -3466,9 +3481,21 @@ document.addEventListener('keydown', e => {
   else if (e.key === '[' || e.key === 'PageDown') { e.preventDefault(); cycleFloorView(-1); }
 });
 
+async function syncPlayFromServer(notify = false) {
+  const [sRes, wRes] = await Promise.all([ODSession.pullSharedSouls(true), ODSession.pullSharedWorld()]);
+  if ((sRes.ok && sRes.souls && Object.keys(sRes.souls).length) || wRes.ok) {
+    initSim();
+    if (notify) flash(`Synced ${Object.keys(sRes.souls || {}).length} shared soul(s) from server`);
+  } else if (notify) {
+    initSim();
+    flash('Reloaded from browser session');
+  }
+}
+
 function animate() { drawScene(); requestAnimationFrame(animate); }
 resizeCanvas();
 initSim();
+syncPlayFromServer(false);
 playStageCurtains();
 animate();
 </script>
